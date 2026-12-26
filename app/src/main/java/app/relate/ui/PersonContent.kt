@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.relate.R
@@ -59,6 +62,8 @@ import app.relate.domain.date
 import app.relate.domain.describe
 import app.relate.domain.goalText
 import app.relate.domain.goalTooTight
+import app.relate.domain.history
+import app.relate.domain.monthName
 import app.relate.domain.plural
 import app.relate.domain.relaxedDays
 import app.relate.domain.Entry
@@ -91,6 +96,8 @@ fun PersonContent(
     val phone = lead.phone
     val visits = state.person.counts == Counts.VISITS && !everyday
     val invite = s.isDue && !visits && state.planned == null
+    val history = remember(state) { state.history() }
+    var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
     var checking by rememberSaveable { mutableStateOf<String?>(null) }
     val message = lastChat?.let { chatApp(context, it) } ?: phone?.let(::textIntent)
@@ -137,11 +144,17 @@ fun PersonContent(
             items(state.members, key = { "m${it.person.id}" }) { m ->
                 Line(m.person.name, onClick = { onOpen(m.person.id) }) { Text(m.since(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            if (state.members.isNotEmpty() && state.events.isNotEmpty()) item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) }
-            items(state.events.take(100), key = { it.id }) { e ->
-                Line(e.describe(), listOfNotNull(state.who(e), e.channel.label.takeIf { it.isNotEmpty() && e.channel != Channel.PHONE }).joinToString(" · ").ifEmpty { null },
-                    onClick = if (e.source == Event.MANUAL) ({ deleting = e }) else null) {
-                    Text(shortDate(e.date(state.zone), s.today), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.members.isNotEmpty() && history.isNotEmpty()) item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) }
+            for ((month, days) in history) {
+                item(key = "$month") {
+                    Text(monthName(month), Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(days, key = { "${it.date}" }) { d ->
+                    val only = d.events.singleOrNull()
+                    Line(d.describe(), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ deleting = only }) else null) {
+                        Text(shortDate(d.date, s.today), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -174,6 +187,27 @@ fun PersonContent(
             dismissButton = { TextButton(onClick = { checking = null; onNotThem(n) }) { Text("Not about them") } },
         )
     }
+    history.flatMap { it.second }.firstOrNull { it.date.toEpochDay() == opened }?.let { d ->
+        AlertDialog(
+            onDismissRequest = { opened = null },
+            title = { Text(shortDate(d.date, s.today)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    // What the user noted can be deleted one by one; the rest is only counted.
+                    val rows = d.events.groupBy { Triple(it.describe(), state.details(listOf(it)), it.id.takeIf { _ -> it.source == Event.MANUAL }) }
+                    for ((row, same) in rows) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(row.first, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                            row.second?.let { Text(it) }
+                        }
+                        if (row.third != null) IconButton(onClick = { deleting = same.first() }) { Glyph(R.drawable.ic_close, "Delete ${row.first}") }
+                        else if (same.size > 1) Text(plural(same.size, "time"))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { opened = null }) { Text("OK") } },
+        )
+    }
     deleting?.let { e ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -187,6 +221,10 @@ fun PersonContent(
         if (everyday) listOf(Kind.MEET to "We made time") else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
         state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
+
+/** Who, if not everyone, and through which app. */
+private fun PersonState.details(events: List<Event>) = (listOfNotNull(who(events)) + events.map { it.channel }.filter { it != Channel.PHONE }.map { it.label }.filter { it.isNotEmpty() }.distinct())
+    .joinToString(" · ").ifEmpty { null }
 
 @Composable
 private fun Suggestion(text: String, onClick: () -> Unit) = TextButton(onClick, Modifier.padding(top = 16.dp)) { Text(text, textAlign = TextAlign.Center) }

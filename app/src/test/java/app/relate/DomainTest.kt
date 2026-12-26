@@ -132,7 +132,7 @@ class DomainTest {
         assertEquals("Jonas & Sofie", s[9]!!.person.name)
         assertEquals(3, s[9]!!.status.daysSince)
         assertEquals("Sofie", s[9]!!.lead.person.name)
-        assertEquals("Sofie", s[9]!!.who(s[9]!!.events.first()))
+        assertEquals("Sofie", s[9]!!.who(listOf(s[9]!!.events.first())))
         // They are asked for as a pair, not one by one.
         assertEquals(listOf(false, false, true), listOf(1L, 2L, 9L).map { s[it]!!.listed })
         assertNull(s[2]!!.status.due)
@@ -145,7 +145,7 @@ class DomainTest {
         val events = listOf(event(1)) + met(4, "a", 1) + met(8, "b", 1, 3) + met(30, "c", 1, 2, 3)
         val s = group(*people, oneForAll = false, change = { copy(counts = Counts.VISITS) }, events = events)[9]!!
         assertEquals(8, s.status.daysSince)
-        assertEquals(listOf("Emil & Sofie", null), s.events.map(s::who))
+        assertEquals(listOf("Emil & Sofie", null), s.events.map { s.who(listOf(it)) })
     }
 
     @Test fun anEverydayMemberKeepsSharedMeetingsButIsNotTheOneToCall() {
@@ -340,5 +340,23 @@ class DomainTest {
         assertEquals("2026-03-29T18:00", next.toLocalDateTime().toString())
         assertEquals(23, java.time.Duration.between(now, next).toHours())
         assertEquals("2026-03-28T18:00", DailyCheck.next(now.minusMinutes(1), 18).toLocalDateTime().toString())
+    }
+
+    @Test fun historyIsOneRowADayWithQuietMonthsInBetween() {
+        val day = java.time.LocalDate.of(2026, 12, 20)
+        fun at(date: java.time.LocalDate, kind: Kind, way: Direction, id: Long) = Event(id = id, personId = 1, kind = kind, channel = Channel.PHONE, direction = way,
+            time = date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), source = "x", sourceKey = "$id")
+        val events = listOf(
+            at(day, Kind.TEXT, Direction.IN, 1), at(day, Kind.CALL, Direction.OUT, 2), at(day, Kind.MEET, Direction.UNKNOWN, 3),
+            at(day.minusMonths(3), Kind.TEXT, Direction.IN, 4), at(day.minusMonths(3), Kind.TEXT, Direction.OUT, 5),
+            at(day.minusMonths(12), Kind.CALL, Direction.IN, 6), at(day.minusMonths(12).minusDays(1), Kind.CALL, Direction.IN, 7))
+        fun of(e: List<Event>) = Person(id = 1, name = "Mum", created = 0).let { PersonState(Watched(it, emptyList()), e, status(it, e, day, zone), zone).history() }
+        val all = of(events)
+        assertEquals(13, all.size)
+        assertEquals(listOf(1, 0, 0, 1), all.take(4).map { it.second.size })
+        assertEquals(listOf("Met up", "Messaged", "They called"), all.flatMap { it.second }.map { it.describe() })
+        // Nothing from before the first contact, and nothing at all if that was too long ago.
+        assertEquals(4, of(events.take(5)).size)
+        assertEquals(0, of(events.takeLast(1)).size)
     }
 }

@@ -38,7 +38,7 @@ data class PersonState(
     val lead: PersonState get() = members.sortedWith(compareBy({ it.person.everyday }, { -(it.status.last?.time ?: 0) })).let { m -> m.firstOrNull { it.phone != null } ?: m.firstOrNull() } ?: this
 
     /** Who took part, when that was not simply everyone. */
-    fun who(e: Event): String? = members.filter { it.person.id in present[e.moment].orEmpty() }
+    fun who(events: List<Event>): String? = events.flatMap { present[it.moment].orEmpty() }.toSet().let { who -> members.filter { it.person.id in who } }
         .takeIf { it.isNotEmpty() && it.size < members.size }?.let { joinNames(it.map { m -> m.person.name }) }
 }
 

@@ -1,6 +1,7 @@
 package app.relate.domain
 
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
@@ -12,7 +13,7 @@ fun Event.describe(): String {
             Direction.OUT -> "You called"; Direction.IN -> "They called"; Direction.UNKNOWN -> "Talked"
         }
         Kind.TEXT -> when (direction) {
-            Direction.OUT -> "You wrote"; Direction.IN -> "They wrote"; Direction.UNKNOWN -> "Wrote"
+            Direction.OUT -> "You wrote"; Direction.IN -> "They wrote"; Direction.UNKNOWN -> "Messaged"
         }
     }
     return what
@@ -43,6 +44,8 @@ fun Person.reminderTitle() = if (everyday) "Make time for $name?" else when (cou
 fun PersonState.callLabel() = if (person.isGroup) "Call ${lead.person.name.substringBefore(' ')}" else "Call"
 
 fun PersonState.goalText() = if (listed) person.goalText() else "Together with ${groups.first().label}"
+
+fun monthName(month: YearMonth): String = month.format(DateTimeFormatter.ofPattern("LLLL yyyy"))
 
 fun shortDate(date: LocalDate, today: LocalDate): String = when (date) {
     today -> "Today"

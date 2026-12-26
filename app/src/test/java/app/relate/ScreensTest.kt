@@ -131,6 +131,19 @@ class ScreensTest {
         assertEquals(Kind.MEET to today, logged)
     }
 
+    @Test fun personHistory() {
+        var deleted: Event? = null
+        // In turn a call, a message from them, a meeting and a message to them.
+        show("person-history") { page(state(1, "Mum", listOf(2, 2, 2, 9, 15, 15, 100, 100, 130, 500)), onDelete = { deleted = it }) }
+        rule.onNodeWithText("Messenger").assertDoesNotExist()
+        rule.onNodeWithText("Met up").performClick()
+        shot("day")
+        rule.onNodeWithText("Messenger").assertExists()
+        rule.onNodeWithContentDescription("Delete Met up").performClick()
+        rule.onNodeWithText("Delete").performClick()
+        assertEquals(Kind.MEET, deleted?.kind)
+    }
+
     @Test fun personDark() = show("person-dark", true) { page(mum) }
     @Test fun personInTouch() = show("person-in-touch") { page(state(1, "Mum", listOf(0, 16))) }
 
