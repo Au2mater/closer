@@ -1,0 +1,128 @@
+# Philosophy and evidence
+
+What Relate assumes about relationships, what research says about it, and what follows for the app. The short version is the [manifesto](../MANIFESTO.md).
+
+Reviewed December 2026. Sources marked **read** were checked in the paper itself. Sources marked *summary* were seen only as abstracts or summaries, so check them before quoting a number.
+
+## Vision
+
+> Relate helps people who care but lose touch notice when it has been a while, and makes the next small hello easier.
+
+No study we found tests an app that reminds people to contact existing friends and family. The parts have support; the whole is a reasonable bet, not a proven method.
+
+## The assumptions, revised
+
+### 1. The inner circle
+
+**We assumed:** a healthy individual has an inner circle of close relationships.
+
+**We now say:** most people have a few close relationships, and feeling well connected goes with a better life. There is no correct number, and time alone can be good when it is chosen.
+
+- In the US, 53% of adults report one to four close friends, 38% five or more, and 8% none [1, *summary*]. Few is normal.
+- "Dunbar's number" cannot be derived from brain size the way it was: the estimates range from 2 to 520, and the authors call naming any one number futile [2, **read**].
+- People with stronger social relationships had 50% higher odds of survival across 148 studies [3, **read**]. This is an association. A 2026 study using sibling and genetic methods supports effects on mental health but found no evidence of effects on specific physical diseases [4, *summary*].
+- Among older adults, the quality of relationships goes with wellbeing more than the quantity [5, *summary*].
+
+"Healthy" is gone on purpose. It told the people this app is for that something is wrong with them, and the evidence does not support a threshold.
+
+### 2. Where our people are
+
+**We assumed:** modern adults have many of their close relationships outside household and workplace.
+
+**We now say:** for many adults, important friends and relatives live elsewhere, so everyday life does not guarantee contact.
+
+- Plausible, but we found no study that splits close ties by household, work and elsewhere.
+- "Modern" is gone: the best-known claim that people have fewer confidants than before is disputed, partly as a survey artefact [6, *summary*]. Better supported is that daily in-person contact fell across 21 European countries between 2006 and 2022, while remote contact rose [7, *summary*].
+
+### 3. Drift
+
+**We assumed:** without proactively reaching out, relationships go unattended and wither.
+
+**We now say:** friendships tend to lose closeness when talking and shared activity drop, even the closest ones. Family ties are usually more resilient. Drift is common, sometimes fine, and often reversible.
+
+- Over 18 months around leaving school, closeness to friends fell while closeness to family *rose*. Inner-circle and long-standing friends were not immune. More talking or more shared activity softened the decline [8, **read**]. This is one small study of 25 English 18-year-olds, so the direction is more trustworthy than the size.
+- 90.9% of 401 people had lost touch with a friend they still cared about [9, **read**].
+
+### 4. What nurtures
+
+**We assumed:** proactively texting, calling, visiting and giving gifts nurtures and strengthens relationships.
+
+**We now say:** reaching out is usually more welcome than we expect. Voice and time together often connect us more than text, and a message is a good start. What matters most is that the other person feels understood and cared for. Gifts can express that but not replace it.
+
+| | What we can say |
+|---|---|
+| **Message** | Keeps a thread alive and lowers the barrier. Usually bonds less than voice. |
+| **Call** | In an experiment with old friends, calls bonded more than email and were no more awkward, though people expected them to be [10, *summary*]. |
+| **Visit** | The strongest pattern overall. Among 11,065 Americans over 50, little in-person contact predicted later depressive symptoms; phone and written contact did not [11, *summary*]. Not proof of cause. |
+| **Gift** | Mixed. Shared or experiential gifts did better than things in one set of studies [12, *summary*]; overly costly ones can feel like a debt. "Love languages" lack good support [13, *summary*]. |
+
+- People underestimate how much being contacted is appreciated, across more than 5,900 participants. The gap is smaller between people who are already close [14, *summary*].
+- Feeling understood helps explain how opening up becomes closeness [15, *summary*]. Nothing we found pits frequency directly against this among friends.
+
+### 5. What gets in the way
+
+**We assumed**, by building a reminder, that people forget.
+
+**We now say:** forgetting is part of it. Once contact has lapsed, fear is the larger part.
+
+- Asked what holds them back from writing to an old friend, people put "they might not be interested in hearing from me" first and "it would be awkward after all this time" second. "I'm busy" came last [9, **read**].
+- Even when they wanted to, had the contact details and were given time, only about a third wrote. Encouragement aimed at their worries did not help [9, **read**].
+- Practice did: after first messaging current friends, 53% wrote to the old friend, against 31% [9, **read**; one study, 194 people].
+- This is about *lapsed* friends. It does not show why current ties slip. Difficulty remembering things at the right time is documented in ADHD [16, *summary*], where a reminder has its best case.
+
+## Where an app like this can do harm
+
+- **Counting can spoil things.** Measuring enjoyable activities made people do more and enjoy them less [17, *summary*; not tested on friendship].
+- **More contact does not cure loneliness.** Among randomised trials, those that addressed how people think about others worked best [18, **read**].
+- **Reminders wear off,** and one that keeps coming can read as an accusation. The second part is our own inference.
+- **Being reminded can look less sincere** to the other person, at least for thank-yous [19, *summary*].
+- **Some relationships hurt,** and distance can be the healthy choice.
+- **A contact log can be misused** by a controlling partner or anyone holding the unlocked phone.
+
+## Principles, and how the app measures up
+
+| Principle | Today | Gap |
+|---|---|---|
+| Invite, never scold | No red, scores or streaks; "Say hello to Mum" | A reminder returns every 3 days for as long as it is ignored |
+| Make the first step small | Call and message are one tap away | No help with what to say, and nothing about starting with someone easy |
+| Days are a prompt, not a verdict | The ring opens gently | A day count sits beside every face, and those due longest come first |
+| Real exchange counts most | Missed calls and groups never count; goals can ask for calls or visits | A message you *receive* closes the ring by default, even if you never answered |
+| Friends and family differ | Goals are set per person | Everyone starts at 14 days |
+| Distance is a legitimate choice | "None" and "Remove" exist | Both are tucked away; there is no simple pause, and removing deletes the history |
+| Care, not surveillance | No message content, no internet, no cloud backup | No app lock; old entries are kept for good |
+
+**On intervals:** research gives no right number of days. Any default is our judgement and should be easy to change.
+
+## What we will not say
+
+- That Relate is proven to strengthen relationships, cures loneliness or treats anything.
+- "Loneliness is as bad as 15 cigarettes a day", "you can only have 150 friends", "there is a friendship recession".
+- "Contact them every X days or lose them."
+- "They always want to hear from you."
+- "Texting doesn't count."
+
+## Is it helping you?
+
+After three months, ask: have I had more real conversations with these people? Do I still *want* to call them, or does it feel like a chore? Is there someone I got back? If reminders are seen but not acted on, forgetting was never the problem. Start with someone easy.
+
+## Sources
+
+1. Pew Research Center 2023, [close friends in America](https://www.pewresearch.org/short-reads/2023/10/12/what-does-friendship-look-like-in-america/)
+2. Lindenfors et al. 2021, ["Dunbar's number" deconstructed](https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230)
+3. Holt-Lunstad et al. 2010, [relationships and mortality risk](https://journals.plos.org/plosmedicine/article?id=10.1371/journal.pmed.1000316)
+4. Hilliard et al. 2026, [Nature Communications](https://ora.ox.ac.uk/objects/uuid:48b16bdb-403a-4ed8-90db-c8cc264841b2)
+5. Pinquart & Sörensen 2000, [doi:10.1037/0882-7974.15.2.187](https://doi.org/10.1037/0882-7974.15.2.187)
+6. Fischer 2009, [comment on McPherson et al. 2006](https://people.duke.edu/~jmoody77/s884/Reading/Fischer_ASRcomment.pdf), and the [authors' reply](https://people.duke.edu/~jmoody77/s884/Reading/McPherson_ASRReply.pdf)
+7. OECD 2025, [trends in social connections](https://www.oecd.org/en/publications/social-connections-and-loneliness-in-oecd-countries_6df2d6a0-en/full-report/trends-in-social-connections-are-people-becoming-more-or-less-connected_6e2f6d9a.html)
+8. Roberts & Dunbar 2015, [Managing relationship decay](https://pmc.ncbi.nlm.nih.gov/articles/PMC4626528)
+9. Aknin & Sandstrom 2024, [reluctance to reach out to old friends](https://pmc.ncbi.nlm.nih.gov/articles/PMC11332216/)
+10. Kumar & Epley 2021, [university summary](https://news.utexas.edu/phone-calls-create-stronger-bonds-than-text-based-communications)
+11. Teo et al. 2015, [mode of contact and depression](https://pubmed.ncbi.nlm.nih.gov/26437566/)
+12. Chan & Mogilner 2017, [summary](https://knowledge.wharton.upenn.edu/article/the-science-of-gifting-how-to-pick-a-better-present/)
+13. [Review of the love languages claims](https://journals.sagepub.com/doi/10.1177/09637214231217663). A [2022 study of couples](https://pmc.ncbi.nlm.nih.gov/articles/PMC9216579) disagrees
+14. Liu et al. 2022, [the surprise of reaching out](https://pubmed.ncbi.nlm.nih.gov/35816566/)
+15. Laurenceau et al. 1998, [intimacy as an interpersonal process](https://pubmed.ncbi.nlm.nih.gov/9599440/)
+16. [Prospective memory in adults with ADHD, 2013](https://pubmed.ncbi.nlm.nih.gov/23484020/)
+17. Etkin 2016, [the hidden cost of personal quantification](https://doi.org/10.1093/jcr/ucv095)
+18. Masi et al. 2011, [interventions to reduce loneliness](https://pmc.ncbi.nlm.nih.gov/articles/PMC3865701)
+19. Wang et al. 2024, [reminded thank-yous](https://pubmed.ncbi.nlm.nih.gov/38010756/)

@@ -6,6 +6,8 @@ An Android app that helps you stay close to friends and family. Pick someone, ch
 
 It records when, how and with whom, never what was said, and has no internet permission.
 
+Why it exists: the [manifesto](MANIFESTO.md), and the [evidence behind it](docs/PHILOSOPHY.md).
+
 ## What it sees
 
 | | Received | Sent | History before install |
