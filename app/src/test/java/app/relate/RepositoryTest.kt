@@ -282,6 +282,34 @@ class RepositoryTest {
         assertEquals(1, shown.size)
     }
 
+    @Test fun nothingIsStoredAboutEverydayPeople() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1); repo.sync()
+        repo.setEveryday(mum, true)
+        calls = calls + call("12345678", ago(0), 60, 1)
+        repo.sync()
+        repo.record(listOf(seen("Mum", now)))
+        assertEquals(1, events(mum).size)
+        assertEquals(0, dao.senders().size)
+        repo.setTogether(mum, 30)
+        assertEquals(repo.today().toEpochDay(), dao.person(mum)!!.lastNotified)
+        dao.edit(mum) { copy(everydaySince = everydaySince!! - 40, lastNotified = everydaySince!! - 30) }
+        dailyCheck()
+        assertEquals("Make time for Mum?", shown.single().extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("", shown.single().extras.getString(Notification.EXTRA_TEXT).orEmpty())
+        clearAnswered()
+        assertEquals(1, shown.size)
+        repo.log(mum, Kind.MEET, repo.today())
+        clearAnswered()
+        assertEquals(0, shown.size)
+        dao.edit(mum) { copy(everydaySince = everydaySince!! + 40) }
+        repo.deleteHistory(mum)
+        assertEquals(listOf(Kind.MEET), events(mum).map { it.kind })
+        repo.setEveryday(mum, false)
+        repo.sync()
+        assertEquals(3, events(mum).size)
+    }
+
     /** The database as version 0.1 left it on the phone. */
     @Test fun updatingKeepsPeopleAndHistory() = runBlocking {
         val file = app.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }

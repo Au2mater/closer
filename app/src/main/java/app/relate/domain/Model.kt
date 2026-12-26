@@ -61,7 +61,13 @@ data class Person(
     /** Resting: no goal, no reminders, no counting of days, for as long as the user likes. */
     @ColumnInfo(defaultValue = "0") val paused: Boolean = false,
     val created: Long,
-)
+    /** Set for someone the user sees anyway, at home or at work: nothing is counted or stored from this day on. */
+    val everydaySince: Long? = null,
+    /** How often to invite the user to set time aside for them; 0 is never. */
+    @ColumnInfo(defaultValue = "0") val togetherDays: Int = 0,
+) {
+    val everyday get() = everydaySince != null
+}
 
 /** One way a person shows up: a number, an email address, or a name in some app. */
 @Serializable

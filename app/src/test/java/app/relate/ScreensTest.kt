@@ -66,7 +66,7 @@ class ScreensTest {
         PersonContent(state, warmUp, onOpen, onPause, onRelax, onLog, onDelete, onGoal, onBack)
 
     private fun PersonState.with(change: Person.() -> Person): PersonState = watched.person.change().let { p ->
-        copy(watched = watched.copy(person = p), status = status(p, events, today, zone)) }
+        copy(watched = watched.copy(person = p), events = visible(p, events, zone), status = status(p, events, today, zone)) }
     private fun texted(id: Long, name: String, daysAgo: Long, goal: Int = 14, source: String = Event.SMS) = state(id, name, emptyList(), goal).let { s ->
         val e = Event(id = id * 100, personId = id, kind = Kind.TEXT, channel = Channel.SMS, direction = Direction.IN, source = source, sourceKey = "t",
             time = today.minusDays(daysAgo).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli())
@@ -74,7 +74,7 @@ class ScreensTest {
 
     @Test fun homeHints() {
         show("home-hints", content = home(listOf(texted(1, "Mum", 16), state(2, "Jonas Berg", listOf(120)), texted(3, "Sofie", 2),
-            texted(4, "Emil Holm", 3, source = Event.NOTIFICATION), state(5, "Granddad", listOf(40)).with { copy(paused = true) })))
+            texted(4, "Emil Holm", 3, source = Event.NOTIFICATION), state(5, "Granddad", listOf(40)).with { copy(paused = true) }, state(6, "Anna", listOf(4)).with { copy(everydaySince = 1) })))
         assertEquals(2, rule.onAllNodes(androidx.compose.ui.test.hasText("They wrote last")).fetchSemanticsNodes().size)
         rule.onNodeWithText("Paused").assertExists()
     }
@@ -137,7 +137,8 @@ class ScreensTest {
     /** The goal screen on top of a stored person, as in the app. */
     private fun goalScreen(name: String, start: PersonState, isNew: Boolean): () -> Person {
         var now by mutableStateOf(start)
-        show(name) { GoalContent(now, senders, isNew, { change -> now = now.with(change) }, {}, {}, {}, {}) }
+        show(name) { GoalContent(now, senders, isNew, { change -> now = now.with(change) },
+            { on -> now = now.with { copy(everydaySince = if (on) today.toEpochDay() - 9 else null) } }, { n -> now = now.with { copy(togetherDays = n) } }, {}, {}, {}, {}, {}) }
         return { now.person }
     }
     @Test fun goal() {
@@ -157,6 +158,24 @@ class ScreensTest {
         rule.onNodeWithText("Average").performClick()
         assertEquals(GoalMode.AVERAGE, saved().goalMode)
         assertEquals(0, saved().reminders)
+    }
+
+    @Test fun goalEveryday() {
+        val saved = goalScreen("goal-with-everyday", mum, false)
+        rule.onNodeWithText("Everyday").performClick()
+        rule.onNodeWithText("Remind me to make time").performClick()
+        shot("goal-everyday")
+        assertEquals(30, saved().togetherDays)
+        rule.onNodeWithText("7").performClick()
+        assertEquals(false to 7, saved().let { it.everyday to it.goalDays })
+    }
+    @Test fun personEveryday() {
+        var logged: Kind? = null
+        show("person-everyday") { page(mum.with { copy(everydaySince = today.toEpochDay() - 40, togetherDays = 30) }, onLog = { k, _ -> logged = k }) }
+        rule.onNodeWithText("You called").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Made time").performClick()
+        rule.onNodeWithText("We made time").performClick()
+        assertEquals(Kind.MEET, logged)
     }
 
     @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false), {}, {}) }

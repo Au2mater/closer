@@ -72,6 +72,7 @@ fun Relate(model: MainViewModel) {
                 entry<GoalScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
                         GoalContent(p, senders, key.isNew, onEdit = { model.edit(key.id, it) },
+                            onEveryday = { model.everyday(key.id, it) }, onTogether = { model.together(key.id, it) }, onDeleteHistory = { model.deleteHistory(key.id) },
                             onRemove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) },
                             onLink = { model.link(it, key.id) }, onUnlink = model::unlink, onBack = ::back)
                     }

@@ -38,6 +38,34 @@ class DomainTest {
         assertFalse(check(person(GoalMode.AVERAGE), event(4), event(40), event(80), event(120)).isDue)
     }
 
+    @Test fun aMessageLastsHalfAsLongAsACall() {
+        assertEquals(4, check(person(), event(1, Kind.TEXT)).daysUntilDue)
+        assertEquals(9, check(person(), event(1, Kind.CALL)).daysUntilDue)
+        assertEquals(9, check(person(), event(1, Kind.MEET)).daysUntilDue)
+        // A text never takes away what a call gave.
+        assertEquals(8, check(person(), event(1, Kind.TEXT), event(2)).daysUntilDue)
+        assertEquals(4, check(person(), event(1, Kind.TEXT), event(9)).daysUntilDue)
+    }
+
+    @Test fun everydayPeopleAreNotCounted() {
+        val d = today.toEpochDay()
+        val p = person().copy(everydaySince = d - 50)
+        val s = check(p, event(1), event(60, Kind.MEET))
+        assertNull(s.due); assertNull(s.last)
+        assertFalse(shouldNotify(p, s, zone))
+        // The invitation comes once a round, whether or not it was taken up.
+        val asking = p.copy(togetherDays = 30)
+        assertTrue(shouldNotify(asking, s, zone))
+        assertFalse(shouldNotify(asking.copy(lastNotified = d - 29), s, zone))
+        assertTrue(shouldNotify(asking.copy(lastNotified = d - 30), s, zone))
+        assertFalse(shouldNotify(asking.copy(paused = true), s, zone))
+        assertFalse(shouldNotify(asking, check(asking, event(20, Kind.MEET)), zone))
+        val later = asking.copy(lastNotified = d - 3, snoozeUntil = d)
+        assertTrue(shouldNotify(later, s, zone))
+        assertFalse(shouldNotify(later, check(later, event(2, Kind.MEET)), zone))
+        assertFalse(shouldNotify(later.copy(lastNotified = d), s, zone))
+    }
+
     @Test fun averageGap() = assertEquals(7.0, check(person(), event(1), event(8), event(15)).averageGap!!, 0.01)
 
     @Test fun onlyWhatCountsResetsTheClock() {

@@ -52,7 +52,7 @@ class Repository(
                 }
             }
             dao.mergeLinked()
-            val people = dao.people()
+            val people = dao.people().filterNot { it.person.everyday }
             for (s in sources) if (context.has(s.permission)) attempt(s.id) {
                 val key = "sync.${s.id}"
                 val started = clock.millis()
@@ -85,6 +85,28 @@ class Repository(
         val time = if (date == today()) now else date.atTime(12, 0).atZone(clock.zone).toInstant()
         dao.insert(Event(personId = personId, kind = kind, channel = Channel.ANY, direction = direction,
             time = time.toEpochMilli(), source = Event.MANUAL, sourceKey = UUID.randomUUID().toString()))
+    }
+
+    /**
+     * From now on nothing about this person is stored, and what there is stays out of sight.
+     * Switched off again, the next sync fills in what the phone itself remembers.
+     */
+    suspend fun setEveryday(personId: Long, on: Boolean) = syncing.withLock {
+        dao.edit(personId) {
+            copy(everydaySince = if (on) everydaySince ?: today().toEpochDay() else null, lastNotified = null, reminders = 0, snoozeUntil = null)
+        }
+        if (!on) dao.forgetSync()
+    }
+
+    /** The invitation counts from the day it is switched on. */
+    suspend fun setTogether(personId: Long, days: Int) = dao.edit(personId) {
+        copy(togetherDays = days.coerceIn(0, 999), snoozeUntil = null, lastNotified = if (togetherDays == 0) today().toEpochDay() else lastNotified)
+    }
+
+    /** Everything from before they were seen every day. */
+    suspend fun deleteHistory(personId: Long) {
+        val since = dao.person(personId)?.everydaySince ?: return
+        dao.deleteHistory(personId, LocalDate.ofEpochDay(since).atStartOfDay(clock.zone).toInstant().toEpochMilli())
     }
 
     suspend fun relax(personId: Long) {

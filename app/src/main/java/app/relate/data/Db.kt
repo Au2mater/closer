@@ -28,8 +28,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): RelateDao
@@ -87,6 +87,9 @@ abstract class RelateDao {
         SELECT 1 FROM event s WHERE s.source = 'sms' AND s.personId = event.personId
         AND s.direction = event.direction AND ABS(s.time - event.time) < 60000)""")
     abstract suspend fun dropDuplicateTexts()
+
+    @Query("DELETE FROM event WHERE personId = :personId AND time < :before")
+    abstract suspend fun deleteHistory(personId: Long, before: Long)
 
     // Unknown senders
     @Query("SELECT * FROM sender WHERE ignored = 0 ORDER BY lastSeen DESC")
@@ -163,6 +166,7 @@ abstract class RelateDao {
     }
 
     private suspend fun addSeen(personId: Long, via: Identity?, s: Seen) {
+        if (person(personId)?.everyday == true) return
         // A call notification refreshes for as long as the call runs; count one per app per few hours.
         if (s.kind == app.relate.domain.Kind.CALL && hasCall(personId, s.channel, s.time - CALL_MERGE, s.time + CALL_MERGE)) return
         insert(Event(personId = personId, kind = s.kind, channel = s.channel, direction = s.direction, time = s.time,

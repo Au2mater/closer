@@ -23,6 +23,7 @@ import app.relate.domain.MAX_REMINDERS
 import app.relate.domain.REPEAT_REMINDER_DAYS
 import app.relate.domain.Status
 import app.relate.domain.Watched
+import app.relate.domain.keepReminder
 import app.relate.domain.nextReminder
 import app.relate.domain.plural
 import app.relate.domain.reminderTitle
@@ -45,10 +46,10 @@ class Reminders(private val context: Context) {
         val today = repository.today()
         for (w in repository.dao.people()) {
             val s = status(w.person, repository.dao.events(w.person.id), today, zone)
-            if (!s.isDue) cancel(w.person.id)
+            if (!keepReminder(w.person, s, zone)) cancel(w.person.id)
             else if (shouldNotify(w.person, s, zone)) {
                 val number = nextReminder(w.person, s, zone)
-                if (show(w, s, last = number >= MAX_REMINDERS)) repository.dao.setNotified(w.person.id, today.toEpochDay(), number)
+                if (show(w, s, last = !w.person.everyday && number >= MAX_REMINDERS)) repository.dao.setNotified(w.person.id, today.toEpochDay(), number)
             }
         }
     }
@@ -60,7 +61,7 @@ class Reminders(private val context: Context) {
     suspend fun clearAnswered(repository: Repository, zone: ZoneId) {
         for (shown in manager.activeNotifications.map { it.id.toLong() }) {
             val p = repository.dao.person(shown)
-            if (p == null || !status(p, repository.dao.events(shown), repository.today(), zone).isDue) cancel(shown)
+            if (p == null || !keepReminder(p, status(p, repository.dao.events(shown), repository.today(), zone), zone)) cancel(shown)
         }
     }
 
@@ -74,7 +75,7 @@ class Reminders(private val context: Context) {
         fun action(name: String) = PendingIntent.getBroadcast(context, id,
             Intent(context, ReminderActions::class.java).setAction(name).putExtra(EXTRA_PERSON, p.id), IMMUTABLE)
 
-        val text = listOfNotNull(s.daysSince?.let { "It's been ${plural(it, "day")}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
+        val text = listOfNotNull(s.daysSince?.takeIf { !p.everyday }?.let { "It's been ${plural(it, "day")}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
         val b = NotificationCompat.Builder(context, "reminders")
             .setSmallIcon(R.drawable.ic_people)
             .setContentTitle(p.reminderTitle())
@@ -82,8 +83,8 @@ class Reminders(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(PendingIntent.getActivity(context, id, open, IMMUTABLE))
             .setAutoCancel(true)
-        w.phones.firstOrNull()?.let { b.addAction(0, "Call", PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
-        b.addAction(0, if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
+        if (!p.everyday) w.phones.firstOrNull()?.let { b.addAction(0, "Call", PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
+        b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
         if (last) b.addAction(0, "Less often", action(RELAX)) else b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
         return try { manager.notify(id, b.build()); true } catch (e: SecurityException) { false }
     }
@@ -104,9 +105,12 @@ class ReminderActions : BroadcastReceiver() {
                 val today = app.repository.today()
                 if (intent.action == SNOOZE) dao.setSnooze(p.id, today.toEpochDay() + REPEAT_REMINDER_DAYS)
                 else if (intent.action == RELAX) app.repository.relax(p.id)
-                else app.repository.log(p.id, when (p.counts) {
-                    Counts.ANY -> Kind.TEXT; Counts.CALLS -> Kind.CALL; Counts.VISITS -> Kind.MEET
-                }, today, if (p.counts == Counts.VISITS) Direction.UNKNOWN else Direction.OUT)
+                else {
+                    val kind = if (p.everyday) Kind.MEET else when (p.counts) {
+                        Counts.ANY -> Kind.TEXT; Counts.CALLS -> Kind.CALL; Counts.VISITS -> Kind.MEET
+                    }
+                    app.repository.log(p.id, kind, today, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
+                }
                 Reminders(app).cancel(p.id)
             } finally { pending.finish() }
         }

@@ -17,7 +17,7 @@ fun Event.describe(): String {
 
 fun every(days: Int) = if (days == 1) "every day" else "every $days days"
 
-fun Person.goalText() = when (goalMode) {
+fun Person.goalText() = if (everyday) (if (togetherDays > 0) "Make time ${every(togetherDays)}" else "You see each other anyway") else when (goalMode) {
     GoalMode.MAX -> every(goalDays)
     GoalMode.AVERAGE -> every(goalDays) + " on average"
     GoalMode.NONE -> "no goal"
@@ -30,7 +30,7 @@ fun Person.nudge() = when (counts) {
     Counts.VISITS -> "Plan a visit"
 }
 
-fun Person.reminderTitle() = when (counts) {
+fun Person.reminderTitle() = if (everyday) "Make time for $name?" else when (counts) {
     Counts.ANY -> "Say hello to $name"
     Counts.CALLS -> "Call $name to catch up"
     Counts.VISITS -> "Plan a visit with $name"

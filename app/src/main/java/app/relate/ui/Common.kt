@@ -66,7 +66,8 @@ fun Status.progress(created: Long): Float {
 fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val s = state.status
-    val held = s.due != null && (s.daysSince != null || s.isDue)
+    val whole = state.person.everyday && !state.person.paused
+    val held = whole || s.due != null && (s.daysSince != null || s.isDue)
     val sweep by animateFloatAsState(60f + 300f * (1f - s.progress(state.person.created)), tween(700, easing = FastOutSlowInEasing), label = "ring")
     val stroke = if (size > 100.dp) 7.dp else 3.5.dp
     Box(modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {

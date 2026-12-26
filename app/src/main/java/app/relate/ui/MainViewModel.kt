@@ -15,6 +15,7 @@ import app.relate.domain.Sender
 import app.relate.domain.Status
 import app.relate.domain.Watched
 import app.relate.domain.status
+import app.relate.domain.visible
 import app.relate.notify.Reminders
 import app.relate.work.DailyCheck
 import kotlinx.coroutines.CancellationException
@@ -50,7 +51,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val zone = app.clock.zone
         people.map { w ->
             val own = byPerson[w.person.id].orEmpty()
-            PersonState(w, own, status(w.person, own, today, zone), zone)
+            PersonState(w, visible(w.person, own, zone), status(w.person, own, today, zone), zone)
         }.sortedWith(compareBy(nullsLast()) { it.status.due })
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -75,6 +76,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Changes the person as stored now, not as last drawn. */
     fun edit(id: Long, change: Person.() -> Person) = run { dao.edit(id, change); clearAnswered() }
     fun pause(id: Long, paused: Boolean) = run { dao.setPaused(id, paused); clearAnswered() }
+    fun everyday(id: Long, on: Boolean) = run { repository.setEveryday(id, on); if (on) clearAnswered() else sync() }
+    fun together(id: Long, days: Int) = run { repository.setTogether(id, days); clearAnswered() }
+    fun deleteHistory(id: Long) = run { repository.deleteHistory(id); message.value = "History deleted." }
     fun relax(id: Long) = run { repository.relax(id); Reminders(app).cancel(id) }
     fun remove(id: Long) = run { dao.deletePerson(id); Reminders(app).cancel(id) }
     fun log(id: Long, kind: Kind, date: LocalDate) = run {

@@ -79,7 +79,7 @@ private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: (
     }
 }
 
-fun PersonState.since() = if (person.paused) "Paused" else when (val d = status.daysSince) { null -> "Not yet"; 0 -> "Today"; else -> plural(d, "day") }
+fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else when (val d = status.daysSince) { null -> "Not yet"; 0 -> "Today"; else -> plural(d, "day") }
 
 @Composable
 private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
@@ -91,7 +91,7 @@ private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(state.person.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Only for texts, where the app also sees the user's replies. In chat apps it would often be wrong.
-            val theirs = state.status.theyWroteLast && state.status.last?.source == Event.SMS && !state.person.paused
+            val theirs = state.status.theyWroteLast && state.status.last?.source == Event.SMS && !state.person.paused && !state.person.everyday
             if (due || theirs) Text(if (theirs) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (due) FontWeight.Medium else null, color = if (due) c.primary else c.onSurfaceVariant)
         }

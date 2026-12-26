@@ -78,6 +78,7 @@ fun PersonContent(
     val context = LocalContext.current
     val s = state.status
     val paused = state.person.paused
+    val everyday = state.person.everyday
     var logging by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Event?>(null) }
     val lastChat = state.events.firstOrNull { it.kind == Kind.TEXT && it.channel != Channel.ANY }?.channel
@@ -96,7 +97,7 @@ fun PersonContent(
                     Text(state.person.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     // "They wrote" stays true even when a reply in a chat app went unseen.
                     val who = if (s.theyWroteLast) "They wrote " else ""
-                    Text(if (paused) "Paused" else when (val d = s.daysSince) {
+                    Text(if (paused) "Paused" else if (everyday) "Everyday" else when (val d = s.daysSince) {
                         null -> "No contact yet"; 0 -> who.ifEmpty { "In touch " } + "today"; else -> "$who${plural(d, "day")} ago"
                     },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -106,7 +107,7 @@ fun PersonContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         if (phone != null) Action(R.drawable.ic_call, "Call", invite) { open(context, callIntent(phone)) }
                         if (message != null) Action(R.drawable.ic_chat, "Message", invite && phone == null) { open(context, message) }
-                        Action(R.drawable.ic_check, "Caught up") { logging = true }
+                        Action(R.drawable.ic_check, if (everyday) "Made time" else "Caught up") { logging = true }
                     }
                     // One suggestion at most.
                     if (warmUp != null) Suggestion("Hard to start? Say hello to ${warmUp.name} first") { onOpen(warmUp.id) }
@@ -131,7 +132,8 @@ fun PersonContent(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
-    if (logging) LogDialog(s.today, onDismiss = { logging = false }) { kind, date -> logging = false; onLog(kind, date) }
+    if (logging) LogDialog(s.today,
+        if (everyday) listOf(Kind.MEET to "We made time") else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote"), onDismiss = { logging = false }) { kind, date -> logging = false; onLog(kind, date) }
 }
 
 @Composable
@@ -153,7 +155,7 @@ fun open(context: Context, intent: Intent) = try { context.startActivity(intent)
 /** One tap on what happened is enough; the day is today unless changed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LogDialog(today: LocalDate, onDismiss: () -> Unit, onLog: (Kind, LocalDate) -> Unit) {
+fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, onDismiss: () -> Unit, onLog: (Kind, LocalDate) -> Unit) {
     var day by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val date = LocalDate.ofEpochDay(day)
@@ -162,7 +164,7 @@ fun LogDialog(today: LocalDate, onDismiss: () -> Unit, onLog: (Kind, LocalDate) 
         title = { TextButton(onClick = { picking = true }) { Text(shortDate(date, today) + " ▾", style = MaterialTheme.typography.headlineSmall) } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for ((kind, label) in listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote"))
+                for ((kind, label) in choices)
                     FilledTonalButton(onClick = { onLog(kind, date) }, Modifier.fillMaxWidth()) { Text(label) }
             }
         },
