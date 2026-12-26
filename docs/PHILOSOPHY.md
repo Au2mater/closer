@@ -25,13 +25,29 @@ No study we found tests an app that reminds people to contact existing friends a
 
 "Healthy" is gone on purpose. It told the people this app is for that something is wrong with them, and the evidence does not support a threshold.
 
+#### How many is too many, or too few?
+
+**No proven maximum.** Time is limited, and people keep a roughly constant number of active ties, swapping some out as others come in: among about 20 million phone users, some 75% of ties lasted seven months while the total barely moved [20, **read**]. Contact concentrates on a handful of people, often around five, but that is an average, not a limit. The famous layers shift with the yardstick: in the same phone data the innermost circle is 2.9 people counted by calls and 3.9 by minutes [21, **read**]. Whether time or the mind sets the bound is unresolved.
+
+**No proven minimum.** The clearest difference is between having nobody and having somebody.
+
+- Among 949 Canadians, happiness rose most from no close friends to one or two (+0.52), then less to three or four (+0.71) and five or more (+0.87, each compared with none) [22, **read**]. Only 42 people had none, and it was a snapshot during the pandemic.
+- Among 458,146 UK adults, never being able to confide in someone close went with 7% higher mortality than confiding daily; every frequency above never looked much alike. For visits from friends and family, risk rose below once a month [23, **read**]. "Someone close" can be a partner or relative. The authors say that cut-off may come from the answer options in the survey.
+- Not everything agrees: in a 2021 US poll, 57% felt lonely with either no close friends or one, against 35% with ten or more [24, *summary*].
+- "Five is optimal" comes mainly from children aged about 10 to 12, where the bend around five accounted for only about 0.5% of the differences between them, and a second group in the same study peaked nearer eight [25, **read**].
+- Number matters less than satisfaction: wellbeing followed how content people were with their social life more than how many close friends they reported [26, **read**]. About 76% of Americans are satisfied with their number of friends, while 47% wish they were closer to them [27, **read**].
+
+All of this is association. People who are well also find it easier to keep friends.
+
+**So for the app:** no target, no cap and no warning about numbers. One or two people is a complete list. Partners and relatives count. What most people want is not more friends but closer ones, which is what Relate is for.
+
 ### 2. Where our people are
 
 **We assumed:** modern adults have many of their close relationships outside household and workplace.
 
 **We now say:** for many adults, important friends and relatives live elsewhere, so everyday life does not guarantee contact.
 
-- Plausible, but we found no study that splits close ties by household, work and elsewhere.
+- In US surveys, friends rarely live together, over 40% live in a different town or further away, and only 12 to 20% were met through work [27, **read**]. We found no equivalent split for close relatives, or for Denmark.
 - "Modern" is gone: the best-known claim that people have fewer confidants than before is disputed, partly as a survey artefact [6, *summary*]. Better supported is that daily in-person contact fell across 21 European countries between 2006 and 2022, while remote contact rose [7, *summary*].
 
 ### 3. Drift
@@ -95,8 +111,9 @@ No study we found tests an app that reminds people to contact existing friends a
 
 ## What we will not say
 
+- That anyone needs, or can only have, a certain number of friends.
 - That Relate is proven to strengthen relationships, cures loneliness or treats anything.
-- "Loneliness is as bad as 15 cigarettes a day", "you can only have 150 friends", "there is a friendship recession".
+- "Loneliness is as bad as 15 cigarettes a day", "there is a friendship recession".
 - "Contact them every X days or lose them."
 - "They always want to hear from you."
 - "Texting doesn't count."
@@ -126,3 +143,11 @@ After three months, ask: have I had more real conversations with these people? D
 17. Etkin 2016, [the hidden cost of personal quantification](https://doi.org/10.1093/jcr/ucv095)
 18. Masi et al. 2011, [interventions to reduce loneliness](https://pmc.ncbi.nlm.nih.gov/articles/PMC3865701)
 19. Wang et al. 2024, [reminded thank-yous](https://pubmed.ncbi.nlm.nih.gov/38010756/)
+20. Miritello et al. 2013, [limited communication capacity](https://pmc.ncbi.nlm.nih.gov/articles/PMC3674429)
+21. Dunbar 2020, [structure and function in human social networks](https://pmc.ncbi.nlm.nih.gov/articles/PMC7482201). A review by the theory's own author
+22. Card & Skakoon-Sparling 2023, [social connection and happiness across introversion-extraversion](https://pmc.ncbi.nlm.nih.gov/articles/PMC10328046)
+23. Foster et al. 2023, [social connection and mortality in UK Biobank](https://pmc.ncbi.nlm.nih.gov/articles/PMC10637015)
+24. Survey Center on American Life 2021, [number of friends and loneliness](https://www.americansurveycenter.org/yes-having-more-friends-is-better/)
+25. Shen et al. 2023, [close friends in adolescence](https://pmc.ncbi.nlm.nih.gov/articles/PMC10317501)
+26. Bruine de Bruin et al. 2019, [age, close friends and wellbeing](https://pmc.ncbi.nlm.nih.gov/articles/PMC7122684)
+27. American Friendship Project 2024, [states of American friendship](https://pmc.ncbi.nlm.nih.gov/articles/PMC11288408)
