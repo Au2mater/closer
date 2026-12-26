@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
@@ -70,5 +71,41 @@ class OpenedFromReminderTest : LaunchTest() {
             eventually { runBlocking { dao.person(id)!!.goalDays == 30 } }
         }
         assertEquals(Kind.CALL, runBlocking { dao.events(id).single().kind })
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class GroupingTest : LaunchTest() {
+    @Test fun twoPeopleBecomeOneRowAndSeparateAgain() {
+        val dao = app.repository.dao
+        val day = app.repository.today().toEpochDay()
+        val sofie = runBlocking { dao.add(Person(name = "Sofie", created = day), emptyList()).also { dao.add(Person(name = "Jonas", goalDays = 30, created = day), emptyList()) } }
+        ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, sofie)).use {
+            waitFor(hasText("Every 14 days"))
+            rule.onNodeWithText("Every 14 days").performClick()
+            waitFor(hasText("Together with"))
+            rule.onNodeWithText("Together with").performClick()
+            rule.onNodeWithText("Jonas").performClick()
+            waitFor(hasText("One counts for all"))
+            rule.onNodeWithContentDescription("Back").performClick()
+            waitFor(hasText("Jonas & Sofie"))
+            rule.onNodeWithContentDescription("Caught up").performClick()
+            rule.onNodeWithText("We met").performClick()
+            waitFor(hasText("In touch today"))
+            rule.onNodeWithContentDescription("Back").performClick()
+            waitFor(hasContentDescription("Settings"))
+            assertEquals(1, rule.onAllNodes(hasText("Jonas & Sofie")).fetchSemanticsNodes().size)
+            assertEquals(0, rule.onAllNodes(hasText("Jonas")).fetchSemanticsNodes().size)
+            rule.onNodeWithText("Jonas & Sofie").performClick()
+            waitFor(hasText("Every 14 days"))
+            rule.onNodeWithText("Every 14 days").performClick()
+            waitFor(hasText("More options"))
+            rule.onNodeWithText("More options").performClick()
+            rule.onNodeWithText("Separate them").performScrollTo().performClick()
+            rule.onNodeWithText("Separate").performClick()
+            waitFor(hasText("Jonas"))
+        }
+        assertEquals(listOf("Jonas" to 30, "Sofie" to 14), runBlocking { dao.people() }.map { it.person.name to it.person.goalDays }.sortedBy { it.first })
+        assertEquals(1, runBlocking { dao.events(sofie) }.size)
     }
 }
