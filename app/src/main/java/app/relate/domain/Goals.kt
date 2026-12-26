@@ -13,6 +13,7 @@ data class Status(
     val today: LocalDate,
 ) {
     val isDue get() = due != null && !due.isAfter(today)
+    val theyWroteLast get() = last?.kind == Kind.TEXT && last.direction == Direction.IN
     val daysUntilDue get() = due?.let { DAYS.between(today, it).toInt() }
 }
 
@@ -48,7 +49,7 @@ fun status(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Stat
  * never nags right after contact or goes quiet for too long.
  */
 fun dueDate(p: Person, contactDaysNewestFirst: List<LocalDate>): LocalDate? {
-    if (p.goalMode == GoalMode.NONE) return null
+    if (p.paused || p.goalMode == GoalMode.NONE) return null
     val goal = p.goalDays.toLong()
     val last = contactDaysNewestFirst.firstOrNull() ?: return LocalDate.ofEpochDay(p.created).plusDays(goal)
     if (p.goalMode == GoalMode.MAX) return last.plusDays(goal)
@@ -59,10 +60,47 @@ fun dueDate(p: Person, contactDaysNewestFirst: List<LocalDate>): LocalDate? {
 
 const val REPEAT_REMINDER_DAYS = 3
 
+/** After this many reminders without contact, the app goes quiet until there is contact or a new goal. */
+const val MAX_REMINDERS = 2
+
+/** Contact on the day of a reminder came after it, or there would have been nothing to remind about. */
+private fun inTouchSinceReminder(p: Person, s: Status, zone: ZoneId) =
+    p.lastNotified != null && s.last != null && s.last.date(zone).toEpochDay() >= p.lastNotified
+
 fun shouldNotify(p: Person, s: Status, zone: ZoneId): Boolean {
     val today = s.today.toEpochDay()
     if (!s.isDue || p.snoozeUntil != null && p.snoozeUntil > today) return false
     val notified = p.lastNotified ?: return true
-    val inTouchSince = s.last != null && s.last.date(zone).toEpochDay() > notified
-    return inTouchSince || today >= notified + REPEAT_REMINDER_DAYS
+    val asked = p.snoozeUntil != null && p.snoozeUntil > notified
+    return asked || inTouchSinceReminder(p, s, zone) || p.reminders < MAX_REMINDERS && today >= notified + REPEAT_REMINDER_DAYS
+}
+
+/** Which reminder in a row the next one would be, starting at 1. */
+fun nextReminder(p: Person, s: Status, zone: ZoneId) = if (inTouchSinceReminder(p, s, zone)) 1 else p.reminders + 1
+
+/** The reminders ran out unanswered, so the goal may ask too much. */
+fun goalTooTight(p: Person, s: Status, zone: ZoneId) = s.isDue && nextReminder(p, s, zone) > MAX_REMINDERS
+
+fun relaxedDays(days: Int) = listOf(14, 30, 60, 90, 180, 365).firstOrNull { it >= days * 1.5 } ?: (days * 2).coerceAtMost(999)
+
+/** A longer goal and a fresh start. Someone still due under it is left alone for one more round. */
+fun relax(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Person {
+    val q = p.copy(goalDays = relaxedDays(p.goalDays), reminders = 0, lastNotified = null, snoozeUntil = null)
+    return if (status(q, events, today, zone).isDue) q.copy(snoozeUntil = today.toEpochDay() + q.goalDays) else q
+}
+
+private const val LONG_SILENCE_DAYS = 90
+private const val CURRENT_DAYS = 30
+
+/**
+ * After a long silence the first word is the hard part, and saying hello to someone current first
+ * makes it easier (Aknin & Sandstrom 2024, study 7). Null if that would not help: it has not been
+ * long, the user already reached out to someone today, or nobody is current.
+ */
+fun warmUp(p: Person, all: List<Pair<Person, Status>>): Person? {
+    val since = all.firstOrNull { it.first.id == p.id }?.second?.takeIf { it.isDue }?.daysSince ?: return null
+    if (since < maxOf(LONG_SILENCE_DAYS, p.goalDays * 2)) return null
+    val others = all.filter { (o, s) -> o.id != p.id && !o.paused && s.daysSince != null }
+    if (others.any { (_, s) -> s.daysSince == 0 && !s.theyWroteLast }) return null
+    return others.filter { (_, s) -> s.daysSince!! <= CURRENT_DAYS }.minByOrNull { (_, s) -> s.daysSince!! }?.first
 }

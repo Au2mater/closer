@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
+import app.relate.data.Db
 import app.relate.domain.*
 import app.relate.notify.ReminderActions
 import app.relate.notify.parseNotification
@@ -215,10 +216,63 @@ class RepositoryTest {
         }
         press("In 3 days")
         eventually { dao.person(mum)!!.snoozeUntil == repo.today().toEpochDay() + 3 && shown.isEmpty() }
-        dao.setSnooze(mum, null); dao.setNotified(mum, 0)
+        dao.setSnooze(mum, null); dao.setNotified(mum, 0, 0)
         dailyCheck()
         press("Caught up")
         eventually { events(mum).first().source == Event.MANUAL && shown.isEmpty() }
+    }
+
+    @Test fun lastReminderOffersLessOften() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1)
+        dailyCheck()
+        assertEquals("In 3 days", shown.single().actions.last().title)
+        dao.setNotified(mum, repo.today().toEpochDay() - 3, 1)
+        dailyCheck()
+        assertEquals(2, dao.person(mum)!!.reminders)
+        assertEquals("It's been 20 days. Last reminder for now.", shown.single().extras.getString(Notification.EXTRA_TEXT))
+        val less = shown.single().actions.last()
+        assertEquals("Less often", less.title)
+        ReminderActions().onReceive(app, Intent(shadowOf(less.actionIntent).savedIntent))
+        eventually { dao.person(mum)!!.goalDays == 30 && shown.isEmpty() }
+    }
+
+    @Test fun pausingSilencesAndSurvivesSync() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1)
+        dao.setPaused(mum, true)
+        dailyCheck()
+        assertEquals(0, shown.size)
+        assertEquals(1, events(mum).size)
+        assertTrue(dao.person(mum)!!.paused)
+        dao.setPaused(mum, false)
+        dailyCheck()
+        assertEquals(1, shown.size)
+    }
+
+    /** The database as version 0.1 left it on the phone. */
+    @Test fun updatingKeepsPeopleAndHistory() = runBlocking {
+        val file = app.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
+        val schema = org.json.JSONObject(java.io.File("schemas/app.relate.data.Db/1.json").readText()).getJSONObject("database")
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            val tables = schema.getJSONArray("entities")
+            for (i in 0 until tables.length()) {
+                val t = tables.getJSONObject(i)
+                fun run(o: org.json.JSONObject) = db.execSQL(o.getString("createSql").replace("\${TABLE_NAME}", t.getString("tableName")))
+                run(t)
+                t.optJSONArray("indices")?.let { for (n in 0 until it.length()) run(it.getJSONObject(n)) }
+            }
+            schema.getJSONArray("setupQueries").let { for (i in 0 until it.length()) db.execSQL(it.getString(i)) }
+            db.execSQL("INSERT INTO person VALUES (7, 1, 'k1', 'Mum', NULL, 'MAX', 21, 'ANY', 1, NULL, 20000, 19000)")
+            db.execSQL("INSERT INTO event VALUES (1, 7, 'MEET', 'ANY', 'UNKNOWN', 5, 'manual', 'x', NULL)")
+            db.version = 1
+        }
+        val old = androidx.room3.Room.databaseBuilder(app, Db::class.java, "old.db")
+            .setDriver(androidx.sqlite.driver.AndroidSQLiteDriver()).build()
+        val mum = old.dao().person(7)!!
+        assertEquals(listOf("Mum", 21, 20000L, 0, false), listOf(mum.name, mum.goalDays, mum.lastNotified, mum.reminders, mum.paused))
+        assertEquals(1, old.dao().events(7).size)
+        old.close()
     }
 
     private suspend fun eventually(test: suspend () -> Boolean) {

@@ -47,6 +47,9 @@ import app.relate.domain.Sender
 import app.relate.domain.nameLikeness
 import app.relate.domain.plural
 
+/** Starting points for someone new. Our judgement, not research, which gives no right number. */
+private val starts = listOf("Close friend" to 14, "Family" to 30, "Friend" to 60)
+
 /** Every change is saved as it is made. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,11 +62,12 @@ fun GoalContent(
     var days by rememberSaveable { mutableStateOf(p.goalDays) }
     var counts by rememberSaveable { mutableStateOf(p.counts) }
     var incoming by rememberSaveable { mutableStateOf(p.countIncoming) }
+    var start by rememberSaveable { mutableStateOf<String?>(null) }
     var more by rememberSaveable { mutableStateOf(false) }
     var linking by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
-    fun save() = onSave(p.copy(goalMode = mode, goalDays = days, counts = counts, countIncoming = incoming, snoozeUntil = null))
-    fun pickDays(n: Int) { days = n; if (mode == GoalMode.NONE) mode = GoalMode.MAX; save() }
+    fun save() = onSave(p.copy(goalMode = mode, goalDays = days, counts = counts, countIncoming = incoming, snoozeUntil = null, reminders = 0))
+    fun pickDays(n: Int, from: String? = null) { days = n; start = from; if (mode == GoalMode.NONE) mode = GoalMode.MAX; save() }
 
     Scaffold(topBar = { TopAppBar(title = { Text(p.name) }, navigationIcon = { BackButton(onBack) }) }) { inner ->
         Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
@@ -75,7 +79,9 @@ fun GoalContent(
                     if (days > 1) ({ pickDays(days - 1) }) else null, if (days < 999) ({ pickDays(days + 1) }) else null, big = true)
                 Spacer(Modifier.height(16.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    for (n in listOf(7, 14, 30, 90))
+                    if (isNew) for ((label, n) in starts)
+                        FilterChip(start == label, { pickDays(n, label) }, { Text(label) })
+                    else for (n in listOf(7, 14, 30, 90))
                         FilterChip(mode != GoalMode.NONE && days == n, { pickDays(n) }, { Text("$n") })
                 }
                 if (isNew) Button(onClick = onBack, Modifier.padding(top = 24.dp)) { Text("Done") }

@@ -21,6 +21,12 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Goals.** *At most*: due that many days after the last contact. *Average*: looks at the last four gaps, so close contact earns a longer break; always between half and double the goal.
 
+**Reminders.** Two per goal, three days apart, then quiet until you are in touch or change the goal. The second offers *Less often*. *In 3 days* always brings one more.
+
+**Pause.** Hides the days and stops reminders until you resume. History is kept.
+
+**"They wrote last"** shows in the list only for ordinary texts, where your replies are visible to the app.
+
 ## Install
 
 1. Samsung: Settings > Security and privacy > Auto Blocker > off.
@@ -42,6 +48,6 @@ JDK 21 and the Android SDK (`local.properties` with `sdk.dir`).
 
 `domain` goals, matching, wording (plain Kotlin) · `data` Room database, contacts, sources · `notify` chat notifications and reminders · `work` daily check · `ui` Compose screens
 
-To add calendar visits: implement `ContactSource`, match attendees on the email identities already stored, emit `Kind.MEET`, and register it in `RelateApp`.
+Next: [groups and everyday people](docs/PLAN-groups-and-everyday.md), then calendar visits. For those, implement `ContactSource`, match attendees on the email identities already stored, emit `Kind.MEET`, and register it in `RelateApp`.
 
 Font: Figtree, SIL Open Font License (`app/src/main/assets/figtree-license.txt`).

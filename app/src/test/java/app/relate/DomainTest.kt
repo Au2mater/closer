@@ -48,14 +48,61 @@ class DomainTest {
         assertEquals(20, check(person(counts = Counts.VISITS), *events).daysSince)
     }
 
-    @Test fun remindersRepeatButRespectSnooze() {
+    @Test fun twoRemindersThenQuiet() {
         val s = check(person(), event(15))
         val d = today.toEpochDay()
         assertTrue(shouldNotify(person(), s, zone))
-        assertFalse(shouldNotify(person().copy(lastNotified = d - 1), s, zone))
-        assertTrue(shouldNotify(person().copy(lastNotified = d - 3), s, zone))
-        assertFalse(shouldNotify(person().copy(snoozeUntil = d + 1), s, zone))
-        assertTrue(shouldNotify(person().copy(snoozeUntil = d), s, zone))
+        val once = person().copy(reminders = 1, lastNotified = d - 1)
+        assertFalse(shouldNotify(once, s, zone))
+        assertTrue(shouldNotify(once.copy(lastNotified = d - 3), s, zone))
+        assertFalse(goalTooTight(once, s, zone))
+        val twice = person().copy(reminders = 2, lastNotified = d - 5)
+        assertFalse(shouldNotify(twice, s, zone))
+        assertTrue(goalTooTight(twice, s, zone))
+    }
+
+    @Test fun snoozeIsAlwaysHonoured() {
+        val s = check(person(), event(15))
+        val d = today.toEpochDay()
+        val twice = person().copy(reminders = 2, lastNotified = d - 3)
+        assertFalse(shouldNotify(twice.copy(snoozeUntil = d + 1), s, zone))
+        assertTrue(shouldNotify(twice.copy(snoozeUntil = d), s, zone))
+        assertFalse(shouldNotify(twice.copy(snoozeUntil = d, lastNotified = d), s, zone))
+    }
+
+    /** Calling on the very day of the reminder is the normal case. */
+    @Test fun contactStartsTheRemindersOver() {
+        val p = person().copy(reminders = 2, lastNotified = today.toEpochDay() - 12)
+        val s = check(p, event(12))
+        assertTrue(shouldNotify(p, s, zone))
+        assertEquals(1, nextReminder(p, s, zone))
+        assertFalse(goalTooTight(p, s, zone))
+    }
+
+    @Test fun relaxingGivesALongerGoalAndRest() {
+        assertEquals(listOf(14, 30, 60, 90, 180, 365, 999), listOf(7, 14, 30, 60, 90, 180, 800).map(::relaxedDays))
+        val p = person(days = 14).copy(reminders = 2, lastNotified = today.toEpochDay() - 1)
+        assertEquals(30 to null, relax(p, listOf(event(20)), today, zone).let { it.goalDays to it.snoozeUntil })
+        assertEquals(today.toEpochDay() + 30, relax(p, listOf(event(50)), today, zone).snoozeUntil)
+    }
+
+    @Test fun pausedIsNeverDue() = assertNull(check(person().copy(paused = true), event(900)).due)
+
+    @Test fun knowsWhoWroteLast() {
+        assertTrue(check(person(), event(1, Kind.TEXT, Direction.IN), event(2)).theyWroteLast)
+        assertFalse(check(person(), event(1, Kind.TEXT), event(2, Kind.TEXT, Direction.IN)).theyWroteLast)
+        assertFalse(check(person(), event(1, Kind.CALL, Direction.IN)).theyWroteLast)
+    }
+
+    @Test fun warmsUpWithSomeoneCurrentAfterALongSilence() {
+        val mum = person().copy(name = "Mum") to check(person(), event(120))
+        fun other(id: Long, vararg e: Event, paused: Boolean = false) = person().copy(id = id, paused = paused) to check(person(), *e)
+        assertEquals(3L, warmUp(mum.first, listOf(mum, other(2, event(9)), other(3, event(2)), other(4, event(1), paused = true)))?.id)
+        assertNull(warmUp(mum.first, listOf(mum, other(2, event(60)))))
+        assertNull(warmUp(mum.first, listOf(mum, other(2, event(3)), other(3, event(0)))))
+        assertNotNull(warmUp(mum.first, listOf(mum, other(2, event(3)), other(3, event(0, Kind.TEXT, Direction.IN)))))
+        val recent = person() to check(person(), event(40))
+        assertNull(warmUp(recent.first, listOf(recent, other(2, event(3)))))
     }
 
     @Test fun phoneNumbersCompareAcrossFormats() {

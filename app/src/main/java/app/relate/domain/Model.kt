@@ -56,6 +56,10 @@ data class Person(
     val countIncoming: Boolean = true,
     val snoozeUntil: Long? = null,
     val lastNotified: Long? = null,
+    /** How often the user was reminded since the last contact. */
+    @ColumnInfo(defaultValue = "0") val reminders: Int = 0,
+    /** Resting: no goal, no reminders, no counting of days, for as long as the user likes. */
+    @ColumnInfo(defaultValue = "0") val paused: Boolean = false,
     val created: Long,
 )
 

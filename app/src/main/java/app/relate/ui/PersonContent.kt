@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
@@ -45,10 +46,14 @@ import app.relate.domain.Channel
 import app.relate.domain.Counts
 import app.relate.domain.Event
 import app.relate.domain.Kind
+import app.relate.domain.Person
 import app.relate.domain.date
 import app.relate.domain.describe
 import app.relate.domain.goalText
+import app.relate.domain.goalTooTight
 import app.relate.domain.plural
+import app.relate.domain.relaxedDays
+import app.relate.domain.every
 import app.relate.notify.callIntent
 import app.relate.notify.textIntent
 import java.time.Instant
@@ -66,9 +71,13 @@ fun shortDate(date: LocalDate, today: LocalDate): String = when (date) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PersonContent(state: PersonState, onLog: (Kind, LocalDate) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit) {
+fun PersonContent(
+    state: PersonState, warmUp: Person?, onOpen: (Long) -> Unit, onPause: (Boolean) -> Unit, onRelax: () -> Unit,
+    onLog: (Kind, LocalDate) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val s = state.status
+    val paused = state.person.paused
     var logging by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Event?>(null) }
     val lastChat = state.events.firstOrNull { it.kind == Kind.TEXT && it.channel != Channel.ANY }?.channel
@@ -76,22 +85,32 @@ fun PersonContent(state: PersonState, onLog: (Kind, LocalDate) -> Unit, onDelete
     val invite = s.isDue && state.person.counts != Counts.VISITS
     val message = lastChat?.let { chatApp(context, it) } ?: phone?.let(::textIntent)
 
-    Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }) }) { inner ->
+    Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }, actions = {
+        if (!paused) IconButton(onClick = { onPause(true) }) { Glyph(R.drawable.ic_pause, "Pause") }
+    }) }) { inner ->
         LazyColumn(Modifier.padding(inner).fillMaxWidth()) {
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     RingAvatar(state, 144.dp)
                     Spacer(Modifier.height(20.dp))
                     Text(state.person.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                    Text(when (val d = s.daysSince) { null -> "No contact yet"; 0 -> "In touch today"; else -> "${plural(d, "day")} ago" },
+                    // "They wrote" stays true even when a reply in a chat app went unseen.
+                    val who = if (s.theyWroteLast) "They wrote " else ""
+                    Text(if (paused) "Paused" else when (val d = s.daysSince) {
+                        null -> "No contact yet"; 0 -> who.ifEmpty { "In touch " } + "today"; else -> "$who${plural(d, "day")} ago"
+                    },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = onGoal) { Text(state.person.goalText()) }
+                    if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
+                    else TextButton(onClick = onGoal) { Text(state.person.goalText()) }
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         if (phone != null) Action(R.drawable.ic_call, "Call", invite) { open(context, callIntent(phone)) }
                         if (message != null) Action(R.drawable.ic_chat, "Message", invite && phone == null) { open(context, message) }
                         Action(R.drawable.ic_check, "Caught up") { logging = true }
                     }
+                    // One suggestion at most.
+                    if (warmUp != null) Suggestion("Hard to start? Say hello to ${warmUp.name} first") { onOpen(warmUp.id) }
+                    else if (goalTooTight(state.person, s, state.zone)) Suggestion("Try ${every(relaxedDays(state.person.goalDays))} instead", onRelax)
                     Spacer(Modifier.height(28.dp))
                 }
             }
@@ -114,6 +133,9 @@ fun PersonContent(state: PersonState, onLog: (Kind, LocalDate) -> Unit, onDelete
     }
     if (logging) LogDialog(s.today, onDismiss = { logging = false }) { kind, date -> logging = false; onLog(kind, date) }
 }
+
+@Composable
+private fun Suggestion(text: String, onClick: () -> Unit) = TextButton(onClick, Modifier.padding(top = 16.dp)) { Text(text, textAlign = TextAlign.Center) }
 
 @Composable
 private fun Action(icon: Int, label: String, strong: Boolean = false, onClick: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {

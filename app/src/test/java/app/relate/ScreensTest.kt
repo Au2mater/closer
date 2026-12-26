@@ -57,6 +57,50 @@ class ScreensTest {
     private fun home(people: List<PersonState>, ready: Boolean = true, open: (Long) -> Unit = {}): @Composable () -> Unit =
         { HomeContent(people, senders.size, ready, {}, open, {}, {}, {}) }
 
+    @Composable
+    private fun page(state: PersonState, onLog: (Kind, LocalDate) -> Unit = { _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
+        warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}) =
+        PersonContent(state, warmUp, onOpen, onPause, onRelax, onLog, onDelete, onGoal, onBack)
+
+    private fun PersonState.with(change: Person.() -> Person): PersonState = watched.person.change().let { p ->
+        copy(watched = watched.copy(person = p), status = status(p, events, today, zone)) }
+    private fun texted(id: Long, name: String, daysAgo: Long, goal: Int = 14, source: String = Event.SMS) = state(id, name, emptyList(), goal).let { s ->
+        val e = Event(id = id * 100, personId = id, kind = Kind.TEXT, channel = Channel.SMS, direction = Direction.IN, source = source, sourceKey = "t",
+            time = today.minusDays(daysAgo).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli())
+        s.copy(events = listOf(e), status = status(s.person, listOf(e), today, s.zone)) }
+
+    @Test fun homeHints() {
+        show("home-hints", content = home(listOf(texted(1, "Mum", 16), state(2, "Jonas Berg", listOf(120)), texted(3, "Sofie", 2),
+            texted(4, "Emil Holm", 3, source = Event.NOTIFICATION), state(5, "Granddad", listOf(40)).with { copy(paused = true) })))
+        assertEquals(2, rule.onAllNodes(androidx.compose.ui.test.hasText("They wrote last")).fetchSemanticsNodes().size)
+        rule.onNodeWithText("Paused").assertExists()
+    }
+    @Test fun personLongSilence() {
+        var opened = 0L
+        show("person-warm-up") { page(state(2, "Jonas Berg", listOf(120, 160)), warmUp = people[2].person, onOpen = { opened = it }) }
+        rule.onNodeWithText("Hard to start? Say hello to Sofie first").performClick()
+        assertEquals(3L, opened)
+    }
+    @Test fun personRemindersRanOut() {
+        var relaxed = false
+        show("person-relax") { page(mum.with { copy(reminders = 2, lastNotified = today.toEpochDay() - 1) }, onRelax = { relaxed = true }) }
+        rule.onNodeWithText("Try every 30 days instead").performClick()
+        assertEquals(true, relaxed)
+    }
+    @Test fun personPaused() {
+        var paused: Boolean? = null
+        show("person-paused") { page(mum.with { copy(paused = true) }, onPause = { paused = it }) }
+        rule.onNodeWithText("Resume").performClick()
+        assertEquals(false, paused)
+    }
+    @Test fun personTheyWrote() {
+        var paused: Boolean? = null
+        show("person-they-wrote") { page(texted(1, "Mum", 3), onPause = { paused = it }) }
+        rule.onNodeWithText("They wrote 3 days ago").assertExists()
+        rule.onNodeWithContentDescription("Pause").performClick()
+        assertEquals(true, paused)
+    }
+
     @Test fun home() {
         var opened = 0L
         show("home", content = home(people) { opened = it })
@@ -69,7 +113,7 @@ class ScreensTest {
     @Test fun person() {
         var logged: Pair<Kind, LocalDate>? = null
         var deleted: Event? = null
-        show("person") { PersonContent(mum, { k, d -> logged = k to d }, { deleted = it }, {}, {}) }
+        show("person") { page(mum, { k, d -> logged = k to d }, { deleted = it }, {}, {}) }
         rule.onNodeWithText("Met up").performClick()
         rule.onNodeWithText("Delete").performClick()
         assertEquals(Kind.MEET, deleted?.kind)
@@ -79,14 +123,15 @@ class ScreensTest {
         assertEquals(Kind.MEET to today, logged)
     }
 
-    @Test fun personDark() = show("person-dark", true) { PersonContent(mum, { _, _ -> }, {}, {}, {}) }
-    @Test fun personInTouch() = show("person-in-touch") { PersonContent(state(1, "Mum", listOf(0, 16)), { _, _ -> }, {}, {}, {}) }
+    @Test fun personDark() = show("person-dark", true) { page(mum, { _, _ -> }, {}, {}, {}) }
+    @Test fun personInTouch() = show("person-in-touch") { page(state(1, "Mum", listOf(0, 16)), { _, _ -> }, {}, {}, {}) }
 
     @Test fun goal() {
         var saved: Person? = null
         show("goal-new") { GoalContent(state(6, "Freja", emptyList()), senders, true, { saved = it }, {}, {}, {}, {}) }
-        rule.onNodeWithText("30").performClick()
+        rule.onNodeWithText("Family").performClick()
         assertEquals(30, saved?.goalDays)
+        shot("goal-new-picked")
         rule.onNodeWithContentDescription("More days").performClick()
         assertEquals(31, saved?.goalDays)
     }
@@ -110,5 +155,5 @@ class ScreensTest {
     }
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
-    @Test fun personLargeText() = show("person-large") { PersonContent(mum, { _, _ -> }, {}, {}, {}) }
+    @Test fun personLargeText() = show("person-large") { page(mum, { _, _ -> }, {}, {}, {}) }
 }

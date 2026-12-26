@@ -73,6 +73,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun save(p: Person) = run { dao.update(p); clearIfNotDue(p.id) }
+    fun pause(id: Long, paused: Boolean) = run { dao.setPaused(id, paused); clearIfNotDue(id) }
+    fun relax(id: Long) = run { repository.relax(id); Reminders(app).cancel(id) }
     fun remove(id: Long) = run { dao.deletePerson(id); Reminders(app).cancel(id) }
     fun log(id: Long, kind: Kind, date: LocalDate) = run {
         repository.log(id, kind, date, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
@@ -93,7 +95,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun import(from: Uri) = run {
         val text = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(from)!!.use { it.readBytes().decodeToString() } }
         message.value = try { repository.import(text); "Backup restored." }
-            catch (e: IllegalArgumentException) { "That file is not an Relate backup." }
+            catch (e: IllegalArgumentException) { "That file is not a Relate backup." }
         repository.sync()
     }
 

@@ -13,6 +13,7 @@ import app.relate.domain.Kind
 import app.relate.domain.Person
 import app.relate.domain.Seen
 import app.relate.domain.Setting
+import app.relate.domain.relax
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -83,6 +84,11 @@ class Repository(
         val time = if (date == today()) now else date.atTime(12, 0).atZone(clock.zone).toInstant()
         dao.insert(Event(personId = personId, kind = kind, channel = Channel.ANY, direction = direction,
             time = time.toEpochMilli(), source = Event.MANUAL, sourceKey = UUID.randomUUID().toString()))
+    }
+
+    suspend fun relax(personId: Long) {
+        val p = dao.person(personId) ?: return
+        dao.update(relax(p, dao.events(personId), today(), clock.zone))
     }
 
     suspend fun export(): String = json.encodeToString(Backup(1, dao.people().map { it.person }, dao.people().flatMap { it.identities }, dao.allEvents()))

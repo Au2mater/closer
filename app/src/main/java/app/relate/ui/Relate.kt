@@ -19,6 +19,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.relate.domain.warmUp
 import kotlinx.serialization.Serializable
 
 @Serializable data object Home : NavKey
@@ -62,7 +63,8 @@ fun Relate(model: MainViewModel) {
                 entry<Inbox> { InboxContent(senders, people.orEmpty(), model::link, model::ignore, onBack = ::back) }
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        PersonContent(p, onLog = { kind, date -> model.log(key.id, kind, date) }, onDeleteEvent = model::deleteEvent,
+                        PersonContent(p, warmUp(p.person, people.orEmpty().map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
+                            onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) }, onLog = { kind, date -> model.log(key.id, kind, date) }, onDeleteEvent = model::deleteEvent,
                             onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back)
                     }
                 }

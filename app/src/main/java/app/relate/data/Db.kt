@@ -1,5 +1,6 @@
 package app.relate.data
 
+import androidx.room3.AutoMigration
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Insert
@@ -26,7 +27,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): RelateDao
@@ -43,8 +45,13 @@ abstract class RelateDao {
     abstract suspend fun person(id: Long): Person?
     @Insert abstract suspend fun insert(p: Person): Long
     @Update abstract suspend fun update(p: Person)
-    @Query("UPDATE person SET lastNotified = :day WHERE id = :id")
-    abstract suspend fun setNotified(id: Long, day: Long)
+    /** Only what the address book knows, so a sync never undoes a goal changed meanwhile. */
+    @Query("UPDATE person SET contactId = :contactId, lookupKey = :lookupKey, name = :name, photoUri = :photoUri WHERE id = :id")
+    abstract suspend fun setContact(id: Long, contactId: Long, lookupKey: String, name: String, photoUri: String?)
+    @Query("UPDATE person SET lastNotified = :day, reminders = :reminders WHERE id = :id")
+    abstract suspend fun setNotified(id: Long, day: Long, reminders: Int)
+    @Query("UPDATE person SET paused = :paused, reminders = 0, lastNotified = NULL, snoozeUntil = NULL WHERE id = :id")
+    abstract suspend fun setPaused(id: Long, paused: Boolean)
     @Query("UPDATE person SET snoozeUntil = :day WHERE id = :id")
     abstract suspend fun setSnooze(id: Long, day: Long?)
     @Query("DELETE FROM person WHERE id = :id")
@@ -126,7 +133,7 @@ abstract class RelateDao {
     /** Takes over what the address book says; names linked by hand stay. */
     @Transaction
     open suspend fun refresh(p: Person, fromContacts: List<Identity>) {
-        update(p)
+        setContact(p.id, p.contactId, p.lookupKey, p.name, p.photoUri)
         val old = people().first { it.person.id == p.id }.identities.filter { it.origin == Origin.CONTACTS }
         fun key(i: Identity) = Triple(i.kind, i.channel, i.normalized)
         val oldKeys = old.map(::key).toSet()

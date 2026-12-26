@@ -19,9 +19,11 @@ import app.relate.data.has
 import app.relate.domain.Counts
 import app.relate.domain.Direction
 import app.relate.domain.Kind
+import app.relate.domain.MAX_REMINDERS
 import app.relate.domain.REPEAT_REMINDER_DAYS
 import app.relate.domain.Status
 import app.relate.domain.Watched
+import app.relate.domain.nextReminder
 import app.relate.domain.plural
 import app.relate.domain.reminderTitle
 import app.relate.domain.shouldNotify
@@ -31,6 +33,7 @@ import java.time.ZoneId
 
 const val EXTRA_PERSON = "person"
 private const val SNOOZE = "app.relate.SNOOZE"
+private const val RELAX = "app.relate.RELAX"
 private const val DONE = "app.relate.DONE"
 private const val IMMUTABLE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -43,13 +46,16 @@ class Reminders(private val context: Context) {
         for (w in repository.dao.people()) {
             val s = status(w.person, repository.dao.events(w.person.id), today, zone)
             if (!s.isDue) cancel(w.person.id)
-            else if (shouldNotify(w.person, s, zone) && show(w, s)) repository.dao.setNotified(w.person.id, today.toEpochDay())
+            else if (shouldNotify(w.person, s, zone)) {
+                val number = nextReminder(w.person, s, zone)
+                if (show(w, s, last = number >= MAX_REMINDERS)) repository.dao.setNotified(w.person.id, today.toEpochDay(), number)
+            }
         }
     }
 
     fun cancel(personId: Long) = manager.cancel(personId.toInt())
 
-    private fun show(w: Watched, s: Status): Boolean {
+    private fun show(w: Watched, s: Status, last: Boolean): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && !context.has(POST_NOTIFICATIONS) || !manager.areNotificationsEnabled()) return false
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
@@ -59,7 +65,7 @@ class Reminders(private val context: Context) {
         fun action(name: String) = PendingIntent.getBroadcast(context, id,
             Intent(context, ReminderActions::class.java).setAction(name).putExtra(EXTRA_PERSON, p.id), IMMUTABLE)
 
-        val text = s.daysSince?.let { "It's been ${plural(it, "day")}." }
+        val text = listOfNotNull(s.daysSince?.let { "It's been ${plural(it, "day")}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
         val b = NotificationCompat.Builder(context, "reminders")
             .setSmallIcon(R.drawable.ic_people)
             .setContentTitle(p.reminderTitle())
@@ -69,7 +75,7 @@ class Reminders(private val context: Context) {
             .setAutoCancel(true)
         w.phones.firstOrNull()?.let { b.addAction(0, "Call", PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
         b.addAction(0, if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
-        b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
+        if (last) b.addAction(0, "Less often", action(RELAX)) else b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
         return try { manager.notify(id, b.build()); true } catch (e: SecurityException) { false }
     }
 }
@@ -88,6 +94,7 @@ class ReminderActions : BroadcastReceiver() {
                 val p = dao.person(intent.getLongExtra(EXTRA_PERSON, 0)) ?: return@launch
                 val today = app.repository.today()
                 if (intent.action == SNOOZE) dao.setSnooze(p.id, today.toEpochDay() + REPEAT_REMINDER_DAYS)
+                else if (intent.action == RELAX) app.repository.relax(p.id)
                 else app.repository.log(p.id, when (p.counts) {
                     Counts.ANY -> Kind.TEXT; Counts.CALLS -> Kind.CALL; Counts.VISITS -> Kind.MEET
                 }, today, if (p.counts == Counts.VISITS) Direction.UNKNOWN else Direction.OUT)
