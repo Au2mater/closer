@@ -1,0 +1,113 @@
+package app.relate.ui
+
+import android.app.Application
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.relate.app
+import app.relate.domain.Direction
+import app.relate.domain.Event
+import app.relate.domain.Identity
+import app.relate.domain.Kind
+import app.relate.domain.Person
+import app.relate.domain.Sender
+import app.relate.domain.Status
+import app.relate.domain.Watched
+import app.relate.domain.status
+import app.relate.notify.Reminders
+import app.relate.work.DailyCheck
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class PersonState(val watched: Watched, val events: List<Event>, val status: Status, val zone: ZoneId) {
+    val person get() = watched.person
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application.app
+    private val repository = app.repository
+    private val dao = repository.dao
+    private val today = MutableStateFlow(repository.today())
+
+    /** A person to show, asked for by a reminder. */
+    val opened = MutableStateFlow<Long?>(null)
+    val message = MutableStateFlow<String?>(null)
+
+    /** Null while loading. Whoever is due comes first, longest overdue at the top. */
+    val people = combine(dao.watchPeople(), dao.watchEvents(), today) { people, events, today ->
+        val byPerson = events.groupBy { it.personId }
+        val zone = app.clock.zone
+        people.map { w ->
+            val own = byPerson[w.person.id].orEmpty()
+            PersonState(w, own, status(w.person, own, today, zone), zone)
+        }.sortedWith(compareBy(nullsLast()) { it.status.due })
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val senders = dao.watchSenders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val hour = dao.watchSetting(DailyCheck.HOUR).map { (it ?: DailyCheck.DEFAULT_HOUR).toInt() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyCheck.DEFAULT_HOUR.toInt())
+
+    fun refresh() {
+        today.value = repository.today()
+        run { repository.sync() }
+    }
+
+    fun add(picked: Uri, then: (Long, Boolean) -> Unit) = run {
+        val added = repository.add(picked)
+        if (added == null) message.value = "Could not read that contact."
+        else {
+            then(added.first, added.second)
+            repository.sync()
+        }
+    }
+
+    fun save(p: Person) = run { dao.update(p); clearIfNotDue(p.id) }
+    fun remove(id: Long) = run { dao.deletePerson(id); Reminders(app).cancel(id) }
+    fun log(id: Long, kind: Kind, date: LocalDate) = run {
+        repository.log(id, kind, date, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
+        clearIfNotDue(id)
+    }
+    fun deleteEvent(e: Event) = run { dao.deleteEvent(e.id) }
+    fun link(s: Sender, personId: Long) = run { dao.link(s, personId) }
+    fun unlink(i: Identity) = run { dao.unlink(i) }
+    fun ignore(s: Sender) = run { dao.ignore(s) }
+    fun setHour(hour: Int) = run { DailyCheck.setHour(app, hour) }
+
+    fun export(to: Uri) = run {
+        val text = repository.export()
+        withContext(Dispatchers.IO) { app.contentResolver.openOutputStream(to, "wt")!!.use { it.write(text.toByteArray()) } }
+        message.value = "Backup saved."
+    }
+
+    fun import(from: Uri) = run {
+        val text = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(from)!!.use { it.readBytes().decodeToString() } }
+        message.value = try { repository.import(text); "Backup restored." }
+            catch (e: IllegalArgumentException) { "That file is not an Relate backup." }
+        repository.sync()
+    }
+
+    private suspend fun clearIfNotDue(id: Long) {
+        val p = dao.person(id) ?: return
+        if (!status(p, dao.events(id), repository.today(), app.clock.zone).isDue) Reminders(app).cancel(id)
+    }
+
+    private fun run(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                Log.e("Relate", "Action failed", e)
+                message.value = "Something went wrong. Please try again."
+            }
+        }
+    }
+}

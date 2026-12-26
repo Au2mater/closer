@@ -1,0 +1,45 @@
+# Relate
+
+An Android app that helps you stay close to friends and family. Pick someone, choose how often you want to be in touch, and it notices when you call, write or meet, and invites you to say hello when it is time.
+
+![Screens](docs/screens.png)
+
+It records when, how and with whom, never what was said, and has no internet permission.
+
+## What it sees
+
+| | Received | Sent | History before install |
+|---|---|---|---|
+| Phone calls, SMS, MMS | yes | yes | yes |
+| WhatsApp, Messenger, Signal, Telegram and others, RCS chats | yes, from notifications | only replies typed in the notification | no |
+
+Chat apps keep their messages private, so muted chats and messages you send there go unseen. Tap **Caught up** for those. Group chats and missed calls never count.
+
+**One person, many names.** Phone numbers and names linked in the phone's Contacts are used automatically. A chat name that matches nobody shows up under *Match chat names*; matching it also credits messages already seen.
+
+**Goals.** *At most*: due that many days after the last contact. *Average*: looks at the last four gaps, so close contact earns a longer break; always between half and double the goal.
+
+## Install
+
+1. Samsung: Settings > Security and privacy > Auto Blocker > off.
+2. Open the APK and allow the install.
+3. In the app, tap *Get started*. If access is blocked: App info > ⋮ > *Allow restricted settings*, then try again.
+
+Requires Android 12 or newer.
+
+## Build
+
+JDK 21 and the Android SDK (`local.properties` with `sdk.dir`).
+
+    ./gradlew :app:testDebugUnitTest    # tests; screenshots land in app/build/screens
+    ./gradlew :app:assembleRelease      # needs relate.jks in the project root
+
+`relate.jks` is the signing key and is not in git. An update only installs over the existing app if signed with the same key, so keep it safe. Raise `versionCode` for each release.
+
+## Layout
+
+`domain` goals, matching, wording (plain Kotlin) · `data` Room database, contacts, sources · `notify` chat notifications and reminders · `work` daily check · `ui` Compose screens
+
+To add calendar visits: implement `ContactSource`, match attendees on the email identities already stored, emit `Kind.MEET`, and register it in `RelateApp`.
+
+Font: Figtree, SIL Open Font License (`app/src/main/assets/figtree-license.txt`).

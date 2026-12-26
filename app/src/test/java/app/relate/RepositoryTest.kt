@@ -1,0 +1,228 @@
+package app.relate
+
+import android.Manifest.permission.*
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.Person as AndroidPerson
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import app.relate.domain.*
+import app.relate.notify.ReminderActions
+import app.relate.notify.parseNotification
+import app.relate.work.DailyCheck
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class RepositoryTest {
+    private val app = ApplicationProvider.getApplicationContext<RelateApp>()
+    private val repo get() = app.repository
+    private val dao get() = repo.dao
+    private val now = System.currentTimeMillis()
+    private fun ago(days: Int) = now - days * 86_400_000L
+
+    private var contacts = listOf(FakeContact(1, "Mum", listOf("+45 12 34 56 78"), listOf("Mum", "Anne J")), FakeContact(2, "Bo", listOf("87654321")))
+    private var calls = listOf<Map<String, Any?>>()
+    private var sms = listOf<Map<String, Any?>>()
+    private var mms = listOf<Map<String, Any?>>()
+    private var addresses = mapOf<String, List<Map<String, Any?>>>()
+
+    private fun call(number: String?, date: Long, seconds: Int, type: Int) = mapOf("number" to number, "date" to date, "duration" to seconds, "type" to type)
+    private fun text(address: String, date: Long, type: Int) = mapOf("address" to address, "date" to date, "type" to type)
+
+    @Before fun setUp() {
+        shadowOf(app).grantPermissions(READ_CONTACTS, READ_CALL_LOG, READ_SMS, POST_NOTIFICATIONS)
+        fakeContacts { contacts }
+        fun since(rows: List<Map<String, Any?>>, args: Array<String>?) = rows.filter { (it["date"] as Long) >= args!![0].toLong() }
+        fake("call_log") { _, _, a -> since(calls, a) }
+        fake("sms") { _, _, a -> since(sms, a) }
+        fake("mms") { uri, _, a -> if (uri.lastPathSegment == "addr") addresses[uri.pathSegments[0]].orEmpty() else since(mms, a) }
+    }
+
+    private suspend fun add(id: Int) = repo.add(Uri.parse("content://com.android.contacts/contacts/lookup/k$id/$id"))!!.first
+    private suspend fun events(id: Long) = dao.events(id)
+
+    @Test fun readsCallsAndTextsButNotAttempts() = runBlocking {
+        calls = listOf(call("12345678", ago(3), 60, 2), call("+4512345678", ago(2), 0, 2), call("12345678", ago(1), 0, 3),
+            call("99999999", ago(1), 60, 1), call(null, ago(1), 60, 1))
+        sms = listOf(text("+4512345678", ago(5), 1), text("12345678", ago(6), 2), text("BANK", ago(1), 1))
+        val mum = add(1)
+        repo.sync()
+        assertEquals(listOf(Kind.CALL to Direction.OUT, Kind.TEXT to Direction.IN, Kind.TEXT to Direction.OUT), events(mum).map { it.kind to it.direction })
+        repo.sync()
+        assertEquals(3, events(mum).size)
+    }
+
+    @Test fun readsPictureMessagesButNotGroups() = runBlocking {
+        fun row(id: Long, days: Int, box: Int) = mapOf("_id" to id, "date" to ago(days) / 1000, "msg_box" to box)
+        fun addr(a: String, type: Int) = mapOf("address" to a, "type" to type)
+        mms = listOf(row(1, 2, 1), row(2, 3, 2), row(3, 1, 1), row(4, 1, 2))
+        addresses = mapOf(
+            "1" to listOf(addr("+4512345678", 137), addr("me", 151)), "2" to listOf(addr("insert-address-token", 137), addr("12345678", 151)),
+            "3" to listOf(addr("12345678", 137), addr("me", 151), addr("87654321", 151)), "4" to listOf(addr("me", 137), addr("12345678", 151), addr("87654321", 151)))
+        val mum = add(1)
+        repo.sync()
+        assertEquals(listOf(Direction.IN, Direction.OUT), events(mum).map { it.direction })
+    }
+
+    @Test fun laterAddedPersonGetsFullHistory() = runBlocking {
+        calls = listOf(call("87654321", ago(200), 60, 1))
+        add(1); repo.sync()
+        val bo = add(2); repo.sync()
+        assertEquals(1, events(bo).size)
+    }
+
+    @Test fun addingTwiceFindsTheSamePerson() = runBlocking {
+        assertEquals(add(1), add(1))
+        assertEquals(1, dao.people().size)
+    }
+
+    @Test fun followsRenamesAndNewNumbers() = runBlocking {
+        calls = listOf(call("55555555", ago(50), 60, 1))
+        val mum = add(1); repo.sync()
+        assertEquals(0, events(mum).size)
+        contacts = listOf(FakeContact(1, "Mamma", listOf("55555555")))
+        repo.sync()
+        assertEquals("Mamma", dao.person(mum)!!.name)
+        assertEquals(1, events(mum).size)
+    }
+
+    @Test fun mergedContactsDoNotBreakSync() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        dao.update(dao.person(bo)!!.copy(lookupKey = "k1", contactId = 1))
+        calls = listOf(call("12345678", ago(1), 60, 1))
+        repo.sync(); repo.sync()
+        assertEquals(1, events(mum).size); assertEquals(1, events(bo).size)
+    }
+
+    private fun seen(name: String, time: Long, channel: Channel = Channel.MESSENGER, kind: Kind = Kind.TEXT) = Seen(channel, name, null, kind, Direction.IN, time)
+
+    @Test fun linkingANameCreditsEarlierMessagesAndCanBeUndone() = runBlocking {
+        val mum = add(1)
+        repo.record(listOf(seen("Anne Marie", ago(4)), seen("Anne Marie", ago(2)), seen("Stranger", ago(1))))
+        assertEquals(0, events(mum).size)
+        dao.link(dao.senders().first { it.name == "Anne Marie" }, mum)
+        assertEquals(2, events(mum).size)
+        assertEquals(listOf("Stranger"), dao.senders().map { it.name })
+        repo.record(listOf(seen("Anne Marie", ago(0))))
+        assertEquals(3, events(mum).size)
+        repo.sync()
+        dao.unlink(dao.people().single().identities.single { it.origin == Origin.USER })
+        assertEquals(0, events(mum).size)
+    }
+
+    @Test fun messagesSeenBeforeAddingSomeoneCount() = runBlocking {
+        repo.record(listOf(seen("Mum", ago(4), Channel.WHATSAPP), seen("Anne J", ago(3), Channel.VIBER)))
+        assertEquals(2, events(add(1)).size)
+        assertEquals(0, dao.senders().size)
+    }
+
+    @Test fun ignoredNamesStayIgnored() = runBlocking {
+        repo.record(listOf(seen("Shop", ago(1))))
+        dao.ignore(dao.senders().single())
+        repo.record(listOf(seen("Shop", ago(0))))
+        assertTrue(dao.senders().single().ignored)
+        assertEquals(0, dao.sightings(dao.senders().single().id).size)
+    }
+
+    @Test fun oneTextSeenTwiceIsOneEvent() = runBlocking {
+        val mum = add(1)
+        repo.record(listOf(seen("Mum", ago(1) + 900, Channel.SMS)))
+        sms = listOf(text("12345678", ago(1), 1))
+        repo.sync()
+        assertEquals(listOf("sms"), events(mum).map { it.source })
+    }
+
+    @Test fun aLongChatCallIsOneCall() = runBlocking {
+        val mum = add(1)
+        repo.record((0..5).map { seen("Mum", now + it * 60_000, Channel.WHATSAPP, Kind.CALL) })
+        assertEquals(1, events(mum).size)
+    }
+
+    @Test fun backupRoundTrip() = runBlocking {
+        calls = listOf(call("12345678", ago(3), 60, 2))
+        val mum = add(1); repo.sync()
+        repo.log(mum, Kind.MEET, repo.today().minusDays(9))
+        val text = repo.export(); val before = events(mum); val people = dao.people()
+        dao.deletePerson(mum); add(2)
+        repo.import(text)
+        assertEquals(before, events(mum)); assertEquals(people, dao.people())
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repo.import("hello") } }
+        assertEquals(people, dao.people())
+    }
+
+    // Notifications from chat apps
+
+    private fun chat(vararg messages: Pair<String?, Long>, group: Boolean = false, title: String? = null): Notification {
+        val style = Notification.MessagingStyle(AndroidPerson.Builder().setName("Me").build()).setGroupConversation(group)
+        if (title != null) style.conversationTitle = title
+        for ((from, time) in messages) style.addMessage("secret", time, from?.let { AndroidPerson.Builder().setName(it).build() })
+        return Notification.Builder(app, "c").setSmallIcon(R.drawable.ic_chat).setStyle(style).build()
+    }
+
+    @Test fun readsWhoAndWhenFromChatNotifications() {
+        val s = parseNotification(Channel.WHATSAPP, chat("Mum" to 10L, null to 20L), 99)
+        assertEquals(listOf(Direction.IN to 10L, Direction.OUT to 20L), s.map { it.direction to it.time })
+        assertEquals(setOf("Mum"), s.map { it.name }.toSet())
+    }
+
+    @Test fun skipsGroupsAndSummaries() {
+        assertEquals(0, parseNotification(Channel.WHATSAPP, chat("Mum" to 10L, group = true, title = "Family"), 99).size)
+        assertEquals(0, parseNotification(Channel.WHATSAPP, chat("Mum" to 10L, "Bo" to 11L), 99).size)
+        val summary = Notification.Builder(app, "c").setContentTitle("Mum").setCategory(Notification.CATEGORY_MESSAGE).setGroup("g").setGroupSummary(true).build()
+        assertEquals(0, parseNotification(Channel.WHATSAPP, summary, 99).size)
+    }
+
+    @Test fun countsChatCallsOnlyOnceAnswered() {
+        fun n(timer: Boolean) = Notification.Builder(app, "c").setContentTitle("Mum").setCategory(Notification.CATEGORY_CALL).setUsesChronometer(timer).build()
+        assertEquals(0, parseNotification(Channel.WHATSAPP, n(false), 99).size)
+        assertEquals(Kind.CALL, parseNotification(Channel.WHATSAPP, n(true), 99).single().kind)
+    }
+
+    // Reminders
+
+    private val shown get() = shadowOf(app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
+
+    private suspend fun dailyCheck() = assertEquals(ListenableWorker.Result.success(), TestListenableWorkerBuilder<DailyCheck>(app).build().doWork())
+
+    @Test fun dailyCheckRemindsOnceAndClearsAfterContact() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1); add(2)
+        dailyCheck()
+        assertEquals("Say hello to Mum", shown.single().extras.getString(Notification.EXTRA_TITLE))
+        assertEquals(repo.today().toEpochDay(), dao.person(mum)!!.lastNotified)
+        calls = calls + call("12345678", now - 1000, 60, 1)
+        dailyCheck()
+        assertEquals(0, shown.size)
+    }
+
+    @Test fun doneAndSnoozeButtons() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1)
+        dailyCheck()
+        fun press(label: String) {
+            shadowOf(shown.single().actions.first { it.title == label }.actionIntent).savedIntent
+                .let { ReminderActions().onReceive(app, Intent(it)) }
+        }
+        press("In 3 days")
+        eventually { dao.person(mum)!!.snoozeUntil == repo.today().toEpochDay() + 3 && shown.isEmpty() }
+        dao.setSnooze(mum, null); dao.setNotified(mum, 0)
+        dailyCheck()
+        press("Caught up")
+        eventually { events(mum).first().source == Event.MANUAL && shown.isEmpty() }
+    }
+
+    private suspend fun eventually(test: suspend () -> Boolean) {
+        repeat(100) { if (test()) return; kotlinx.coroutines.delay(20) }
+        fail("Did not happen within two seconds")
+    }
+}

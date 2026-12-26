@@ -1,0 +1,37 @@
+package app.relate.domain
+
+fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
+
+fun Event.describe(): String {
+    val what = when (kind) {
+        Kind.MEET -> "Met up"
+        Kind.CALL -> when (direction) {
+            Direction.OUT -> "You called"; Direction.IN -> "They called"; Direction.UNKNOWN -> "Talked"
+        }
+        Kind.TEXT -> when (direction) {
+            Direction.OUT -> "You wrote"; Direction.IN -> "They wrote"; Direction.UNKNOWN -> "Wrote"
+        }
+    }
+    return what
+}
+
+fun every(days: Int) = if (days == 1) "every day" else "every $days days"
+
+fun Person.goalText() = when (goalMode) {
+    GoalMode.MAX -> every(goalDays)
+    GoalMode.AVERAGE -> every(goalDays) + " on average"
+    GoalMode.NONE -> "no goal"
+}.replaceFirstChar { it.uppercase() }
+
+/** The invitation shown when it is time. */
+fun Person.nudge() = when (counts) {
+    Counts.ANY -> "Say hello"
+    Counts.CALLS -> "Call to catch up"
+    Counts.VISITS -> "Plan a visit"
+}
+
+fun Person.reminderTitle() = when (counts) {
+    Counts.ANY -> "Say hello to $name"
+    Counts.CALLS -> "Call $name to catch up"
+    Counts.VISITS -> "Plan a visit with $name"
+}

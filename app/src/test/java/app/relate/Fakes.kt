@@ -1,0 +1,41 @@
+package app.relate
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import org.robolectric.Robolectric
+
+/** Answers queries from rows given as maps, honouring the requested columns. */
+class FakeProvider : ContentProvider() {
+    var answer: (Uri, String?, Array<String>?) -> List<Map<String, Any?>> = { _, _, _ -> emptyList() }
+    override fun onCreate() = true
+    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor {
+        val rows = answer(uri, selection, args)
+        return MatrixCursor(projection!!).apply { rows.forEach { r -> addRow(projection.map { require(it in r) { "No column $it for $uri" }; r[it] }) } }
+    }
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
+}
+
+fun fake(authority: String, answer: (Uri, String?, Array<String>?) -> List<Map<String, Any?>>) {
+    Robolectric.buildContentProvider(FakeProvider::class.java).create(authority).get().answer = answer
+}
+
+data class FakeContact(val id: Long, val name: String, val phones: List<String> = emptyList(), val rawNames: List<String> = listOf(name))
+
+fun fakeContacts(contacts: () -> List<FakeContact>) = fake("com.android.contacts") { uri, _, args ->
+    val path = uri.pathSegments
+    val byArg = contacts().firstOrNull { "${it.id}" == args?.firstOrNull() }
+    when {
+        path[0] == "contacts" -> contacts().filter { "k${it.id}" in path || "${it.id}" == path.last() }
+            .map { mapOf("_id" to it.id, "lookup" to "k${it.id}", "display_name" to it.name, "photo_thumb_uri" to null) }
+        path[0] == "raw_contacts" -> byArg?.rawNames.orEmpty().map { mapOf("display_name" to it) }
+        path.contains("phones") -> byArg?.phones.orEmpty().map { mapOf("data1" to it) }
+        path.contains("emails") -> emptyList()
+        else -> error("Unexpected $uri")
+    }
+}

@@ -1,0 +1,207 @@
+package app.relate.data
+
+import androidx.room3.Dao
+import androidx.room3.Database
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.Query
+import androidx.room3.RoomDatabase
+import androidx.room3.Transaction
+import androidx.room3.Update
+import app.relate.domain.Channel
+import app.relate.domain.Event
+import app.relate.domain.Identity
+import app.relate.domain.IdentityKind
+import app.relate.domain.Origin
+import app.relate.domain.Person
+import app.relate.domain.Seen
+import app.relate.domain.Sender
+import app.relate.domain.Setting
+import app.relate.domain.Sighting
+import app.relate.domain.Watched
+import app.relate.domain.cleanName
+import app.relate.domain.displayName
+import app.relate.domain.match
+import kotlinx.coroutines.flow.Flow
+
+@Database(
+    entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class],
+    version = 1,
+)
+abstract class Db : RoomDatabase() {
+    abstract fun dao(): RelateDao
+}
+
+@Dao
+abstract class RelateDao {
+    // People
+    @Transaction @Query("SELECT * FROM person ORDER BY name COLLATE NOCASE")
+    abstract fun watchPeople(): Flow<List<Watched>>
+    @Transaction @Query("SELECT * FROM person")
+    abstract suspend fun people(): List<Watched>
+    @Query("SELECT * FROM person WHERE id = :id")
+    abstract suspend fun person(id: Long): Person?
+    @Insert abstract suspend fun insert(p: Person): Long
+    @Update abstract suspend fun update(p: Person)
+    @Query("UPDATE person SET lastNotified = :day WHERE id = :id")
+    abstract suspend fun setNotified(id: Long, day: Long)
+    @Query("UPDATE person SET snoozeUntil = :day WHERE id = :id")
+    abstract suspend fun setSnooze(id: Long, day: Long?)
+    @Query("DELETE FROM person WHERE id = :id")
+    abstract suspend fun deletePerson(id: Long)
+
+    // Identities
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(i: Identity): Long
+    @Query("DELETE FROM identity WHERE id = :id")
+    abstract suspend fun deleteIdentity(id: Long)
+    @Query("DELETE FROM identity WHERE kind = 'NAME' AND origin = 'USER' AND channel = :channel AND normalized = :normalized")
+    abstract suspend fun deleteUserName(channel: Channel, normalized: String)
+
+    // Events
+    @Query("SELECT * FROM event ORDER BY time DESC")
+    abstract fun watchEvents(): Flow<List<Event>>
+    @Query("SELECT * FROM event WHERE personId = :personId ORDER BY time DESC")
+    abstract suspend fun events(personId: Long): List<Event>
+    @Query("SELECT * FROM event")
+    abstract suspend fun allEvents(): List<Event>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(e: Event): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertAll(e: List<Event>)
+    @Query("DELETE FROM event WHERE id = :id")
+    abstract suspend fun deleteEvent(id: Long)
+    @Query("DELETE FROM event WHERE identityId = :identityId")
+    abstract suspend fun deleteEventsVia(identityId: Long)
+    @Query("""SELECT EXISTS(SELECT 1 FROM event WHERE personId = :personId AND kind = 'CALL' AND channel = :channel
+        AND source = 'notification' AND time BETWEEN :from AND :to)""")
+    abstract suspend fun hasCall(personId: Long, channel: Channel, from: Long, to: Long): Boolean
+
+    /** A text can arrive both as a notification and through the SMS store. Keep the SMS one. */
+    @Query("""DELETE FROM event WHERE source = 'notification' AND channel = 'SMS' AND EXISTS(
+        SELECT 1 FROM event s WHERE s.source = 'sms' AND s.personId = event.personId
+        AND s.direction = event.direction AND ABS(s.time - event.time) < 60000)""")
+    abstract suspend fun dropDuplicateTexts()
+
+    // Unknown senders
+    @Query("SELECT * FROM sender WHERE ignored = 0 ORDER BY lastSeen DESC")
+    abstract fun watchSenders(): Flow<List<Sender>>
+    @Query("SELECT * FROM sender")
+    abstract suspend fun senders(): List<Sender>
+    @Query("SELECT * FROM sender WHERE channel = :channel AND normalized = :normalized")
+    abstract suspend fun sender(channel: Channel, normalized: String): Sender?
+    @Insert abstract suspend fun insert(s: Sender): Long
+    @Query("UPDATE sender SET lastSeen = MAX(lastSeen, :time) WHERE id = :id")
+    abstract suspend fun touchSender(id: Long, time: Long)
+    @Query("UPDATE sender SET ignored = 1 WHERE id = :id")
+    abstract suspend fun ignoreSender(id: Long)
+    @Query("DELETE FROM sighting WHERE senderId = :id")
+    abstract suspend fun deleteSightings(id: Long)
+    @Query("DELETE FROM sender WHERE id = :id")
+    abstract suspend fun deleteSender(id: Long)
+    @Query("DELETE FROM sender WHERE ignored = 0 AND lastSeen < :before")
+    abstract suspend fun pruneSenders(before: Long)
+    @Query("DELETE FROM sighting WHERE time < :before")
+    abstract suspend fun pruneSightings(before: Long)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(s: Sighting): Long
+    @Query("SELECT * FROM sighting WHERE senderId = :id")
+    abstract suspend fun sightings(id: Long): List<Sighting>
+
+    // Settings
+    @Query("SELECT value FROM setting WHERE `key` = :key")
+    abstract suspend fun setting(key: String): Long?
+    @Query("SELECT value FROM setting WHERE `key` = :key")
+    abstract fun watchSetting(key: String): Flow<Long?>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun put(s: Setting)
+    /** The next sync reads everything again. */
+    @Query("DELETE FROM setting WHERE `key` LIKE 'sync.%'")
+    abstract suspend fun forgetSync()
+
+    @Transaction
+    open suspend fun add(p: Person, identities: List<Identity>): Long {
+        val id = insert(p)
+        identities.forEach { insert(it.copy(personId = id)) }
+        forgetSync()
+        claimSenders()
+        return id
+    }
+
+    /** Takes over what the address book says; names linked by hand stay. */
+    @Transaction
+    open suspend fun refresh(p: Person, fromContacts: List<Identity>) {
+        update(p)
+        val old = people().first { it.person.id == p.id }.identities.filter { it.origin == Origin.CONTACTS }
+        fun key(i: Identity) = Triple(i.kind, i.channel, i.normalized)
+        val oldKeys = old.map(::key).toSet()
+        val newKeys = fromContacts.map(::key).toSet()
+        if (oldKeys == newKeys) return
+        old.filter { key(it) !in newKeys }.forEach { deleteIdentity(it.id) }
+        val added = fromContacts.filter { key(it) !in oldKeys }
+        added.forEach { insert(it.copy(personId = p.id)) }
+        if (added.any { it.kind == IdentityKind.PHONE }) forgetSync()
+        claimSenders()
+    }
+
+    @Transaction
+    open suspend fun record(seen: List<Seen>) = seen.forEach { recordOne(it) }
+
+    private suspend fun recordOne(s: Seen) {
+        val m = match(people(), s)
+        if (m != null) { addSeen(m.person.id, m.identity, s); return }
+        val normalized = cleanName(s.name)
+        if (normalized.isEmpty()) return
+        val known = sender(s.channel, normalized)
+        if (known?.ignored == true) return
+        val id = known?.id ?: insert(Sender(channel = s.channel, name = displayName(s.name), normalized = normalized, lastSeen = s.time))
+        touchSender(id, s.time)
+        insert(Sighting(senderId = id, kind = s.kind, direction = s.direction, time = s.time, sourceKey = s.key))
+    }
+
+    private suspend fun addSeen(personId: Long, via: Identity?, s: Seen) {
+        // A call notification refreshes for as long as the call runs; count one per app per few hours.
+        if (s.kind == app.relate.domain.Kind.CALL && hasCall(personId, s.channel, s.time - CALL_MERGE, s.time + CALL_MERGE)) return
+        insert(Event(personId = personId, kind = s.kind, channel = s.channel, direction = s.direction, time = s.time,
+            source = Event.NOTIFICATION, sourceKey = s.key, identityId = via?.takeIf { it.origin == Origin.USER }?.id))
+    }
+
+    /** "This Messenger name is Mum": remembers it and credits what was already seen. */
+    @Transaction
+    open suspend fun link(sender: Sender, personId: Long) {
+        deleteUserName(sender.channel, sender.normalized)
+        insert(app.relate.domain.identity(personId, IdentityKind.NAME, sender.name, Origin.USER, sender.channel))
+        claimSenders()
+    }
+
+    @Transaction
+    open suspend fun unlink(identity: Identity) {
+        deleteEventsVia(identity.id)
+        deleteIdentity(identity.id)
+    }
+
+    @Transaction
+    open suspend fun ignore(sender: Sender) {
+        ignoreSender(sender.id)
+        deleteSightings(sender.id)
+    }
+
+    /** Moves unknown senders that now match someone over to that person. */
+    private suspend fun claimSenders() {
+        val people = people()
+        for (sender in senders().filterNot { it.ignored }) {
+            val probe = Seen(sender.channel, sender.name, null, app.relate.domain.Kind.TEXT, app.relate.domain.Direction.IN, 0)
+            val m = match(people, probe) ?: continue
+            for (g in sightings(sender.id)) addSeen(m.person.id, m.identity, probe.copy(kind = g.kind, direction = g.direction, time = g.time))
+            deleteSender(sender.id)
+        }
+    }
+
+    @Transaction
+    open suspend fun replaceAll(people: List<Person>, identities: List<Identity>, events: List<Event>) {
+        people().forEach { deletePerson(it.person.id) }
+        people.forEach { insert(it) }
+        identities.forEach { insert(it) }
+        insertAll(events)
+        forgetSync()
+    }
+
+    companion object {
+        private const val CALL_MERGE = 4 * 3600_000L
+    }
+}
