@@ -99,13 +99,30 @@ class GroupingTest : LaunchTest() {
             rule.onNodeWithText("Jonas & Sofie").performClick()
             waitFor(hasText("Every 14 days"))
             rule.onNodeWithText("Every 14 days").performClick()
-            waitFor(hasText("More options"))
-            rule.onNodeWithText("More options").performClick()
+            waitFor(hasText("Separate them"))
             rule.onNodeWithText("Separate them").performScrollTo().performClick()
             rule.onNodeWithText("Separate").performClick()
             waitFor(hasText("Jonas"))
         }
         assertEquals(listOf("Jonas" to 30, "Sofie" to 14), runBlocking { dao.people() }.map { it.person.name to it.person.goalDays }.sortedBy { it.first })
         assertEquals(1, runBlocking { dao.events(sofie) }.size)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class RemovingTest : LaunchTest() {
+    /** Also while paused, when the goal itself is not shown. */
+    @Test fun aPausedPersonCanBeRemoved() {
+        val dao = app.repository.dao
+        val id = runBlocking { dao.add(Person(name = "Sofie", paused = true, created = app.repository.today().toEpochDay()), emptyList()) }
+        ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, id)).use {
+            waitFor(hasContentDescription("Edit"))
+            rule.onNodeWithContentDescription("Edit").performClick()
+            waitFor(hasText("Remove Sofie"))
+            rule.onNodeWithText("Remove Sofie").performScrollTo().performClick()
+            rule.onNodeWithText("Remove").performClick()
+            waitFor(hasText("Who do you want to stay close to?"))
+        }
+        assertEquals(0, runBlocking { dao.people() }.size)
     }
 }

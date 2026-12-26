@@ -139,8 +139,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 else Line("Link a chat name", onClick = { linking = true })
                 if (state.groups.isNotEmpty()) Line("Together with others too", onClick = { joining = true })
                 if (p.everyday && !state.everydayViaGroup) Line("Delete earlier history", onClick = { forgetting = true })
-                Line(if (p.isGroup) "Separate them" else "Remove ${p.name}", onClick = { removing = true })
             }
+            Line(if (p.isGroup) "Separate them" else "Remove ${p.name}", onClick = { removing = true })
         }
     }
 

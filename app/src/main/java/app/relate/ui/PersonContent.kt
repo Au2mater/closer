@@ -24,6 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -96,6 +97,7 @@ fun PersonContent(
 
     Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }, actions = {
         if (!paused) IconButton(onClick = { onPause(true) }) { Glyph(R.drawable.ic_pause, "Pause") }
+        IconButton(onClick = onGoal) { Glyph(R.drawable.ic_edit, "Edit") }
     }) }) { inner ->
         LazyColumn(Modifier.padding(inner).fillMaxWidth()) {
             item {
@@ -111,7 +113,7 @@ fun PersonContent(
                     },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
-                    else TextButton(onClick = onGoal) { Text(state.goalText()) }
+                    else AssistChip(onGoal, { Text(state.goalText()) }, Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite) { open(context, callIntent(phone)) }
