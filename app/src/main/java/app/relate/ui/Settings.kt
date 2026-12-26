@@ -42,7 +42,7 @@ fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, o
                     if (hour > 0) ({ onHour(hour - 1) }) else null, if (hour < 23) ({ onHour(hour + 1) }) else null)
             }
             Line("Access", onClick = onSetup)
-            Line("Back up", onClick = { export.launch("relate-backup.json") })
+            Line("Back up", onClick = { export.launch("closer-backup.json") })
             Line("Restore", onClick = { restoring = true })
         }
     }

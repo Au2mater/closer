@@ -1,10 +1,12 @@
-# The Relate manifesto
+# The Closer manifesto
+
+*Closer, at your own pace.*
 
 Some of the people who matter most to us are not in the next room or at the next desk. Nothing in an ordinary day brings us together, so weeks turn into months without anyone deciding it.
 
 Losing touch is not a failure of love. Life moves, time blurs, and the longer it has been, the harder the first word feels.
 
-Relate is for people who care and lose track. It does two small things: it notices when it has been a while, and it makes the next hello easier.
+Closer is for people who care and lose track. It does two small things: it notices when it has been a while, and it makes the next hello easier.
 
 **We believe**
 
@@ -21,6 +23,6 @@ Relate is for people who care and lose track. It does two small things: it notic
 - To never write or send in your name. The words are yours.
 - To note when you were in touch, never what was said, and to keep it on your phone.
 - To remember that the people in here did not sign up. They are here to be cared for, not watched.
-- To be honest. Relate cannot make a relationship. It can only remind you that you wanted one.
+- To be honest. Closer cannot make a relationship. It can only remind you that you wanted one.
 
 If one day you no longer need it, it has done its job.

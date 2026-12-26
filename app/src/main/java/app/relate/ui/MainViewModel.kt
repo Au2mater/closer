@@ -95,7 +95,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun import(from: Uri) = run {
         val text = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(from)!!.use { it.readBytes().decodeToString() } }
         message.value = try { repository.import(text); "Backup restored." }
-            catch (e: IllegalArgumentException) { "That file is not a Relate backup." }
+            catch (e: IllegalArgumentException) { "That file is not a Closer backup." }
         repository.sync()
     }
 
@@ -107,7 +107,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun run(block: suspend () -> Unit) {
         viewModelScope.launch {
             try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                Log.e("Relate", "Action failed", e)
+                Log.e("Closer", "Action failed", e)
                 message.value = "Something went wrong. Please try again."
             }
         }

@@ -29,7 +29,7 @@
         android:name=".RelateApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Relate"
+        android:label="Closer"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
         <activity android:name=".MainActivity" android:exported="true"
@@ -39,7 +39,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <service android:name=".notify.MessageListener" android:exported="true" android:label="Relate"
+        <service android:name=".notify.MessageListener" android:exported="true" android:label="Closer"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

@@ -1,12 +1,12 @@
 # Philosophy and evidence
 
-What Relate assumes about relationships, what research says about it, and what follows for the app. The short version is the [manifesto](../MANIFESTO.md).
+What Closer assumes about relationships, what research says about it, and what follows for the app. The short version is the [manifesto](../MANIFESTO.md).
 
 Reviewed December 2026. Sources marked **read** were checked in the paper itself. Sources marked *summary* were seen only as abstracts or summaries, so check them before quoting a number.
 
 ## Vision
 
-> Relate helps people who care but lose touch notice when it has been a while, and makes the next small hello easier.
+> Closer helps people who care but lose touch notice when it has been a while, and makes the next small hello easier.
 
 No study we found tests an app that reminds people to contact existing friends and family. The parts have support; the whole is a reasonable bet, not a proven method.
 
@@ -39,7 +39,7 @@ No study we found tests an app that reminds people to contact existing friends a
 
 All of this is association. People who are well also find it easier to keep friends.
 
-**So for the app:** no target, no cap and no warning about numbers. One or two people is a complete list. Partners and relatives count. What most people want is not more friends but closer ones, which is what Relate is for.
+**So for the app:** no target, no cap and no warning about numbers. One or two people is a complete list. Partners and relatives count. Many people want closer friends rather than more of them, which is where the app gets its name.
 
 ### 2. Where our people are
 
@@ -112,7 +112,7 @@ All of this is association. People who are well also find it easier to keep frie
 ## What we will not say
 
 - That anyone needs, or can only have, a certain number of friends.
-- That Relate is proven to strengthen relationships, cures loneliness or treats anything.
+- That Closer is proven to strengthen relationships, cures loneliness or treats anything.
 - "Loneliness is as bad as 15 cigarettes a day", "there is a friendship recession".
 - "Contact them every X days or lose them."
 - "They always want to hear from you."

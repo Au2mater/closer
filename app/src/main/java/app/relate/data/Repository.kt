@@ -103,7 +103,7 @@ class Repository(
     private suspend fun attempt(what: String, block: suspend () -> Unit) = try { block() }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         // One unreadable source must not stop the others; it is retried on the next sync.
-        catch (e: RuntimeException) { Log.w("Relate", "Could not read $what", e); Unit }
+        catch (e: RuntimeException) { Log.w("Closer", "Could not read $what", e); Unit }
 
     private companion object {
         const val DAY = 24 * 3600_000L

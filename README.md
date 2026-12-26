@@ -1,4 +1,4 @@
-# Relate
+# Closer
 
 An Android app that helps you stay close to friends and family. Pick someone, choose how often you want to be in touch, and it notices when you call, write or meet, and invites you to say hello when it is time.
 
@@ -41,6 +41,8 @@ JDK 21 and the Android SDK (`local.properties` with `sdk.dir`).
 
     ./gradlew :app:testDebugUnitTest    # tests; screenshots land in app/build/screens
     ./gradlew :app:assembleRelease      # needs relate.jks in the project root
+
+The app was first called Relate. The app ID, code package and key keep that name (`app.relate`), because a new ID would install as a separate app without the history.
 
 `relate.jks` is the signing key and is not in git. An update only installs over the existing app if signed with the same key, so keep it safe. Raise `versionCode` for each release.
 

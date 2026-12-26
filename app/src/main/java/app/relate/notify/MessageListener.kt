@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
  */
 class MessageListener : NotificationListenerService() {
     override fun onListenerConnected() {
-        try { activeNotifications?.forEach(::handle) } catch (e: RuntimeException) { Log.w("Relate", "Backlog", e) }
+        try { activeNotifications?.forEach(::handle) } catch (e: RuntimeException) { Log.w("Closer", "Backlog", e) }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) = handle(sbn)
@@ -30,7 +30,7 @@ class MessageListener : NotificationListenerService() {
         val channel = Channel.ofPackage(sbn.packageName) ?: return
         app.scope.launch {
             try { app.repository.record(parseNotification(channel, sbn.notification, sbn.postTime)) }
-            catch (e: RuntimeException) { Log.w("Relate", "Skipped a notification", e) }
+            catch (e: RuntimeException) { Log.w("Closer", "Skipped a notification", e) }
         }
     }
 

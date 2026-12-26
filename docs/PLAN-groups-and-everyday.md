@@ -1,21 +1,21 @@
 # Plan: people who come together, and people you see anyway
 
-A proposal, nothing here is built. It covers two ways Relate misreads real life:
+Agreed, not built yet. It covers two ways Closer misreads real life:
 
 1. **Bundles.** We often know people as a couple, a family or a group of friends, not one by one.
 2. **Everyday people.** With a partner or a close colleague, contact happens by itself. Counting it says nothing.
 
-Both come from one idea in sociology. Scott Feld (1981) called the things that bring people together again and again **foci**: a family, a workplace, a club. A shared focus explains why some people come as a bundle, and why some contact needs no effort. Relate's original case is the third one: people with whom you share no focus any more, so somebody has to reach out.
+Both come from one idea in sociology. Scott Feld (1981) called the things that bring people together again and again **foci**: a family, a workplace, a club. A shared focus explains why some people come as a bundle, and why some contact needs no effort. Closer's original case is the third one: people with whom you share no focus any more, so somebody has to reach out.
 
 | | Shared focus | What needs care |
 |---|---|---|
-| A friend in another town | None | Being in touch at all. *What Relate does today.* |
+| A friend in another town | None | Being in touch at all. *What Closer does today.* |
 | A couple, a family, the old gang | They share one, you visit it | Being in touch with **them**, as a unit |
 | Partner, children at home, close colleague | You share it daily | Time for **each other** inside the contact you already have |
 
 ## 1. Bundles
 
-**The word.** The best match is **primary group** (Charles Cooley, 1909): a small group with close, lasting ties, such as a family or a circle of friends. *Clique* is the network-analysis term but sounds unkind, and *household* leaves out friends. Proposal: "primary group" in our documents, plain **group** in the app. On screen it is mostly just their names: "Sofie & Jonas".
+**The word.** The best match is **primary group** (Charles Cooley, 1909): a small group with close, lasting ties, such as a family or a circle of friends. *Clique* is the network-analysis term but sounds unkind, and *household* leaves out friends. We say "primary group" or **group** in documents. On screen it is just their names: "Sofie & Jonas".
 
 **How it would work**
 
@@ -43,7 +43,7 @@ Both come from one idea in sociology. Scott Feld (1981) called the things that b
 **What would be different**
 
 - **No counting.** No days, no ring that opens, no "it's been". Their ring stays whole.
-- **No recording.** Calls and messages with them are not stored at all. "Buy milk" says nothing about a marriage, and a log of a partner's contact is the most sensitive data Relate could hold.
+- **No recording.** Calls and messages with them are not stored at all. "Buy milk" says nothing about a marriage, and a log of a partner's contact is the most sensitive data Closer could hold.
 - **One optional intention:** time for just the two of you, about every so often. Off unless switched on. It asks once, "Time for you and Sofie?", then stays quiet.
 - Calendar events with them are ignored, unless you mark one as time together.
 
@@ -61,11 +61,11 @@ Both come from one idea in sociology. Scott Feld (1981) called the things that b
 2. **Groups.** Larger: new screens, and the home list must show people and groups side by side.
 3. **Calendar, only after both.** Without them, every meeting with a colleague would count as a visit, and one family dinner would become four entries.
 
-## To decide
+## Decided
 
-1. Should contact with one count for the whole couple or family, as proposed?
-2. Should Everyday people get the optional "time for you two" reminder, or no reminders at all?
-3. Is **group** the right word in the app?
+1. **One counts for all** for couples and families, with the switch per group.
+2. **Everyday people can have the "time for you two" reminder.** It is off until switched on.
+3. **The app avoids a noun altogether.** A person's page gets one line, *Together with*, where you add whoever they usually come with. The row then simply reads "Sofie & Jonas". A larger bunch can be given its own name, such as "The Bergs". "Group" stays the word in documents, and in the app only if a noun cannot be avoided.
 
 ## Sources
 
