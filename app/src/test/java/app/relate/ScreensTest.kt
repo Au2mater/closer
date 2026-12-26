@@ -179,7 +179,7 @@ class ScreensTest {
     }
 
     private fun grouped(ids: Set<Long>, oneForAll: Boolean, name: String = ""): List<PersonState> {
-        val g = Person(id = 50, name = name, isGroup = true, oneForAll = oneForAll, counts = if (oneForAll) Counts.ANY else Counts.VISITS, created = today.toEpochDay())
+        val g = Person(id = 50, name = name, isGroup = true, oneForAll = oneForAll, created = today.toEpochDay())
         return states(people.map { it.watched } + Watched(g, emptyList()), ids.map { Membership(50, it, 0) }, people.flatMap { it.events }, today, ZoneOffset.UTC).filter { it.listed }
             .sortedWith(byAction)
     }
@@ -205,12 +205,13 @@ class ScreensTest {
         rule.onNodeWithText("We met").performClick()
         assertEquals(emptyList<Long>(), logged)
         untick("Sofie")
-        rule.onNodeWithText("We met").performClick()
+        rule.onNodeWithText("I wrote").assertExists()
+        rule.onNodeWithText("We talked").performClick()
         assertEquals(setOf(3L, 5L), logged.toSet())
     }
     @Test fun goalGroup() {
         goalScreen("goal-group", grouped(setOf(3, 5, 6), false, "The old gang").first { it.person.isGroup }, false)
-        rule.onNodeWithText("Only seeing each other counts").assertExists()
+        rule.onNodeWithText("At least two of them have to be part of it").assertExists()
     }
     @Test fun goalMember() {
         val all = states(people.map { it.watched } + Watched(Person(id = 50, name = "", isGroup = true, created = 0), emptyList()), listOf(Membership(50, 3, 0), Membership(50, 5, 0)), emptyList(), today, ZoneOffset.UTC)

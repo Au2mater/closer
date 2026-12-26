@@ -23,7 +23,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Calls, meetings and messages.** A call or a meeting lasts the whole goal, a message half of it. A message never shortens what a call gave. *Average* goals count every day of contact alike.
 
-**Together with.** People who come as a couple, a family or a circle get one row and one goal. *One counts for all* suits couples and families; without it, only a meeting logged for at least two of them counts. Everyone keeps their own history, and can also have a goal of their own.
+**Together with.** People who come as a couple, a family or a circle get one row and one goal. *One counts for all* suits couples and families; without it, only what you log for at least two of them together counts, such as a dinner, a group call or a message to all. Everyone keeps their own history, and can also have a goal of their own.
 
 **Everyday.** For people at home or at work: no days, no goal, and no new calls or messages stored. What was there is hidden and can be deleted. An optional invitation suggests making time for them. Setting a goal again starts from that day, and reads what the phone's own log still has.
 

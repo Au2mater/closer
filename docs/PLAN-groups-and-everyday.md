@@ -24,7 +24,7 @@ Both come from one idea in sociology. Scott Feld (1981) called the things that b
 - "We met" on the group counts for everyone in it. Untick whoever was not there.
 - **What closes the ring** is the real question, and it differs:
   - *Couple or family:* contact with one is contact with all. News travels.
-  - *Group of friends:* only seeing each other together counts. A text to one of them is not an evening with the gang.
+  - *Group of friends:* it takes at least two of them, in a meeting, a call or a message you log. A text to one of them is not an evening with the gang. At first only meetings counted; in use that turned out too strict. *What counts* can still be set to visits.
   - So one switch per group: **"One counts for all"**, on for two people, off for more, always changeable.
 - A reminder names the group. Its Call button rings whoever you last spoke to.
 

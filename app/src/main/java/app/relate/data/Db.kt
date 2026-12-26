@@ -9,6 +9,9 @@ import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.Transaction
 import androidx.room3.Update
+import androidx.room3.migration.AutoMigrationSpec
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import app.relate.domain.Channel
 import app.relate.domain.Event
 import app.relate.domain.GoalMode
@@ -30,11 +33,18 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class, Membership::class],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    version = 5,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): RelateDao
+}
+
+/** Until version 0.8 a circle was always set to visits only, without the user having chosen that. */
+class CirclesCountMoreThanVisits : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) =
+        connection.execSQL("UPDATE person SET counts = 'ANY' WHERE isGroup = 1 AND oneForAll = 0 AND counts = 'VISITS'")
 }
 
 @Dao
@@ -95,14 +105,14 @@ abstract class RelateDao {
         return id
     }
 
-    /** With a third person it is usually a circle rather than a couple, so seeing each other is what counts, until changed. */
+    /** With a third person it is usually a circle rather than a couple, so one no longer counts for all, until changed. */
     @Transaction
     open suspend fun addMember(groupId: Long, personId: Long, today: Long) {
         val now = memberships()
         val members = now.filter { it.groupId == groupId }
         if (members.any { it.personId == personId }) return
         join(groupId, personId, now, today)
-        if (members.size == 2) edit(groupId) { copy(oneForAll = false, counts = Counts.VISITS) }
+        if (members.size == 2) edit(groupId) { copy(oneForAll = false) }
     }
 
     /** Someone's own Everyday stays: it is a promise not to store anything, and only the user takes it back. */
@@ -118,7 +128,7 @@ abstract class RelateDao {
         release(groupId, if (members.size <= 2) members else members.filter { it.personId == personId }, today)
         deleteMembership(groupId, personId)
         dissolveSmallGroups()
-        if (members.size == 3 && person(groupId)?.oneForAll == false) edit(groupId) { copy(oneForAll = true, counts = Counts.ANY) }
+        if (members.size == 3 && person(groupId)?.oneForAll == false) edit(groupId) { copy(oneForAll = true) }
     }
 
     /** Removes a person with their history, or a group without touching its people. */

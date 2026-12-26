@@ -130,9 +130,9 @@ class ReminderActions : BroadcastReceiver() {
                     val kind = if (p.everyday) Kind.MEET else when (p.counts) {
                         Counts.ANY, Counts.CALLS -> Kind.CALL; Counts.VISITS -> Kind.MEET
                     }
-                    // A message or call was with one of them; a meeting with everyone.
+                    // A call was with one of them, unless it takes more to count; a meeting with everyone.
                     val state = app.repository.states().first { it.person.id == p.id }
-                    val with = if (kind == Kind.MEET && state.members.isNotEmpty()) state.members.map { it.person.id } else listOf(state.lead.person.id)
+                    val with = if ((kind == Kind.MEET || state.needed > 1) && state.members.isNotEmpty()) state.members.map { it.person.id } else listOf(state.lead.person.id)
                     app.repository.log(with, kind, today)
                 }
             } finally { pending.finish() }

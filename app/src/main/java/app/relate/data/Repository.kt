@@ -8,6 +8,7 @@ import android.net.Uri
 import android.util.Log
 import app.relate.domain.Agenda
 import app.relate.domain.Channel
+import app.relate.domain.Counts
 import app.relate.domain.Direction
 import app.relate.domain.Entry
 import app.relate.domain.Event
@@ -181,13 +182,15 @@ class Repository(
     }
 
     suspend fun export(): String = json.encodeToString(dao.people().let { p ->
-        Backup(2, p.map { it.person }, p.flatMap { it.identities }, dao.allEvents(), dao.memberships()) })
+        Backup(3, p.map { it.person }, p.flatMap { it.identities }, dao.allEvents(), dao.memberships()) })
 
     /** Replaces everything. Throws IllegalArgumentException if the text is not one of our backups. */
     suspend fun import(text: String) {
         val b = json.decodeFromString<Backup>(text)
-        require(b.version in 1..2) { "Unknown backup version" }
-        syncing.withLock { dao.replaceAll(b.people, b.identities, b.events, b.memberships); agenda.update { it.copy(answers = emptyMap()) } }
+        require(b.version in 1..3) { "Unknown backup version" }
+        // Older ones set every circle to visits only, like the database did.
+        val people = b.people.map { if (b.version < 3 && it.isGroup && !it.oneForAll) it.copy(counts = Counts.ANY) else it }
+        syncing.withLock { dao.replaceAll(people, b.identities, b.events, b.memberships); agenda.update { it.copy(answers = emptyMap()) } }
     }
 
     private suspend fun attempt(what: String, block: suspend () -> Unit) = try { block() }

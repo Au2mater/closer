@@ -71,7 +71,7 @@ data class Person(
     @ColumnInfo(defaultValue = "0") val togetherDays: Int = 0,
     /** A couple, a family, a circle of friends. The name is blank unless the user gave one. */
     @ColumnInfo(defaultValue = "0") val isGroup: Boolean = false,
-    /** For a group: contact with one is contact with all. Otherwise only seeing each other together counts. */
+    /** For a group: contact with one is contact with all. Otherwise at least two have to be part of it. */
     @ColumnInfo(defaultValue = "1") val oneForAll: Boolean = true,
     /** For someone in a group: also has a row and a goal alone. */
     @ColumnInfo(defaultValue = "0") val solo: Boolean = false,

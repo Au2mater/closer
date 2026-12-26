@@ -55,7 +55,7 @@ fun joinNames(names: List<String>): String {
 }
 
 /**
- * One counts for all: any contact with any member. Otherwise only times logged for at least two of them together.
+ * One counts for all: any contact with any member. Otherwise only what was logged for at least two of them together.
  */
 private fun groupEvents(oneForAll: Boolean, byMoment: Map<Pair<String, String>, List<Event>>): List<Event> {
     val counted = if (oneForAll) byMoment.values

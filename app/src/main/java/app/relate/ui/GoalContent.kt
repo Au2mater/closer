@@ -119,8 +119,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                     IconButton(onClick = { if (state.members.size > 2) act.leave(m.person.id) else removing = true }) { Glyph(R.drawable.ic_close, "Take ${m.person.name} out") }
                 }
                 Line("Add someone", onClick = { joining = true })
-                if (!p.everyday) SwitchLine("One counts for all", if (p.oneForAll) "In touch with one is in touch with all" else "Only seeing each other counts", p.oneForAll) {
-                    goal { copy(oneForAll = it, counts = if (it) Counts.ANY else Counts.VISITS) }
+                if (!p.everyday) SwitchLine("One counts for all", if (p.oneForAll) "In touch with one is in touch with all" else "At least two of them have to be part of it", p.oneForAll) {
+                    goal { copy(oneForAll = it) }
                 }
             } else if (state.groups.isEmpty()) Line("Together with", "Add who they usually come with", onClick = { joining = true })
             else {
@@ -131,8 +131,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
             if (!more) TextButton(onClick = { more = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("More options") }
             else {
                 if (!p.everyday && state.listed) Segments("Goal", listOf(GoalMode.MAX to "At most", GoalMode.AVERAGE to "Average", GoalMode.NONE to "None"), mode) { goal { copy(goalMode = it) } }
-                if (!p.everyday && state.listed && (!p.isGroup || p.oneForAll)) Segments("What counts", listOf(Counts.ANY to "Anything", Counts.CALLS to "Calls", Counts.VISITS to "Visits"), p.counts) { goal { copy(counts = it) } }
-                if (!p.everyday && state.listed && p.counts == Counts.ANY) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
+                if (!p.everyday && state.listed) Segments("What counts", listOf(Counts.ANY to "Anything", Counts.CALLS to "Calls", Counts.VISITS to "Visits"), p.counts) { goal { copy(counts = it) } }
+                if (!p.everyday && state.listed && p.counts == Counts.ANY && state.needed == 1) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
                 for (i in state.watched.identities.filter { it.origin == Origin.USER && it.kind == IdentityKind.NAME })
                     Line(i.value, i.channel.label) { IconButton(onClick = { act.unlink(i) }) { Glyph(R.drawable.ic_close, "Unlink ${i.value}") } }
                 if (p.isGroup) Line("Name", if (state.named) p.name else "Uses their names", onClick = { naming = true })

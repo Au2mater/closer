@@ -474,9 +474,14 @@ class RepositoryTest {
         assertEquals(0, events(mum).size)
 
         repo.addMember(g, emil)
-        assertEquals(false to Counts.VISITS, g()!!.person.let { it.oneForAll to it.counts })
+        assertEquals(false to Counts.ANY, g()!!.person.let { it.oneForAll to it.counts })
         assertNull(g()!!.status.daysSince)
         repo.log(listOf(mum, emil), Kind.MEET, repo.today())
+        assertEquals(0, g()!!.status.daysSince)
+        dao.deleteForAll(g()!!.events.single().sourceKey)
+        repo.log(listOf(mum), Kind.CALL, repo.today())
+        assertNull(g()!!.status.daysSince)
+        repo.log(listOf(mum, emil), Kind.CALL, repo.today())
         assertEquals(0, g()!!.status.daysSince)
         dao.deleteForAll(g()!!.events.single().sourceKey)
         assertEquals(0, events(emil).size)
@@ -549,10 +554,10 @@ class RepositoryTest {
         assertEquals(1, events(mum).size)
     }
 
-    /** The database as version 0.1 left it on the phone. */
-    @Test fun updatingKeepsPeopleAndHistory() = runBlocking {
-        val file = app.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
-        val schema = org.json.JSONObject(java.io.File("schemas/app.relate.data.Db/1.json").readText()).getJSONObject("database")
+    /** A database as an earlier version left it on the phone, opened by this one. */
+    private fun old(version: Int, vararg rows: String): Db {
+        val file = app.getDatabasePath("old$version.db").apply { parentFile!!.mkdirs() }
+        val schema = org.json.JSONObject(java.io.File("schemas/app.relate.data.Db/$version.json").readText()).getJSONObject("database")
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             val tables = schema.getJSONArray("entities")
             for (i in 0 until tables.length()) {
@@ -562,15 +567,26 @@ class RepositoryTest {
                 t.optJSONArray("indices")?.let { for (n in 0 until it.length()) run(it.getJSONObject(n)) }
             }
             schema.getJSONArray("setupQueries").let { for (i in 0 until it.length()) db.execSQL(it.getString(i)) }
-            db.execSQL("INSERT INTO person VALUES (7, 1, 'k1', 'Mum', NULL, 'MAX', 21, 'ANY', 1, NULL, 20000, 19000)")
-            db.execSQL("INSERT INTO event VALUES (1, 7, 'MEET', 'ANY', 'UNKNOWN', 5, 'manual', 'x', NULL)")
-            db.version = 1
+            rows.forEach(db::execSQL)
+            db.version = version
         }
-        val old = androidx.room3.Room.databaseBuilder(app, Db::class.java, "old.db")
-            .setDriver(androidx.sqlite.driver.AndroidSQLiteDriver()).build()
+        return androidx.room3.Room.databaseBuilder(app, Db::class.java, file.name).setDriver(androidx.sqlite.driver.AndroidSQLiteDriver()).build()
+    }
+
+    @Test fun updatingKeepsPeopleAndHistory() = runBlocking {
+        val old = old(1, "INSERT INTO person VALUES (7, 1, 'k1', 'Mum', NULL, 'MAX', 21, 'ANY', 1, NULL, 20000, 19000)",
+            "INSERT INTO event VALUES (1, 7, 'MEET', 'ANY', 'UNKNOWN', 5, 'manual', 'x', NULL)")
         val mum = old.dao().person(7)!!
         assertEquals(listOf("Mum", 21, 20000L, 0, false), listOf(mum.name, mum.goalDays, mum.lastNotified, mum.reminders, mum.paused))
         assertEquals(1, old.dao().events(7).size)
+        old.close()
+    }
+
+    @Test fun updatingLetsCirclesCountMoreThanVisits() = runBlocking {
+        fun row(id: Int, isGroup: Int, oneForAll: Int) = "INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created, isGroup, oneForAll) " +
+            "VALUES ($id, 0, '', 'x', 'MAX', 14, 'VISITS', 1, 0, $isGroup, $oneForAll)"
+        val old = old(4, row(1, 1, 0), row(2, 1, 1), row(3, 0, 1))
+        assertEquals(listOf(Counts.ANY, Counts.VISITS, Counts.VISITS), listOf(1L, 2L, 3L).map { old.dao().person(it)!!.counts })
         old.close()
     }
 

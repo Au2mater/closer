@@ -184,7 +184,7 @@ fun PersonContent(
         )
     }
     if (logging) LogDialog(s.today,
-        if (everyday) listOf(Kind.MEET to "We made time") else if (state.person.isGroup && !state.person.oneForAll) listOf(Kind.MEET to "We met") else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
+        if (everyday) listOf(Kind.MEET to "We made time") else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
         state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
 
