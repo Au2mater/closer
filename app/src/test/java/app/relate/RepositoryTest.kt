@@ -175,6 +175,13 @@ class RepositoryTest {
         assertEquals(listOf("sms"), events(mum).map { it.source })
     }
 
+    @Test fun aMessageAlsoSeenThroughBeeperIsOneEvent() = runBlocking {
+        val mum = add(1)
+        repo.record(listOf(seen("Mum", ago(1) + 900, Channel.BEEPER), seen("Mum", ago(1), Channel.WHATSAPP), seen("Mum", ago(0), Channel.BEEPER)))
+        repo.sync()
+        assertEquals(listOf(Channel.BEEPER, Channel.WHATSAPP), events(mum).map { it.channel })
+    }
+
     @Test fun aLongChatCallIsOneCall() = runBlocking {
         val mum = add(1)
         repo.record((0..5).map { seen("Mum", now + it * 60_000, Channel.WHATSAPP, Kind.CALL) })
@@ -206,6 +213,14 @@ class RepositoryTest {
         val s = parseNotification(Channel.WHATSAPP, chat("Mum" to 10L, null to 20L), 99)
         assertEquals(listOf(Direction.IN to 10L, Direction.OUT to 20L), s.map { it.direction to it.time })
         assertEquals(setOf("Mum"), s.map { it.name }.toSet())
+    }
+
+    @Test fun readsBeeperButNotItsGroups() {
+        assertEquals(Channel.BEEPER, Channel.ofPackage("com.beeper.android"))
+        fun names(n: Notification) = parseNotification(Channel.BEEPER, n, 99).map { it.name }
+        assertEquals(listOf("Mum"), names(chat("Mum" to 10L)))
+        assertEquals(listOf("Mum"), names(chat("Mum" to 10L, title = "Mum (2 messages)")))
+        assertEquals(emptyList<String>(), names(chat("Mum" to 10L, title = "Family")))
     }
 
     @Test fun skipsGroupsAndSummaries() {

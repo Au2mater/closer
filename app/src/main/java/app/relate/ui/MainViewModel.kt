@@ -12,6 +12,7 @@ import app.relate.domain.Identity
 import app.relate.domain.Kind
 import app.relate.domain.Person
 import app.relate.domain.Sender
+import app.relate.domain.byAction
 import app.relate.domain.states
 import app.relate.notify.Reminders
 import app.relate.work.DailyCheck
@@ -37,9 +38,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val opened = MutableStateFlow<Long?>(null)
     val message = MutableStateFlow<String?>(null)
 
-    /** Null while loading. Whoever is due comes first, longest overdue at the top. */
+    /** Null while loading. Whoever you can do something about now comes first. */
     val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today) { people, memberships, events, today ->
-        states(people, memberships, events, today, app.clock.zone).sortedWith(compareBy(nullsLast()) { it.status.due })
+        states(people, memberships, events, today, app.clock.zone).sortedWith(byAction)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val senders = dao.watchSenders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

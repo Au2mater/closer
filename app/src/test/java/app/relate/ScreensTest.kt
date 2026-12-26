@@ -181,7 +181,7 @@ class ScreensTest {
     private fun grouped(ids: Set<Long>, oneForAll: Boolean, name: String = ""): List<PersonState> {
         val g = Person(id = 50, name = name, isGroup = true, oneForAll = oneForAll, counts = if (oneForAll) Counts.ANY else Counts.VISITS, created = today.toEpochDay())
         return states(people.map { it.watched } + Watched(g, emptyList()), ids.map { Membership(50, it, 0) }, people.flatMap { it.events }, today, ZoneOffset.UTC).filter { it.listed }
-            .sortedWith(compareBy(nullsLast()) { it.status.due })
+            .sortedWith(byAction)
     }
     @Test fun homeGroups() = show("home-groups", content = home(grouped(setOf(3, 5), true)))
     @Test fun personGroup() {

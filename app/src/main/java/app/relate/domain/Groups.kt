@@ -23,6 +23,8 @@ data class PersonState(
     val person get() = watched.person
     /** Has a row and reminders of their own, rather than through a group. */
     val listed get() = groups.isEmpty() || person.solo
+    /** They wrote last. Only for texts, where the app also sees the user's replies; in chat apps it would often be wrong. */
+    val waiting get() = status.theyWroteLast && status.last?.source == Event.SMS && !person.paused && !person.everyday
     val phone get() = watched.phones.firstOrNull()
     /** Whom to call or write: for a group, whoever of them was in touch last. */
     val lead: PersonState get() = members.sortedWith(compareBy({ it.person.everyday }, { -(it.status.last?.time ?: 0) })).let { m -> m.firstOrNull { it.phone != null } ?: m.firstOrNull() } ?: this

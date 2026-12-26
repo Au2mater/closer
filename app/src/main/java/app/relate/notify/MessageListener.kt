@@ -13,6 +13,7 @@ import app.relate.domain.Channel
 import app.relate.domain.Direction
 import app.relate.domain.Kind
 import app.relate.domain.Seen
+import app.relate.domain.cleanName
 import kotlinx.coroutines.launch
 
 /**
@@ -67,6 +68,9 @@ fun parseNotification(channel: Channel, n: Notification, postTime: Long): List<S
         val names = others.mapNotNull { it.name?.toString() }.distinct()
         if (names.size > 1) return emptyList()
         val name = names.firstOrNull() ?: title ?: return emptyList()
+        // Beeper gathers many networks, so a group may not be marked. A title other than the sender's name gives it away.
+        val conversation = style.conversationTitle?.toString().orEmpty()
+        if (channel == Channel.BEEPER && names.isNotEmpty() && conversation.isNotBlank() && cleanName(conversation) != cleanName(name)) return emptyList()
         val uri = others.firstNotNullOfOrNull { it.uri }
         return style.messages.map {
             Seen(channel, name, uri, Kind.TEXT, if (mine(it)) Direction.OUT else Direction.IN, it.timestamp.takeIf { t -> t > 0 } ?: postTime)

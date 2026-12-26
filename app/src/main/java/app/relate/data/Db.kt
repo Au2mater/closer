@@ -187,9 +187,10 @@ abstract class RelateDao {
         AND source = 'notification' AND time BETWEEN :from AND :to)""")
     abstract suspend fun hasCall(personId: Long, channel: Channel, from: Long, to: Long): Boolean
 
-    /** A text can arrive both as a notification and through the SMS store. Keep the SMS one. */
-    @Query("""DELETE FROM event WHERE source = 'notification' AND channel = 'SMS' AND EXISTS(
-        SELECT 1 FROM event s WHERE s.source = 'sms' AND s.personId = event.personId
+    /** A text can arrive both as a notification and through the SMS store, and any message also through Beeper. Keep the original. */
+    @Query("""DELETE FROM event WHERE source = 'notification' AND channel IN ('SMS', 'BEEPER') AND EXISTS(
+        SELECT 1 FROM event s WHERE s.personId = event.personId AND s.kind = event.kind
+        AND (s.source = 'sms' OR event.channel = 'BEEPER' AND s.source = 'notification' AND s.channel != 'BEEPER')
         AND s.direction = event.direction AND ABS(s.time - event.time) < 60000)""")
     abstract suspend fun dropDuplicateTexts()
 

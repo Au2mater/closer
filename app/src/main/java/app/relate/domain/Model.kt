@@ -31,7 +31,9 @@ enum class Channel(val label: String, vararg val packages: String) {
     VIBER("Viber", "com.viber.voip"),
     DISCORD("Discord", "com.discord"),
     TEAMS("Teams", "com.microsoft.teams"),
-    MEET("Google Meet", "com.google.android.apps.tachyon");
+    MEET("Google Meet", "com.google.android.apps.tachyon"),
+    /** Shows chats from many networks, and does not say here which one. */
+    BEEPER("Beeper", "com.beeper.android");
 
     companion object {
         fun ofPackage(pkg: String) = entries.firstOrNull { pkg in it.packages }

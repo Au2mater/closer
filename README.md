@@ -13,7 +13,7 @@ Why it exists: the [manifesto](MANIFESTO.md), and the [evidence behind it](docs/
 | | Received | Sent | History before install |
 |---|---|---|---|
 | Phone calls, SMS, MMS | yes | yes | yes |
-| WhatsApp, Messenger, Signal, Telegram and others, RCS chats | yes, from notifications | only replies typed in the notification | no |
+| WhatsApp, Messenger, Signal, Telegram, Beeper and others, RCS chats | yes, from notifications | only replies typed in the notification | no |
 
 Chat apps keep their messages private, so muted chats and messages you send there go unseen. Tap **Caught up** for those. Group chats and missed calls never count.
 
@@ -26,6 +26,8 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 **Together with.** People who come as a couple, a family or a circle get one row and one goal. *One counts for all* suits couples and families; without it, only a meeting logged for at least two of them counts. Everyone keeps their own history, and can also have a goal of their own.
 
 **Everyday.** For people at home or at work: no days, no goal, and no new calls or messages stored. What was there is hidden and can be deleted. An optional invitation suggests making time for them. Setting a goal again starts from that day, and reads what the phone's own log still has.
+
+**Order.** Whoever you can act on now is at the top: due and waiting for your reply, then latest compared to their goal. Below them those you asked to be reminded of later, then the rest by when they are due.
 
 **Reminders.** Two per goal, three days apart, then quiet until you are in touch or change the goal. The second offers *Less often*. *In 3 days* always brings one more.
 

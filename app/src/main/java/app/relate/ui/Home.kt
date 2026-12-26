@@ -33,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.relate.R
 import app.relate.domain.PersonState
-import app.relate.domain.Event
 import app.relate.domain.nudge
 import app.relate.domain.plural
 
@@ -91,9 +90,7 @@ private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f)) {
             Text(state.person.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // Only for texts, where the app also sees the user's replies. In chat apps it would often be wrong.
-            val theirs = state.status.theyWroteLast && state.status.last?.source == Event.SMS && !state.person.paused && !state.person.everyday
-            if (due || theirs) Text(if (theirs) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
+            if (due || state.waiting) Text(if (state.waiting) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (due) FontWeight.Medium else null, color = if (due) c.primary else c.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))

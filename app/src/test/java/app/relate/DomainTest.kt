@@ -166,6 +166,20 @@ class DomainTest {
         assertTrue(s[1]!!.everydayViaGroup)
     }
 
+    @Test fun whoYouCanActOnComesFirst() {
+        val now = today.toEpochDay()
+        fun row(name: String, vararg events: Event, change: Person.() -> Person = { this }) = person().copy(name = name).change().let {
+            PersonState(Watched(it, emptyList()), events.toList(), status(it, events.toList(), today, zone), zone) }
+        val order = listOf(
+            row("Reply", event(8, Kind.TEXT, Direction.IN).copy(source = Event.SMS)),
+            row("Weekly", event(14)) { copy(goalDays = 7) },
+            row("Yearly", event(375)) { copy(goalDays = 365) },
+            row("Resting", event(60)) { copy(snoozeUntil = now + 3) },
+            row("Soon", event(8)), row("Later", event(1)),
+            row("No goal") { copy(goalMode = GoalMode.NONE) }, row("Everyday") { copy(everydaySince = now) }, row("Paused") { copy(paused = true) })
+        assertEquals(order.map { it.person.name }, order.reversed().sortedWith(byAction).map { it.person.name })
+    }
+
     @Test fun namesStayShort() {
         assertEquals("Sofie, Jonas & Emil", joinNames(listOf("Sofie", "Jonas", "Emil")))
         assertEquals("Sofie, Jonas & 2 more", joinNames(listOf("Sofie", "Jonas", "Emil", "Bo")))
