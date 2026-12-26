@@ -12,10 +12,7 @@ import app.relate.domain.Identity
 import app.relate.domain.Kind
 import app.relate.domain.Person
 import app.relate.domain.Sender
-import app.relate.domain.Status
-import app.relate.domain.Watched
-import app.relate.domain.status
-import app.relate.domain.visible
+import app.relate.domain.states
 import app.relate.notify.Reminders
 import app.relate.work.DailyCheck
 import kotlinx.coroutines.CancellationException
@@ -29,11 +26,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.ZoneId
-
-data class PersonState(val watched: Watched, val events: List<Event>, val status: Status, val zone: ZoneId) {
-    val person get() = watched.person
-}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application.app
@@ -46,13 +38,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val message = MutableStateFlow<String?>(null)
 
     /** Null while loading. Whoever is due comes first, longest overdue at the top. */
-    val people = combine(dao.watchPeople(), dao.watchEvents(), today) { people, events, today ->
-        val byPerson = events.groupBy { it.personId }
-        val zone = app.clock.zone
-        people.map { w ->
-            val own = byPerson[w.person.id].orEmpty()
-            PersonState(w, visible(w.person, own, zone), status(w.person, own, today, zone), zone)
-        }.sortedWith(compareBy(nullsLast()) { it.status.due })
+    val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today) { people, memberships, events, today ->
+        states(people, memberships, events, today, app.clock.zone).sortedWith(compareBy(nullsLast()) { it.status.due })
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val senders = dao.watchSenders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -80,14 +67,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun together(id: Long, days: Int) = run { repository.setTogether(id, days); clearAnswered() }
     fun deleteHistory(id: Long) = run { repository.deleteHistory(id); message.value = "History deleted." }
     fun relax(id: Long) = run { repository.relax(id); Reminders(app).cancel(id) }
-    fun remove(id: Long) = run { dao.deletePerson(id); Reminders(app).cancel(id) }
-    fun log(id: Long, kind: Kind, date: LocalDate) = run {
-        repository.log(id, kind, date, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
+    fun remove(id: Long) = run { repository.remove(id); sync() }
+    fun log(ids: List<Long>, kind: Kind, date: LocalDate) = run {
+        repository.log(ids, kind, date, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
         clearAnswered()
     }
-    fun deleteEvent(e: Event) = run { dao.deleteEvent(e.id) }
+    fun deleteEvent(e: Event, forAll: Boolean) = run { if (forAll) dao.deleteForAll(e.sourceKey) else dao.deleteEvent(e.id) }
+
+    /** Puts two together, or one more into a group. Hands over the group if that made a new one. */
+    fun join(id: Long, other: Long, then: (Long) -> Unit) = run { joinNow(id, other, then) }
+    fun join(id: Long, picked: Uri, then: (Long) -> Unit) = run {
+        val added = repository.add(picked)
+        if (added == null) message.value = "Could not read that contact." else { joinNow(id, added.first, then); sync() }
+    }
+    private suspend fun joinNow(id: Long, other: Long, then: (Long) -> Unit) {
+        if (dao.person(id)?.isGroup == true) repository.addMember(id, other) else repository.group(id, other)?.let(then)
+        clearAnswered()
+    }
+    fun leave(groupId: Long, id: Long) = run { repository.leave(groupId, id); sync() }
     fun link(s: Sender, personId: Long) = run { dao.link(s, personId); clearAnswered() }
-    fun unlink(i: Identity) = run { dao.unlink(i) }
+    fun unlink(i: Identity) = run { repository.unlink(i) }
     fun ignore(s: Sender) = run { dao.ignore(s) }
     fun setHour(hour: Int) = run { DailyCheck.setHour(app, hour) }
 

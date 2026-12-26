@@ -5,13 +5,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,8 +50,14 @@ fun Relate(model: MainViewModel) {
     }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); model.message.value = null } }
 
+    /** While choosing a contact: whom they come with, or null when simply adding someone. */
+    var joining by rememberSaveable { mutableStateOf<Long?>(null) }
+    fun showGroup(id: Long) { stack.removeAll { it is GoalScreen || it is PersonScreen }; stack.add(PersonScreen(id)); stack.add(GoalScreen(id, false)) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
-        if (uri != null) model.add(uri) { id, isNew -> stack.add(if (isNew) GoalScreen(id, true) else PersonScreen(id)) }
+        val with = joining
+        joining = null
+        if (uri != null && with != null) model.join(with, uri, ::showGroup)
+        else if (uri != null) model.add(uri) { id, isNew -> stack.add(if (isNew) GoalScreen(id, true) else PersonScreen(id)) }
     }
 
     Surface(Modifier.fillMaxSize()) {
@@ -54,31 +65,38 @@ fun Relate(model: MainViewModel) {
             NavDisplay(stack, onBack = ::back, entryProvider = entryProvider {
                 entry<Home> {
                     val setup = rememberSetup()
-                    HomeContent(people, senders.size, setup.essentialsDone, setup.contacts, onAdd = { pick.launch(null) }, onOpen = { stack.add(PersonScreen(it)) },
+                    HomeContent(people?.filter { it.listed }, senders.size, setup.essentialsDone, setup.contacts, onAdd = { pick.launch(null) }, onOpen = { stack.add(PersonScreen(it)) },
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) })
                 }
                 entry<Setup> { SetupContent(rememberSetup(), onChanged = model::refresh, onBack = ::back) }
                 entry<Settings> {
                     SettingsContent(hour, model::setHour, model::export, model::import, onSetup = { stack.add(Setup) }, onBack = ::back)
                 }
-                entry<Inbox> { InboxContent(senders, people.orEmpty(), model::link, model::ignore, onBack = ::back) }
+                entry<Inbox> { InboxContent(senders, people.orEmpty().filterNot { it.person.isGroup }, model::link, model::ignore, onBack = ::back) }
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        PersonContent(p, warmUp(p.person, people.orEmpty().map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
-                            onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) }, onLog = { kind, date -> model.log(key.id, kind, date) }, onDeleteEvent = model::deleteEvent,
+                        PersonContent(p, warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
+                            onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
                             onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back)
-                    }
+                    } ?: Gone(::back)
                 }
                 entry<GoalScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        GoalContent(p, senders, key.isNew, onEdit = { model.edit(key.id, it) },
-                            onEveryday = { model.everyday(key.id, it) }, onTogether = { model.together(key.id, it) }, onDeleteHistory = { model.deleteHistory(key.id) },
-                            onRemove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) },
-                            onLink = { model.link(it, key.id) }, onUnlink = model::unlink, onBack = ::back)
-                    }
+                        GoalContent(p, senders, people.orEmpty().filter { !it.person.isGroup && it.person.id != key.id && it !in p.members }, key.isNew, GoalActions(
+                            edit = { model.edit(key.id, it) }, everyday = { model.everyday(key.id, it) }, together = { model.together(key.id, it) },
+                            deleteHistory = { model.deleteHistory(key.id) }, link = { model.link(it, key.id) }, unlink = model::unlink,
+                            join = { model.join(key.id, it, ::showGroup) }, joinNew = { joining = key.id; pick.launch(null) },
+                            leave = { model.leave(key.id, it) }, open = { stack.add(PersonScreen(it)) },
+                            remove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) }, back = ::back))
+                    } ?: Gone(::back)
                 }
             })
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     }
 }
+
+/** While someone is loading, or after they were merged into someone else: always a way back. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Gone(onBack: () -> Unit) = TopAppBar(title = {}, navigationIcon = { BackButton(onBack) })

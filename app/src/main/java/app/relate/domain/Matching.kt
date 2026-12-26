@@ -52,7 +52,11 @@ fun match(people: List<Watched>, seen: Seen): Match? {
 
     val uri = seen.uri
     if (uri != null) {
-        if (uri.startsWith("tel:")) byPhone(uri.removePrefix("tel:").replace("%2B", "+")).let { (hit, m) -> if (hit) return m }
+        if (uri.startsWith("tel:")) {
+            byPhone(uri.removePrefix("tel:").replace("%2B", "+")).let { (hit, m) -> if (hit) return m }
+            // A number of nobody here: someone else, even with the same name in the address book.
+            return byName(seen.channel).second
+        }
         val key = uri.substringAfter("/lookup/", "").substringBefore('/').substringBefore('?')
         if (key.isNotEmpty()) people.singleOrNull { it.person.lookupKey == key }?.let { return Match(it.person, null) }
     }

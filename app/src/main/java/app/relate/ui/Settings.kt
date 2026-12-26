@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.relate.domain.PersonState
 import app.relate.domain.Sender
 import app.relate.domain.nameLikeness
 

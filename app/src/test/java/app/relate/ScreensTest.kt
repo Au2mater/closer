@@ -41,7 +41,7 @@ class ScreensTest {
         val events = daysAgo.mapIndexed { i, d ->
             val (k, c, dir) = kinds[i % kinds.size]
             Event(id = id * 100 + i, personId = id, kind = k, channel = c, direction = dir, time = today.minusDays(d).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli(),
-                source = if (k == Kind.MEET) "manual" else "x", sourceKey = "$i")
+                source = if (k == Kind.MEET) "manual" else "x", sourceKey = "$id-$i")
         }
         val w = Watched(p, listOf(identity(id, IdentityKind.PHONE, "12345678", Origin.CONTACTS), identity(id, IdentityKind.NAME, "Anne Marie", Origin.USER, Channel.MESSENGER)))
         return PersonState(w, events, status(p, events, today, ZoneOffset.UTC), ZoneOffset.UTC)
@@ -61,7 +61,7 @@ class ScreensTest {
         { HomeContent(people, senders.size, ready, canAdd, {}, open, {}, {}, {}) }
 
     @Composable
-    private fun page(state: PersonState, onLog: (Kind, LocalDate) -> Unit = { _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
+    private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
         warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}) =
         PersonContent(state, warmUp, onOpen, onPause, onRelax, onLog, onDelete, onGoal, onBack)
 
@@ -121,7 +121,7 @@ class ScreensTest {
     @Test fun person() {
         var logged: Pair<Kind, LocalDate>? = null
         var deleted: Event? = null
-        show("person") { page(mum, { k, d -> logged = k to d }, { deleted = it }, {}, {}) }
+        show("person") { page(mum, { k, d, _ -> logged = k to d }, { deleted = it }, {}, {}) }
         rule.onNodeWithText("Met up").performClick()
         rule.onNodeWithText("Delete").performClick()
         assertEquals(Kind.MEET, deleted?.kind)
@@ -131,14 +131,14 @@ class ScreensTest {
         assertEquals(Kind.MEET to today, logged)
     }
 
-    @Test fun personDark() = show("person-dark", true) { page(mum, { _, _ -> }, {}, {}, {}) }
-    @Test fun personInTouch() = show("person-in-touch") { page(state(1, "Mum", listOf(0, 16)), { _, _ -> }, {}, {}, {}) }
+    @Test fun personDark() = show("person-dark", true) { page(mum) }
+    @Test fun personInTouch() = show("person-in-touch") { page(state(1, "Mum", listOf(0, 16))) }
 
     /** The goal screen on top of a stored person, as in the app. */
     private fun goalScreen(name: String, start: PersonState, isNew: Boolean): () -> Person {
         var now by mutableStateOf(start)
-        show(name) { GoalContent(now, senders, isNew, { change -> now = now.with(change) },
-            { on -> now = now.with { copy(everydaySince = if (on) today.toEpochDay() - 9 else null) } }, { n -> now = now.with { copy(togetherDays = n) } }, {}, {}, {}, {}, {}) }
+        show(name) { GoalContent(now, senders, people.drop(1), isNew, GoalActions(edit = { change -> now = now.with(change) },
+            everyday = { on -> now = now.with { copy(everydaySince = if (on) today.toEpochDay() - 9 else null) } }, together = { n -> now = now.with { copy(togetherDays = n) } })) }
         return { now.person }
     }
     @Test fun goal() {
@@ -154,7 +154,7 @@ class ScreensTest {
         rule.onNodeWithText("More options").performClick()
         shot("goal-more")
         rule.onNodeWithText("Count messages I receive").performClick()
-        assertEquals(5L, saved().snoozeUntil)
+        assertEquals(null, saved().snoozeUntil)
         rule.onNodeWithText("Average").performClick()
         assertEquals(GoalMode.AVERAGE, saved().goalMode)
         assertEquals(0, saved().reminders)
@@ -171,11 +171,38 @@ class ScreensTest {
     }
     @Test fun personEveryday() {
         var logged: Kind? = null
-        show("person-everyday") { page(mum.with { copy(everydaySince = today.toEpochDay() - 40, togetherDays = 30) }, onLog = { k, _ -> logged = k }) }
+        show("person-everyday") { page(mum.with { copy(everydaySince = today.toEpochDay() - 40, togetherDays = 30) }, onLog = { k, _, _ -> logged = k }) }
         rule.onNodeWithText("You called").assertDoesNotExist()
         rule.onNodeWithContentDescription("Made time").performClick()
         rule.onNodeWithText("We made time").performClick()
         assertEquals(Kind.MEET, logged)
+    }
+
+    private fun grouped(ids: Set<Long>, oneForAll: Boolean, name: String = ""): List<PersonState> {
+        val g = Person(id = 50, name = name, isGroup = true, oneForAll = oneForAll, counts = if (oneForAll) Counts.ANY else Counts.VISITS, created = today.toEpochDay())
+        return states(people.map { it.watched } + Watched(g, emptyList()), ids.map { Membership(50, it) }, people.flatMap { it.events }, today, ZoneOffset.UTC).filter { it.listed }
+            .sortedWith(compareBy(nullsLast()) { it.status.due })
+    }
+    @Test fun homeGroups() = show("home-groups", content = home(grouped(setOf(3, 5), true)))
+    @Test fun personGroup() {
+        var logged = emptyList<Long>()
+        val g = grouped(setOf(3, 5), true).first { it.person.isGroup }
+        show("person-group") { page(g, onLog = { _, _, who -> logged = who }) }
+        rule.onNodeWithContentDescription("Call Emil").assertExists()
+        rule.onNodeWithContentDescription("Caught up").performClick()
+        shot("log-group")
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Sofie") and androidx.compose.ui.test.hasAnyAncestor(isDialog()))[0].performClick()
+        rule.onNodeWithText("We met").performClick()
+        assertEquals(listOf(5L), logged)
+    }
+    @Test fun goalGroup() {
+        goalScreen("goal-group", grouped(setOf(3, 5, 6), false, "The old gang").first { it.person.isGroup }, false)
+        rule.onNodeWithText("Only seeing each other counts").assertExists()
+    }
+    @Test fun goalMember() {
+        val all = states(people.map { it.watched } + Watched(Person(id = 50, name = "", isGroup = true, created = 0), emptyList()), listOf(Membership(50, 3), Membership(50, 5)), emptyList(), today, ZoneOffset.UTC)
+        goalScreen("goal-member", all.first { it.person.id == 3L }, false)
+        rule.onNodeWithText("Emil Holm").assertExists()
     }
 
     @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false), {}, {}) }
@@ -189,5 +216,5 @@ class ScreensTest {
     }
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
-    @Test fun personLargeText() = show("person-large") { page(mum, { _, _ -> }, {}, {}, {}) }
+    @Test fun personLargeText() = show("person-large") { page(mum) }
 }

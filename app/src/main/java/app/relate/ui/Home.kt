@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.relate.R
+import app.relate.domain.PersonState
 import app.relate.domain.Event
 import app.relate.domain.nudge
 import app.relate.domain.plural
@@ -58,7 +59,7 @@ fun HomeContent(
                 contentPadding = PaddingValues(top = inner.calculateTopPadding(), bottom = inner.calculateBottomPadding() + 96.dp)) {
                 items(people, key = { it.person.id }) { PersonRow(it, onOpen) }
                 if (!ready) item { Quiet("Finish setup", onSetup) }
-                else if (unknown > 0) item { Quiet("Match ${plural(unknown, "chat name")}", onInbox) }
+                if (unknown > 0) item { Quiet("Match ${plural(unknown, "chat name")}", onInbox) }
             }
         }
     }

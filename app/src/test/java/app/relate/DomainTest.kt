@@ -83,10 +83,10 @@ class DomainTest {
         val once = person().copy(reminders = 1, lastNotified = d - 1)
         assertFalse(shouldNotify(once, s, zone))
         assertTrue(shouldNotify(once.copy(lastNotified = d - 3), s, zone))
-        assertFalse(goalTooTight(once, s, zone))
+        assertFalse(goalTooTight(once, s))
         val twice = person().copy(reminders = 2, lastNotified = d - 5)
         assertFalse(shouldNotify(twice, s, zone))
-        assertTrue(goalTooTight(twice, s, zone))
+        assertTrue(goalTooTight(twice, s))
     }
 
     @Test fun snoozeIsAlwaysHonoured() {
@@ -103,8 +103,62 @@ class DomainTest {
         val p = person().copy(reminders = 2, lastNotified = today.toEpochDay() - 12)
         val s = check(p, event(12))
         assertTrue(shouldNotify(p, s, zone))
-        assertEquals(1, nextReminder(p, s, zone))
-        assertFalse(goalTooTight(p, s, zone))
+        assertEquals(1, nextReminder(p, s))
+        assertFalse(goalTooTight(p, s))
+    }
+
+    /** "We met yesterday", logged after today's reminder. */
+    @Test fun backdatedContactAlsoStartsOver() {
+        val p = person().copy(reminders = 2, lastNotified = today.toEpochDay() - 10)
+        val s = check(p, event(11))
+        assertTrue(shouldNotify(p, s, zone))
+        assertEquals(1, nextReminder(p, s))
+    }
+
+    @Test fun seenEveryDayUntilRecentlyIsNotOutOfTouch() {
+        val p = person().copy(seenUntil = today.toEpochDay() - 2, created = 0)
+        assertEquals(2 to 8, check(p, event(700)).let { it.daysSince to it.daysUntilDue })
+        assertEquals(2 to 8, check(p).let { it.daysSince to it.daysUntilDue })
+    }
+
+    private fun group(vararg members: Person, oneForAll: Boolean = true, change: Person.() -> Person = { this }, events: List<Event>) = states(
+        members.map { Watched(it, emptyList()) } + Watched(Person(id = 9, name = "", isGroup = true, oneForAll = oneForAll, goalDays = 10, created = 0).change(), emptyList()),
+        members.map { Membership(9, it.id) }, events, today, zone).associateBy { it.person.id }
+    private fun named(id: Long, name: String) = person().copy(id = id, name = name)
+    private fun Event.of(id: Long) = copy(personId = id)
+
+    @Test fun contactWithOneCountsForACouple() {
+        val s = group(named(1, "Sofie"), named(2, "Jonas"), events = listOf(event(3), event(20).of(2)))
+        assertEquals("Jonas & Sofie", s[9]!!.person.name)
+        assertEquals(3, s[9]!!.status.daysSince)
+        assertEquals("Sofie", s[9]!!.lead.person.name)
+        assertEquals("Sofie", s[9]!!.who(s[9]!!.events.first()))
+        // They are asked for as a pair, not one by one.
+        assertEquals(listOf(false, false, true), listOf(1L, 2L, 9L).map { s[it]!!.listed })
+        assertNull(s[2]!!.status.due)
+        assertEquals("Together with Sofie", s[2]!!.goalText())
+    }
+
+    @Test fun aCircleCountsOnlySeeingEachOther() {
+        fun met(ago: Long, key: String, vararg ids: Long) = ids.map { event(ago, Kind.MEET, Direction.UNKNOWN).copy(personId = it, source = Event.MANUAL, sourceKey = key) }
+        val people = arrayOf(named(1, "Sofie"), named(2, "Jonas"), named(3, "Emil"))
+        val events = listOf(event(1)) + met(4, "a", 1) + met(8, "b", 1, 3) + met(30, "c", 1, 2, 3)
+        val s = group(*people, oneForAll = false, change = { copy(counts = Counts.VISITS) }, events = events)[9]!!
+        assertEquals(8, s.status.daysSince)
+        assertEquals(listOf("Emil & Sofie", null), s.events.map(s::who))
+    }
+
+    @Test fun membersOfAnEverydayGroupAreEverydayToo() {
+        val s = group(named(1, "Sofie"), named(2, "Jonas"), change = { copy(everydaySince = today.toEpochDay() - 5) }, events = listOf(event(2), event(20)))
+        assertTrue(s.values.all { it.person.everyday && it.events.isEmpty() && it.status.due == null })
+        assertTrue(s[1]!!.everydayViaGroup)
+    }
+
+    @Test fun namesStayShort() {
+        assertEquals("Sofie, Jonas & Emil", joinNames(listOf("Sofie", "Jonas", "Emil")))
+        assertEquals("Sofie, Jonas & 2 more", joinNames(listOf("Sofie", "Jonas", "Emil", "Bo")))
+        assertEquals("Sofie & Jonas", joinNames(listOf("Sofie Kristensen", "Jonas Kristensen")))
+        assertEquals("Aunt Rose & Uncle Bo", joinNames(listOf("Aunt Rose", "Uncle Bo")))
     }
 
     @Test fun relaxingGivesALongerGoalAndRest() {
@@ -160,6 +214,7 @@ class DomainTest {
         assertEquals(1L, match(all, seen("x", uri = "content://com.android.contacts/contacts/lookup/k1/9"))?.person?.id)
         assertEquals(1L, match(all, seen("+45 12 34 56 78", Channel.WHATSAPP))?.person?.id)
         assertEquals(1L, match(all, seen("mum (3 messages)"))?.person?.id)
+        assertNull(match(all, seen("Mum", uri = "tel:55555555")))
         assertNull(match(all, seen("Stranger")))
     }
 

@@ -37,7 +37,7 @@ fun status(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Stat
     val recent = days.take(AVERAGE_GAPS + 1)
     return Status(
         last = counted.firstOrNull(),
-        daysSince = days.firstOrNull()?.let { DAYS.between(it, today).toInt().coerceAtLeast(0) },
+        daysSince = listOfNotNull(days.firstOrNull(), p.seenUntil?.let(LocalDate::ofEpochDay)).maxOrNull()?.takeIf { !p.everyday }?.let { DAYS.between(it, today).toInt().coerceAtLeast(0) },
         averageGap = if (recent.size < 2) null
             else DAYS.between(recent.last(), recent.first()).toDouble() / (recent.size - 1),
         due = dueDate(p, counted, zone),
@@ -56,6 +56,11 @@ fun visible(p: Person, events: List<Event>, zone: ZoneId) = if (p.everydaySince 
  * never nags right after contact or goes quiet for too long.
  */
 fun dueDate(p: Person, newestFirst: List<Event>, zone: ZoneId): LocalDate? {
+    val seen = p.seenUntil?.let { LocalDate.ofEpochDay(it + p.goalDays) }
+    return dueByContact(p, newestFirst, zone)?.let { if (seen == null) it else maxOf(it, seen) }
+}
+
+private fun dueByContact(p: Person, newestFirst: List<Event>, zone: ZoneId): LocalDate? {
     if (p.paused || p.everyday || p.goalMode == GoalMode.NONE) return null
     val goal = p.goalDays.toLong()
     if (newestFirst.isEmpty()) return LocalDate.ofEpochDay(p.created).plusDays(goal)
@@ -84,36 +89,37 @@ const val REPEAT_REMINDER_DAYS = 3
 /** After this many reminders without contact, the app goes quiet until there is contact or a new goal. */
 const val MAX_REMINDERS = 2
 
-/** Contact on the day of a reminder came after it, or there would have been nothing to remind about. */
-private fun inTouchSinceReminder(p: Person, s: Status, zone: ZoneId) =
-    p.lastNotified != null && s.last != null && s.last.date(zone).toEpochDay() >= p.lastNotified
+/** Reminders only come once someone is due, so a later due date means the last one was answered. */
+private fun answered(p: Person, s: Status) = p.lastNotified != null && s.due != null && s.due.toEpochDay() > p.lastNotified
 
 fun shouldNotify(p: Person, s: Status, zone: ZoneId): Boolean {
     if (p.everyday) return inviteTogether(p, s, zone)
     val today = s.today.toEpochDay()
-    if (!s.isDue || p.snoozeUntil != null && p.snoozeUntil > today) return false
+    if (!s.isDue) return false
+    if (answered(p, s)) return true
+    if (p.snoozeUntil != null && p.snoozeUntil > today) return false
     val notified = p.lastNotified ?: return true
     val asked = p.snoozeUntil != null && p.snoozeUntil > notified
-    return asked || inTouchSinceReminder(p, s, zone) || p.reminders < MAX_REMINDERS && today >= notified + REPEAT_REMINDER_DAYS
+    return asked || p.reminders < MAX_REMINDERS && today >= notified + REPEAT_REMINDER_DAYS
 }
 
 /** Which reminder in a row the next one would be, starting at 1. */
-fun nextReminder(p: Person, s: Status, zone: ZoneId) = if (inTouchSinceReminder(p, s, zone)) 1 else p.reminders + 1
+fun nextReminder(p: Person, s: Status) = if (answered(p, s)) 1 else p.reminders + 1
 
 /** The reminders ran out unanswered, so the goal may ask too much. */
-fun goalTooTight(p: Person, s: Status, zone: ZoneId) = s.isDue && nextReminder(p, s, zone) > MAX_REMINDERS
+fun goalTooTight(p: Person, s: Status) = s.isDue && nextReminder(p, s) > MAX_REMINDERS
 
 fun relaxedDays(days: Int) = listOf(14, 30, 60, 90, 180, 365).firstOrNull { it >= days * 1.5 } ?: (days * 2).coerceAtMost(999)
 
 /** A longer goal and a fresh start. Someone still due under it is left alone for one more round. */
 fun relax(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Person {
-    val q = p.copy(goalDays = relaxedDays(p.goalDays), reminders = 0, lastNotified = null, snoozeUntil = null)
+    val q = p.copy(goalDays = relaxedDays(p.goalDays), reminders = 0, snoozeUntil = null)
     return if (status(q, events, today, zone).isDue) q.copy(snoozeUntil = today.toEpochDay() + q.goalDays) else q
 }
 
 /** Whether a reminder already showing still makes sense. */
 fun keepReminder(p: Person, s: Status, zone: ZoneId) = if (!p.everyday) s.isDue
-    else !p.paused && p.togetherDays > 0 && !inTouchSinceReminder(p, s, zone)
+    else !p.paused && p.togetherDays > 0 && (p.lastNotified == null || (s.last?.date(zone)?.toEpochDay() ?: 0) < p.lastNotified)
 
 private const val LONG_SILENCE_DAYS = 90
 private const val CURRENT_DAYS = 30

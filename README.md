@@ -21,6 +21,12 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Goals.** *At most*: due that many days after the last contact. *Average*: looks at the last four gaps, so close contact earns a longer break; always between half and double the goal.
 
+**Calls, meetings and messages.** A call or a meeting lasts the whole goal, a message half of it. A message never shortens what a call gave. *Average* goals count every day of contact alike.
+
+**Together with.** People who come as a couple, a family or a circle get one row and one goal. *One counts for all* suits couples and families; without it, only a meeting logged for at least two of them counts. Everyone keeps their own history, and can also have a goal of their own.
+
+**Everyday.** For people at home or at work: no days, no goal, and no new calls or messages stored. What was there is hidden and can be deleted. An optional invitation suggests making time for them. Setting a goal again starts from that day, and reads what the phone's own log still has.
+
 **Reminders.** Two per goal, three days apart, then quiet until you are in touch or change the goal. The second offers *Less often*. *In 3 days* always brings one more.
 
 **Pause.** Hides the days and stops reminders until you resume. History is kept.
@@ -50,6 +56,6 @@ The app was first called Relate. The app ID, code package and key keep that name
 
 `domain` goals, matching, wording (plain Kotlin) · `data` Room database, contacts, sources · `notify` chat notifications and reminders · `work` daily check · `ui` Compose screens
 
-Next: [groups and everyday people](docs/PLAN-groups-and-everyday.md), then calendar visits. For those, implement `ContactSource`, match attendees on the email identities already stored, emit `Kind.MEET`, and register it in `RelateApp`.
+How groups and everyday people were thought through: [plan](docs/PLAN-groups-and-everyday.md). To add calendar visits, skip everyday people and implement `ContactSource`, match attendees on the email identities already stored, emit `Kind.MEET`, and register it in `RelateApp`.
 
 Font: Figtree, SIL Open Font License (`app/src/main/assets/figtree-license.txt`).

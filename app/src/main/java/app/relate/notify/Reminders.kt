@@ -17,18 +17,16 @@ import app.relate.app
 import app.relate.data.Repository
 import app.relate.data.has
 import app.relate.domain.Counts
-import app.relate.domain.Direction
 import app.relate.domain.Kind
 import app.relate.domain.MAX_REMINDERS
 import app.relate.domain.REPEAT_REMINDER_DAYS
-import app.relate.domain.Status
-import app.relate.domain.Watched
+import app.relate.domain.PersonState
+import app.relate.domain.callLabel
 import app.relate.domain.keepReminder
 import app.relate.domain.nextReminder
 import app.relate.domain.plural
 import app.relate.domain.reminderTitle
 import app.relate.domain.shouldNotify
-import app.relate.domain.status
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
@@ -43,33 +41,36 @@ class Reminders(private val context: Context) {
 
     /** Reminds about whoever is due, and clears reminders that no longer apply. */
     suspend fun update(repository: Repository, zone: ZoneId) {
-        val today = repository.today()
-        for (w in repository.dao.people()) {
-            val s = status(w.person, repository.dao.events(w.person.id), today, zone)
-            if (!keepReminder(w.person, s, zone)) cancel(w.person.id)
-            else if (shouldNotify(w.person, s, zone)) {
-                val number = nextReminder(w.person, s, zone)
-                if (show(w, s, last = !w.person.everyday && number >= MAX_REMINDERS)) repository.dao.setNotified(w.person.id, today.toEpochDay(), number)
+        clearAnswered(repository, zone)
+        val today = repository.today().toEpochDay()
+        for (state in repository.states()) {
+            val p = state.person
+            if (keep(state, zone) && shouldNotify(p, state.status, zone)) {
+                val number = nextReminder(p, state.status)
+                if (show(state, last = !p.everyday && number >= MAX_REMINDERS)) repository.dao.setNotified(p.id, today, number)
             }
         }
     }
+
+    private fun keep(state: PersonState, zone: ZoneId) = state.listed && keepReminder(state.person, state.status, zone)
 
     fun cancel(personId: Long) = manager.cancel(personId.toInt())
     fun cancelAll() = manager.cancelAll()
 
     /** Takes down reminders that contact has answered since, without posting new ones. */
     suspend fun clearAnswered(repository: Repository, zone: ZoneId) {
-        for (shown in manager.activeNotifications.map { it.id.toLong() }) {
-            val p = repository.dao.person(shown)
-            if (p == null || !keepReminder(p, status(p, repository.dao.events(shown), repository.today(), zone), zone)) cancel(shown)
-        }
+        val shown = manager.activeNotifications.map { it.id.toLong() }.ifEmpty { return }
+        val states = repository.states().associateBy { it.person.id }
+        for (id in shown) if (states[id]?.let { keep(it, zone) } != true) cancel(id)
     }
 
-    private fun show(w: Watched, s: Status, last: Boolean): Boolean {
+    private fun show(state: PersonState, last: Boolean): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && !context.has(POST_NOTIFICATIONS) || !manager.areNotificationsEnabled()) return false
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
-        val p = w.person
+        val p = state.person
+        val s = state.status
+        val lead = state.lead
         val id = p.id.toInt()
         val open = Intent(context, MainActivity::class.java).putExtra(EXTRA_PERSON, p.id)
         fun action(name: String) = PendingIntent.getBroadcast(context, id,
@@ -83,7 +84,7 @@ class Reminders(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(PendingIntent.getActivity(context, id, open, IMMUTABLE))
             .setAutoCancel(true)
-        if (!p.everyday) w.phones.firstOrNull()?.let { b.addAction(0, "Call", PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
+        if (!p.everyday) lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
         b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
         if (last) b.addAction(0, "Less often", action(RELAX)) else b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
         return try { manager.notify(id, b.build()); true } catch (e: SecurityException) { false }
@@ -101,17 +102,21 @@ class ReminderActions : BroadcastReceiver() {
         app.scope.launch {
             try {
                 val dao = app.repository.dao
-                val p = dao.person(intent.getLongExtra(EXTRA_PERSON, 0)) ?: return@launch
+                val id = intent.getLongExtra(EXTRA_PERSON, 0)
+                Reminders(app).cancel(id)
+                val p = dao.person(id) ?: return@launch
                 val today = app.repository.today()
                 if (intent.action == SNOOZE) dao.setSnooze(p.id, today.toEpochDay() + REPEAT_REMINDER_DAYS)
                 else if (intent.action == RELAX) app.repository.relax(p.id)
                 else {
                     val kind = if (p.everyday) Kind.MEET else when (p.counts) {
-                        Counts.ANY -> Kind.TEXT; Counts.CALLS -> Kind.CALL; Counts.VISITS -> Kind.MEET
+                        Counts.ANY, Counts.CALLS -> Kind.CALL; Counts.VISITS -> Kind.MEET
                     }
-                    app.repository.log(p.id, kind, today, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
+                    // A message or call was with one of them; a meeting with everyone.
+                    val state = app.repository.states().first { it.person.id == p.id }
+                    val with = if (kind == Kind.MEET && state.members.isNotEmpty()) state.members.map { it.person.id } else listOf(state.lead.person.id)
+                    app.repository.log(with, kind, today)
                 }
-                Reminders(app).cancel(p.id)
             } finally { pending.finish() }
         }
     }

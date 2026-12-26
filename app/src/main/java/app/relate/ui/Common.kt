@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.relate.R
+import app.relate.domain.PersonState
 import app.relate.domain.Status
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,13 +80,24 @@ fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier) {
             drawArc(c.surfaceContainerHighest, 0f, 360f, false, at, box, style = Stroke(w))
             if (held) drawArc(c.tertiary, 90f - sweep / 2, sweep, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
         }
-        val photo by rememberPhoto(state.person.photoUri)
-        val inner = Modifier.fillMaxSize().padding(size * 0.12f).clip(CircleShape)
-        photo?.let { Image(it, null, inner, contentScale = ContentScale.Crop) }
-            ?: Box(inner.background(c.secondaryContainer), contentAlignment = Alignment.Center) {
-                Text(initials(state.person.name), color = c.onSecondaryContainer, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.27f).sp)
-            }
+        if (state.members.size < 2) Face(state, size * 0.76f)
+        else {
+            // Two faces side by side inside one ring; the one in front keeps a thin gap.
+            Face(state.members[1], size * 0.42f, Modifier.offset(size * 0.15f, size * 0.08f))
+            Box(Modifier.offset(size * -0.13f, size * -0.08f).background(c.surface, CircleShape).padding(size * 0.02f)) { Face(state.members[0], size * 0.42f) }
+        }
     }
+}
+
+@Composable
+private fun Face(state: PersonState, size: Dp, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    val photo by rememberPhoto(state.person.photoUri)
+    val shape = modifier.size(size).clip(CircleShape)
+    photo?.let { Image(it, null, shape, contentScale = ContentScale.Crop) }
+        ?: Box(shape.background(c.secondaryContainer), contentAlignment = Alignment.Center) {
+            Text(initials(state.person.name), color = c.onSecondaryContainer, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.355f).sp)
+        }
 }
 
 fun initials(name: String) = name.split(' ').filter { it.isNotBlank() }.let { p ->

@@ -14,6 +14,8 @@ import app.relate.domain.Event
 import app.relate.domain.GoalMode
 import app.relate.domain.Identity
 import app.relate.domain.IdentityKind
+import app.relate.domain.Counts
+import app.relate.domain.Membership
 import app.relate.domain.Origin
 import app.relate.domain.Person
 import app.relate.domain.Seen
@@ -27,9 +29,9 @@ import app.relate.domain.match
 import kotlinx.coroutines.flow.Flow
 
 @Database(
-    entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class, Membership::class],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): RelateDao
@@ -51,12 +53,67 @@ abstract class RelateDao {
     abstract suspend fun setContact(id: Long, contactId: Long, lookupKey: String, name: String, photoUri: String?)
     @Query("UPDATE person SET lastNotified = :day, reminders = :reminders WHERE id = :id")
     abstract suspend fun setNotified(id: Long, day: Long, reminders: Int)
-    @Query("UPDATE person SET paused = :paused, reminders = 0, lastNotified = NULL, snoozeUntil = NULL WHERE id = :id")
+    @Query("UPDATE person SET paused = :paused, reminders = 0, lastNotified = CASE WHEN everydaySince IS NULL THEN NULL ELSE lastNotified END, snoozeUntil = NULL WHERE id = :id")
     abstract suspend fun setPaused(id: Long, paused: Boolean)
     @Query("UPDATE person SET snoozeUntil = :day WHERE id = :id")
     abstract suspend fun setSnooze(id: Long, day: Long?)
     @Query("DELETE FROM person WHERE id = :id")
     abstract suspend fun deletePerson(id: Long)
+
+    // Groups
+    @Query("SELECT * FROM membership")
+    abstract fun watchMemberships(): Flow<List<Membership>>
+    @Query("SELECT * FROM membership")
+    abstract suspend fun memberships(): List<Membership>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(m: Membership)
+    @Query("DELETE FROM membership WHERE groupId = :groupId AND personId = :personId")
+    abstract suspend fun deleteMembership(groupId: Long, personId: Long)
+    @Query("UPDATE OR IGNORE membership SET personId = :to WHERE personId = :from")
+    abstract suspend fun moveMemberships(from: Long, to: Long)
+    @Query("DELETE FROM person WHERE isGroup = 1 AND (SELECT COUNT(*) FROM membership WHERE groupId = person.id) < 2")
+    abstract suspend fun dissolveSmallGroups()
+    /** Nothing new is stored about someone seen every day, by themselves or as part of a group. */
+    @Query("""SELECT id FROM person WHERE everydaySince IS NOT NULL UNION
+        SELECT m.personId FROM membership m JOIN person g ON g.id = m.groupId WHERE g.everydaySince IS NOT NULL""")
+    abstract suspend fun unrecorded(): List<Long>
+
+    /** The two as a group, which takes over the first one's goal. Finds the group if they already are one. */
+    @Transaction
+    open suspend fun group(first: Long, second: Long, today: Long): Long? {
+        val p = person(first) ?: return null
+        if (first == second || person(second) == null) return null
+        val now = memberships()
+        now.groupBy({ it.groupId }, { it.personId }).entries.firstOrNull { it.value.toSet() == setOf(first, second) }?.let { return it.key }
+        val id = insert(Person(name = "", isGroup = true, goalMode = p.goalMode, goalDays = p.goalDays, counts = p.counts, countIncoming = p.countIncoming,
+            paused = p.paused, everydaySince = p.everydaySince, togetherDays = p.togetherDays, lastNotified = p.lastNotified, reminders = p.reminders, created = today))
+        for (member in listOf(first, second)) join(id, member, now)
+        return id
+    }
+
+    /** With a third person it is usually a circle rather than a couple, so seeing each other is what counts, until changed. */
+    @Transaction
+    open suspend fun addMember(groupId: Long, personId: Long) {
+        val now = memberships()
+        if (Membership(groupId, personId) in now) return
+        join(groupId, personId, now)
+        if (now.count { it.groupId == groupId } == 2) edit(groupId) { copy(oneForAll = false, counts = Counts.VISITS) }
+    }
+
+    private suspend fun join(groupId: Long, personId: Long, before: List<Membership>) {
+        if (before.none { it.personId == personId }) edit(personId) { copy(solo = false) }
+        insert(Membership(groupId, personId))
+    }
+
+    /** Takes someone out of a group. A group of one is no group. */
+    @Transaction
+    open suspend fun leave(groupId: Long, personId: Long) { deleteMembership(groupId, personId); dissolveSmallGroups() }
+    /** Removes a person with their history, or a group without touching its people. */
+    @Transaction
+    open suspend fun remove(id: Long) { deletePerson(id); dissolveSmallGroups() }
+    @Query("UPDATE person SET seenUntil = :day WHERE id IN (:ids)")
+    abstract suspend fun setSeenUntil(ids: List<Long>, day: Long)
+    @Query("DELETE FROM event WHERE source = 'manual' AND sourceKey = :key")
+    abstract suspend fun deleteForAll(key: String)
 
     // Identities
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(i: Identity): Long
@@ -88,7 +145,7 @@ abstract class RelateDao {
         AND s.direction = event.direction AND ABS(s.time - event.time) < 60000)""")
     abstract suspend fun dropDuplicateTexts()
 
-    @Query("DELETE FROM event WHERE personId = :personId AND time < :before")
+    @Query("DELETE FROM event WHERE personId = :personId AND (time < :before OR kind != 'MEET')")
     abstract suspend fun deleteHistory(personId: Long, before: Long)
 
     // Unknown senders
@@ -156,6 +213,8 @@ abstract class RelateDao {
     private suspend fun recordOne(s: Seen) {
         val m = match(people(), s)
         if (m != null) { addSeen(m.person.id, m.identity, s); return }
+        // The number says it is a namesake. Kept, it would later be credited by name.
+        if (s.uri != null && match(people(), s.copy(uri = null)) != null) return
         val normalized = cleanName(s.name)
         if (normalized.isEmpty()) return
         val known = sender(s.channel, normalized)
@@ -166,7 +225,7 @@ abstract class RelateDao {
     }
 
     private suspend fun addSeen(personId: Long, via: Identity?, s: Seen) {
-        if (person(personId)?.everyday == true) return
+        if (personId in unrecorded()) return
         // A call notification refreshes for as long as the call runs; count one per app per few hours.
         if (s.kind == app.relate.domain.Kind.CALL && hasCall(personId, s.channel, s.time - CALL_MERGE, s.time + CALL_MERGE)) return
         insert(Event(personId = personId, kind = s.kind, channel = s.channel, direction = s.direction, time = s.time,
@@ -182,7 +241,7 @@ abstract class RelateDao {
     }
 
     @Transaction
-    open suspend fun unlink(identity: Identity) {
+    open suspend fun unlink(identity: Identity, now: Long) {
         // What came in under this name goes back to waiting for "who is this?".
         val seen = events(identity.personId).filter { it.identityId == identity.id }
         deleteEventsVia(identity.id)
@@ -191,7 +250,8 @@ abstract class RelateDao {
         val latest = seen.maxOf { it.time }
         val id = sender(identity.channel, identity.normalized)?.id
             ?: insert(Sender(channel = identity.channel, name = identity.value, normalized = identity.normalized, lastSeen = latest))
-        touchSender(id, latest)
+        // Counted from now, so a slip can be mended before old names are cleared away.
+        touchSender(id, now)
         seen.forEach { insert(Sighting(senderId = id, kind = it.kind, direction = it.direction, time = it.time, sourceKey = it.sourceKey)) }
     }
 
@@ -208,13 +268,16 @@ abstract class RelateDao {
     open suspend fun mergeLinked() {
         val same = people().map { it.person }.filter { it.lookupKey.isNotEmpty() }.groupBy { it.lookupKey }.values.filter { it.size > 1 }
         for (rows in same) {
-            val order = rows.sortedWith(compareBy({ it.paused }, { it.goalMode == GoalMode.NONE }, { it.goalDays }, { it.id }))
+            val order = rows.sortedWith(compareBy({ !it.everyday }, { it.paused }, { it.goalMode == GoalMode.NONE }, { it.goalDays }, { it.id }))
             for (extra in order.drop(1)) {
                 moveEvents(extra.id, order.first().id)
                 moveNames(extra.id, order.first().id)
+                moveMemberships(extra.id, order.first().id)
                 deletePerson(extra.id)
             }
         }
+        dissolveSmallGroups()
+        if (same.isNotEmpty()) claimSenders()
     }
 
     @Transaction
@@ -235,11 +298,13 @@ abstract class RelateDao {
     }
 
     @Transaction
-    open suspend fun replaceAll(people: List<Person>, identities: List<Identity>, events: List<Event>) {
+    open suspend fun replaceAll(people: List<Person>, identities: List<Identity>, events: List<Event>, memberships: List<Membership>) {
         people().forEach { deletePerson(it.person.id) }
         people.forEach { insert(it) }
         identities.forEach { insert(it) }
         insertAll(events)
+        memberships.forEach { insert(it) }
+        claimSenders()
         forgetSync()
     }
 

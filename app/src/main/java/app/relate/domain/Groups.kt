@@ -1,0 +1,85 @@
+package app.relate.domain
+
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** A group someone belongs to, and how to call it on their own page. */
+data class GroupRef(val id: Long, val label: String)
+
+/**
+ * Someone, or a group, as the app shows them: name, goal and history after groups are taken into account.
+ * For changes, edit the stored row; the person here can carry values that come from a group.
+ */
+data class PersonState(
+    val watched: Watched, val events: List<Event>, val status: Status, val zone: ZoneId,
+    val members: List<PersonState> = emptyList(), val groups: List<GroupRef> = emptyList(),
+    /** Seen every day because a group is, not by their own setting. */
+    val everydayViaGroup: Boolean = false,
+    /** The group has a name of its own instead of its members' names. */
+    val named: Boolean = false,
+) {
+    val person get() = watched.person
+    /** Has a row and reminders of their own, rather than through a group. */
+    val listed get() = groups.isEmpty() || person.solo
+    val phone get() = watched.phones.firstOrNull()
+    /** Whom to call or write: for a group, whoever of them was in touch last. */
+    val lead: PersonState get() = members.sortedByDescending { it.status.last?.time ?: 0 }.let { m -> m.firstOrNull { it.phone != null } ?: m.firstOrNull() } ?: this
+
+    /** Who took part, when that was not simply everyone. */
+    fun who(e: Event): String? = members.filter { m -> m.events.any { it.moment == e.moment } }
+        .takeIf { it.isNotEmpty() && it.size < members.size }?.let { joinNames(it.map { m -> m.person.name }) }
+}
+
+/** The same call, message or meeting, whoever it is stored with. */
+private val Event.moment get() = source to sourceKey
+
+fun joinNames(names: List<String>): String {
+    fun join(n: List<String>) = when {
+        n.size < 2 -> n.firstOrNull().orEmpty()
+        n.size < 4 -> n.dropLast(1).joinToString(", ") + " & " + n.last()
+        else -> "${n[0]}, ${n[1]} & ${n.size - 2} more"
+    }
+    return join(names).takeIf { it.length <= 24 } ?: join(names.map { it.substringBefore(' ') })
+}
+
+/**
+ * One counts for all: any contact with any member. Otherwise only times logged for at least two of them together.
+ */
+fun groupEvents(oneForAll: Boolean, members: List<PersonState>): List<Event> {
+    val byMoment = members.flatMap { it.events }.groupBy { it.moment }
+    val counted = if (oneForAll) byMoment.values
+        else byMoment.values.filter { same -> same.first().source == Event.MANUAL && same.distinctBy { it.personId }.size > 1 }
+    return counted.map { it.first() }.sortedByDescending { it.time }
+}
+
+fun states(all: List<Watched>, memberships: List<Membership>, events: List<Event>, today: LocalDate, zone: ZoneId): List<PersonState> {
+    val groups = all.filter { it.person.isGroup }.associateBy { it.person.id }
+    val singles = all.filterNot { it.person.isGroup }
+    val names = singles.associate { it.person.id to it.person.name }
+    val memberIds = memberships.groupBy({ it.groupId }, { it.personId })
+    val groupIds = memberships.groupBy({ it.personId }, { it.groupId })
+    val byPerson = events.groupBy { it.personId }
+
+    fun label(g: Person, without: Long? = null) =
+        g.name.ifBlank { joinNames(memberIds[g.id].orEmpty().filter { it != without }.mapNotNull { names[it] }.sortedBy { it.lowercase() }) }
+
+    val people = singles.map { w ->
+        val own = w.person
+        val mine = groupIds[own.id].orEmpty().mapNotNull { groups[it]?.person }
+        val viaGroup = mine.mapNotNull { it.everydaySince }.minOrNull().takeIf { own.everydaySince == null }
+        val alone = mine.isEmpty() || own.solo
+        val shown = own.copy(everydaySince = own.everydaySince ?: viaGroup, goalMode = if (alone) own.goalMode else GoalMode.NONE,
+            togetherDays = if (alone) own.togetherDays else 0)
+        val history = byPerson[own.id].orEmpty()
+        PersonState(w.copy(person = shown), visible(shown, history, zone), status(shown, history, today, zone), zone,
+            groups = mine.map { GroupRef(it.id, label(it, own.id)) }, everydayViaGroup = viaGroup != null)
+    }
+    val byId = people.associateBy { it.person.id }
+    return people + groups.values.map { w ->
+        val members = memberIds[w.person.id].orEmpty().mapNotNull { byId[it] }.sortedBy { it.person.name.lowercase() }
+        val shown = w.person.copy(name = label(w.person))
+        val history = groupEvents(shown.oneForAll, members)
+        PersonState(w.copy(person = shown), visible(shown, history, zone), status(shown, history, today, zone), zone,
+            members = members, named = w.person.name.isNotBlank())
+    }
+}

@@ -121,7 +121,7 @@ class RepositoryTest {
         repo.record(listOf(seen("Anne Marie", ago(0))))
         assertEquals(3, events(mum).size)
         repo.sync()
-        dao.unlink(dao.people().single().identities.single { it.origin == Origin.USER })
+        repo.unlink(dao.people().single().identities.single { it.origin == Origin.USER })
         assertEquals(0, events(mum).size)
         // Linked to the wrong one? Nothing is lost.
         val bo = add(2)
@@ -308,6 +308,67 @@ class RepositoryTest {
         repo.setEveryday(mum, false)
         repo.sync()
         assertEquals(3, events(mum).size)
+    }
+
+    @Test fun leavingEverydayStartsFromToday() = runBlocking {
+        val mum = add(1)
+        dao.edit(mum) { copy(everydaySince = everydaySince ?: (repo.today().toEpochDay() - 700), created = 0) }
+        repo.setEveryday(mum, false)
+        assertEquals(0 to 14, repo.states().single().status.let { it.daysSince to it.daysUntilDue })
+    }
+
+    @Test fun aNamesakeIsNotCredited() = runBlocking {
+        val mum = add(1)
+        repo.record(listOf(seen("Mum", now).copy(uri = "tel:55555555")))
+        assertEquals(0, events(mum).size)
+        assertEquals(0, dao.senders().size)
+    }
+
+    @Test fun groupsFormGrowAndDissolve() = runBlocking {
+        contacts = contacts + FakeContact(3, "Emil", listOf("11112222"))
+        calls = listOf(call("87654321", ago(20), 60, 2))
+        val mum = add(1); val bo = add(2); val emil = add(3)
+        dao.edit(mum) { copy(goalDays = 7) }
+        repo.sync()
+        val g = repo.group(mum, bo)!!
+        assertEquals(g, repo.group(bo, mum))
+        suspend fun g() = repo.states().firstOrNull { it.person.id == g }
+        assertEquals(listOf("Bo & Mum", 7, true), g()!!.person.let { listOf(it.name, it.goalDays, it.oneForAll) })
+        // One reminder for both, and "Caught up" goes to the one last spoken to.
+        dailyCheck()
+        assertEquals(setOf("Say hello to Bo & Mum"), shown.map { it.extras.getString(Notification.EXTRA_TITLE) }.toSet())
+        assertEquals("Call Bo", shown.single().actions.first().title)
+        ReminderActions().onReceive(app, Intent(shadowOf(shown.single().actions[1].actionIntent).savedIntent))
+        eventually { events(bo).size == 2 && shown.isEmpty() }
+        assertEquals(0, events(mum).size)
+
+        repo.addMember(g, emil)
+        assertEquals(false to Counts.VISITS, g()!!.person.let { it.oneForAll to it.counts })
+        assertNull(g()!!.status.daysSince)
+        repo.log(listOf(mum, emil), Kind.MEET, repo.today())
+        assertEquals(0, g()!!.status.daysSince)
+        dao.deleteForAll(g()!!.events.single().sourceKey)
+        assertEquals(0, events(emil).size)
+
+        val text = repo.export()
+        repo.leave(g, emil); repo.leave(g, bo)
+        assertNull(g())
+        assertEquals(3, repo.states().count { it.listed })
+        repo.import(text)
+        assertEquals(3, g()!!.members.size)
+        repo.remove(g)
+        assertEquals(setOf(mum, bo, emil), dao.people().map { it.person.id }.toSet())
+    }
+
+    @Test fun nothingIsStoredAboutAnEverydayGroup() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val g = repo.group(mum, bo)!!
+        repo.setEveryday(g, true)
+        calls = listOf(call("12345678", ago(0), 60, 1))
+        repo.sync(); repo.record(listOf(seen("Bo", now)))
+        assertEquals(0, dao.allEvents().size)
+        repo.remove(g); repo.sync()
+        assertEquals(1, events(mum).size)
     }
 
     /** The database as version 0.1 left it on the phone. */

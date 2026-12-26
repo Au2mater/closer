@@ -102,8 +102,8 @@ All of this is association. People who are well also find it easier to keep frie
 | Invite, never scold | No red, scores or streaks; "Say hello to Mum". Two reminders, then quiet and an offer to ask less often | |
 | Make the first step small | Call and message are one tap away. After a long silence, it suggests warming up with a hello to someone you are in touch with | No help with what to say |
 | Days are a prompt, not a verdict | The ring opens gently | A day count sits beside every face, and those due longest come first |
-| Real exchange counts most | Missed calls and groups never count; goals can ask for calls or visits; "They wrote last" shows when it is your turn | A message you *receive* still closes the ring by default. In chat apps your replies are invisible, so there it only says that they wrote |
-| Friends and family differ | Starting points for a close friend (14 days), family (30) and a friend (60). Our judgement | Couples, families and groups are treated as separate people ([plan](PLAN-groups-and-everyday.md)) |
+| Real exchange counts most | Missed calls and groups never count; goals can ask for calls or visits; a message lasts half as long as a call or a meeting (our judgement: research gives a direction, not a number); "They wrote last" shows when it is your turn | A message you *receive* still closes the ring by default. In chat apps your replies are invisible, so there it only says that they wrote |
+| Friends and family differ | Starting points for a close friend (14 days), family (30) and a friend (60). Our judgement. People can be kept [together](PLAN-groups-and-everyday.md) as a couple, family or circle | |
 | Distance is a legitimate choice | Pause is one tap, asks nothing, hides the days and keeps the history | |
 | Care, not surveillance | No message content, no internet, no cloud backup | No app lock; old entries are kept for good |
 

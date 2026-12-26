@@ -41,7 +41,7 @@ enum class Channel(val label: String, vararg val packages: String) {
 enum class IdentityKind { PHONE, EMAIL, NAME }
 enum class Origin { CONTACTS, USER }
 
-/** Someone the user wants to stay in touch with. Dates are epoch days. */
+/** Someone the user wants to stay in touch with, or a group of them. Dates are epoch days. */
 @Serializable
 @Entity(tableName = "person")
 data class Person(
@@ -63,11 +63,30 @@ data class Person(
     val created: Long,
     /** Set for someone the user sees anyway, at home or at work: nothing is counted or stored from this day on. */
     val everydaySince: Long? = null,
+    /** The last day of seeing them every day, once that has ended. Counts as being in touch. */
+    val seenUntil: Long? = null,
     /** How often to invite the user to set time aside for them; 0 is never. */
     @ColumnInfo(defaultValue = "0") val togetherDays: Int = 0,
+    /** A couple, a family, a circle of friends. The name is blank unless the user gave one. */
+    @ColumnInfo(defaultValue = "0") val isGroup: Boolean = false,
+    /** For a group: contact with one is contact with all. Otherwise only seeing each other together counts. */
+    @ColumnInfo(defaultValue = "1") val oneForAll: Boolean = true,
+    /** For someone in a group: also has a row and a goal alone. */
+    @ColumnInfo(defaultValue = "0") val solo: Boolean = false,
 ) {
     val everyday get() = everydaySince != null
 }
+
+@Serializable
+@Entity(
+    tableName = "membership", primaryKeys = ["groupId", "personId"],
+    foreignKeys = [
+        ForeignKey(entity = Person::class, parentColumns = ["id"], childColumns = ["groupId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Person::class, parentColumns = ["id"], childColumns = ["personId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("personId")],
+)
+data class Membership(val groupId: Long, val personId: Long)
 
 /** One way a person shows up: a number, an email address, or a name in some app. */
 @Serializable

@@ -1,6 +1,6 @@
-# Plan: people who come together, and people you see anyway
+# People who come together, and people you see anyway
 
-Agreed, not built yet. It covers two ways Closer misreads real life:
+Built in version 0.4. This is the thinking behind it. It covers two ways Closer misreads real life:
 
 1. **Bundles.** We often know people as a couple, a family or a group of friends, not one by one.
 2. **Everyday people.** With a partner or a close colleague, contact happens by itself. Counting it says nothing.
@@ -34,7 +34,7 @@ Both come from one idea in sociology. Scott Feld (1981) called the things that b
 - Group chats are ignored today. A chat linked to a group could be shown, but should not close the ring: a message to twelve people is not contact with each.
 - We found no good research comparing closeness built one-on-one with closeness built in groups. A well-known observation is that one conversation holds about four people before it splits (Dunbar 1995).
 
-**In the code:** a `circle` table (name, goal, the switch) and a `membership` table linking it to people. Contact stays stored per person, and a group's status is worked out from its members, so nothing already recorded changes.
+**In the code:** a group is a row in the `person` table with `isGroup` set, plus a `membership` table. Goals, pausing, Everyday and reminders therefore work for groups without a second system. Contact stays stored per person; `domain/Groups.kt` works out what a group shows.
 
 ## 2. Everyday people
 
@@ -53,13 +53,11 @@ Both come from one idea in sociology. Scott Feld (1981) called the things that b
 
 **Not every colleague belongs here.** Only people the user chooses to add.
 
-**In the code:** one more value for a person or group, `everyday`, checked where contact is read and where dates are worked out. A family at home is simply a group that is Everyday.
+**In the code:** `everydaySince` on a person or group, checked where contact is read and where dates are worked out. A family at home is simply a group that is Everyday.
 
-## Order
+## Next
 
-1. **Everyday.** Small, and it removes data instead of adding it.
-2. **Groups.** Larger: new screens, and the home list must show people and groups side by side.
-3. **Calendar, only after both.** Without them, every meeting with a colleague would count as a visit, and one family dinner would become four entries.
+Calendar. It needed both of these first: otherwise every meeting with a colleague would count as a visit, and one family dinner would become four entries.
 
 ## Decided
 
