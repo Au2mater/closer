@@ -1,7 +1,11 @@
 package app.relate.domain
 
 /** Digits without the international or trunk prefix, so "+45 12 34 56 78" and "12345678" compare. */
-fun phoneDigits(raw: String): String = raw.filter { it.isDigit() }.trimStart('0')
+fun phoneDigits(raw: String): String =
+    (if (international.containsMatchIn(raw)) raw.replace("(0)", "") else raw).filter { it.isDigit() }.trimStart('0')
+
+/** After a country code, "(0)" is a hint for callers at home and not part of the number. */
+private val international = Regex("""^\s*(\+|00)""")
 
 fun samePhone(a: String, b: String): Boolean {
     val x = phoneDigits(a)

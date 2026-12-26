@@ -39,7 +39,7 @@ import app.relate.domain.plural
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeContent(
-    people: List<PersonState>?, unknown: Int, ready: Boolean,
+    people: List<PersonState>?, unknown: Int, ready: Boolean, canAdd: Boolean,
     onAdd: () -> Unit, onOpen: (Long) -> Unit, onSetup: () -> Unit, onSettings: () -> Unit, onInbox: () -> Unit,
 ) {
     Scaffold(
@@ -53,7 +53,7 @@ fun HomeContent(
     ) { inner ->
         when {
             people == null -> Unit
-            people.isEmpty() -> Empty(ready, if (ready) onAdd else onSetup, Modifier.padding(inner))
+            people.isEmpty() -> Empty(ready, canAdd, onAdd, onSetup, Modifier.padding(inner))
             else -> LazyColumn(Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = inner.calculateTopPadding(), bottom = inner.calculateBottomPadding() + 96.dp)) {
                 items(people, key = { it.person.id }) { PersonRow(it, onOpen) }
@@ -69,11 +69,13 @@ private fun Quiet(text: String, onClick: () -> Unit) =
     TextButton(onClick, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(text) }
 
 @Composable
-private fun Empty(ready: Boolean, onNext: () -> Unit, modifier: Modifier) {
+private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Text("Who do you want to stay close to?", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(32.dp))
-        Button(onClick = onNext) { Text(if (ready) "Add person" else "Get started") }
+        // Only contacts are needed to begin; the rest makes the app see more.
+        if (canAdd) Button(onClick = onAdd) { Text("Add person") } else Button(onClick = onSetup) { Text("Get started") }
+        if (canAdd && !ready) TextButton(onClick = onSetup, Modifier.padding(top = 8.dp)) { Text("Finish setup") }
     }
 }
 

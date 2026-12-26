@@ -51,6 +51,7 @@ class Repository(
                     dao.refresh(w.person.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identities)
                 }
             }
+            dao.mergeLinked()
             val people = dao.people()
             for (s in sources) if (context.has(s.permission)) attempt(s.id) {
                 val key = "sync.${s.id}"
@@ -87,8 +88,8 @@ class Repository(
     }
 
     suspend fun relax(personId: Long) {
-        val p = dao.person(personId) ?: return
-        dao.update(relax(p, dao.events(personId), today(), clock.zone))
+        val events = dao.events(personId)
+        dao.edit(personId) { relax(this, events, today(), clock.zone) }
     }
 
     suspend fun export(): String = json.encodeToString(Backup(1, dao.people().map { it.person }, dao.people().flatMap { it.identities }, dao.allEvents()))

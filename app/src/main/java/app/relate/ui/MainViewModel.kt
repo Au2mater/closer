@@ -60,7 +60,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() {
         today.value = repository.today()
-        run { repository.sync() }
+        run { sync() }
     }
 
     fun add(picked: Uri, then: (Long, Boolean) -> Unit) = run {
@@ -68,20 +68,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (added == null) message.value = "Could not read that contact."
         else {
             then(added.first, added.second)
-            repository.sync()
+            sync()
         }
     }
 
-    fun save(p: Person) = run { dao.update(p); clearIfNotDue(p.id) }
-    fun pause(id: Long, paused: Boolean) = run { dao.setPaused(id, paused); clearIfNotDue(id) }
+    /** Changes the person as stored now, not as last drawn. */
+    fun edit(id: Long, change: Person.() -> Person) = run { dao.edit(id, change); clearAnswered() }
+    fun pause(id: Long, paused: Boolean) = run { dao.setPaused(id, paused); clearAnswered() }
     fun relax(id: Long) = run { repository.relax(id); Reminders(app).cancel(id) }
     fun remove(id: Long) = run { dao.deletePerson(id); Reminders(app).cancel(id) }
     fun log(id: Long, kind: Kind, date: LocalDate) = run {
         repository.log(id, kind, date, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
-        clearIfNotDue(id)
+        clearAnswered()
     }
     fun deleteEvent(e: Event) = run { dao.deleteEvent(e.id) }
-    fun link(s: Sender, personId: Long) = run { dao.link(s, personId) }
+    fun link(s: Sender, personId: Long) = run { dao.link(s, personId); clearAnswered() }
     fun unlink(i: Identity) = run { dao.unlink(i) }
     fun ignore(s: Sender) = run { dao.ignore(s) }
     fun setHour(hour: Int) = run { DailyCheck.setHour(app, hour) }
@@ -94,15 +95,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun import(from: Uri) = run {
         val text = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(from)!!.use { it.readBytes().decodeToString() } }
-        message.value = try { repository.import(text); "Backup restored." }
+        message.value = try { repository.import(text); Reminders(app).cancelAll(); "Backup restored." }
             catch (e: IllegalArgumentException) { "That file is not a Closer backup." }
-        repository.sync()
+        sync()
     }
 
-    private suspend fun clearIfNotDue(id: Long) {
-        val p = dao.person(id) ?: return
-        if (!status(p, dao.events(id), repository.today(), app.clock.zone).isDue) Reminders(app).cancel(id)
-    }
+    private suspend fun sync() { repository.sync(); clearAnswered() }
+    private suspend fun clearAnswered() = Reminders(app).clearAnswered(repository, app.clock.zone)
 
     private fun run(block: suspend () -> Unit) {
         viewModelScope.launch {

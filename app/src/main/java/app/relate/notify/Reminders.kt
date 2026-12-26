@@ -54,6 +54,15 @@ class Reminders(private val context: Context) {
     }
 
     fun cancel(personId: Long) = manager.cancel(personId.toInt())
+    fun cancelAll() = manager.cancelAll()
+
+    /** Takes down reminders that contact has answered since, without posting new ones. */
+    suspend fun clearAnswered(repository: Repository, zone: ZoneId) {
+        for (shown in manager.activeNotifications.map { it.id.toLong() }) {
+            val p = repository.dao.person(shown)
+            if (p == null || !status(p, repository.dao.events(shown), repository.today(), zone).isDue) cancel(shown)
+        }
+    }
 
     private fun show(w: Watched, s: Status, last: Boolean): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && !context.has(POST_NOTIFICATIONS) || !manager.areNotificationsEnabled()) return false

@@ -53,7 +53,8 @@ fun Relate(model: MainViewModel) {
         Box {
             NavDisplay(stack, onBack = ::back, entryProvider = entryProvider {
                 entry<Home> {
-                    HomeContent(people, senders.size, rememberSetup().essentialsDone, onAdd = { pick.launch(null) }, onOpen = { stack.add(PersonScreen(it)) },
+                    val setup = rememberSetup()
+                    HomeContent(people, senders.size, setup.essentialsDone, setup.contacts, onAdd = { pick.launch(null) }, onOpen = { stack.add(PersonScreen(it)) },
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) })
                 }
                 entry<Setup> { SetupContent(rememberSetup(), onChanged = model::refresh, onBack = ::back) }
@@ -70,7 +71,7 @@ fun Relate(model: MainViewModel) {
                 }
                 entry<GoalScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        GoalContent(p, senders, key.isNew, onSave = model::save,
+                        GoalContent(p, senders, key.isNew, onEdit = { model.edit(key.id, it) },
                             onRemove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) },
                             onLink = { model.link(it, key.id) }, onUnlink = model::unlink, onBack = ::back)
                     }

@@ -29,7 +29,10 @@ class MessageListener : NotificationListenerService() {
     private fun handle(sbn: StatusBarNotification) {
         val channel = Channel.ofPackage(sbn.packageName) ?: return
         app.scope.launch {
-            try { app.repository.record(parseNotification(channel, sbn.notification, sbn.postTime)) }
+            try {
+                app.repository.record(parseNotification(channel, sbn.notification, sbn.postTime))
+                Reminders(app).clearAnswered(app.repository, app.clock.zone)
+            }
             catch (e: RuntimeException) { Log.w("Closer", "Skipped a notification", e) }
         }
     }

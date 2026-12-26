@@ -13,6 +13,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import app.relate.data.Db
 import app.relate.domain.*
 import app.relate.notify.ReminderActions
+import app.relate.notify.Reminders
 import app.relate.notify.parseNotification
 import app.relate.work.DailyCheck
 import kotlinx.coroutines.runBlocking
@@ -101,8 +102,11 @@ class RepositoryTest {
         val mum = add(1); val bo = add(2)
         dao.update(dao.person(bo)!!.copy(lookupKey = "k1", contactId = 1))
         calls = listOf(call("12345678", ago(1), 60, 1))
+        repo.log(bo, Kind.MEET, repo.today())
+        dao.edit(bo) { copy(goalDays = 7) }
         repo.sync(); repo.sync()
-        assertEquals(1, events(mum).size); assertEquals(1, events(bo).size)
+        assertEquals(listOf(bo to 7), dao.people().map { it.person.id to it.person.goalDays })
+        assertEquals(setOf(Kind.MEET, Kind.CALL), events(bo).map { it.kind }.toSet())
     }
 
     private fun seen(name: String, time: Long, channel: Channel = Channel.MESSENGER, kind: Kind = Kind.TEXT) = Seen(channel, name, null, kind, Direction.IN, time)
@@ -119,6 +123,34 @@ class RepositoryTest {
         repo.sync()
         dao.unlink(dao.people().single().identities.single { it.origin == Origin.USER })
         assertEquals(0, events(mum).size)
+        // Linked to the wrong one? Nothing is lost.
+        val bo = add(2)
+        dao.link(dao.senders().first { it.name == "Anne Marie" }, bo)
+        assertEquals(3, events(bo).size)
+    }
+
+    @Test fun contactTakesTheReminderDown() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1); add(2)
+        dailyCheck()
+        clearAnswered()
+        assertEquals(1, shown.size)
+        repo.record(listOf(seen("Mum", now)))
+        clearAnswered()
+        assertEquals(0, shown.size)
+        assertEquals(1, dao.person(mum)!!.reminders)
+    }
+    private suspend fun clearAnswered() = Reminders(app).clearAnswered(repo, app.clock.zone)
+
+    @Test fun clockFollowsThePhone() {
+        val before = java.util.TimeZone.getDefault()
+        try {
+            repo.today()
+            for (zone in listOf("Asia/Tokyo", "America/New_York")) {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone))
+                assertEquals(java.time.LocalDate.now(java.time.ZoneId.of(zone)), repo.today())
+            }
+        } finally { java.util.TimeZone.setDefault(before) }
     }
 
     @Test fun messagesSeenBeforeAddingSomeoneCount() = runBlocking {

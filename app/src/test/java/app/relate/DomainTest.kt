@@ -109,6 +109,8 @@ class DomainTest {
         assertTrue(samePhone("+45 12 34 56 78", "12345678"))
         assertTrue(samePhone("004512345678", "+4512345678"))
         assertTrue(samePhone("07911 123456", "+44 7911 123456"))
+        assertTrue(samePhone("+44 (0)7911 123456", "+447911123456"))
+        assertTrue(samePhone("+44 (0)7911 123456", "07911123456"))
         assertFalse(samePhone("12345678", "12345679"))
         assertFalse(samePhone("112", "12345112"))
         assertFalse(samePhone("", ""))

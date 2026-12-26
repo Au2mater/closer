@@ -11,6 +11,7 @@ import androidx.room3.Transaction
 import androidx.room3.Update
 import app.relate.domain.Channel
 import app.relate.domain.Event
+import app.relate.domain.GoalMode
 import app.relate.domain.Identity
 import app.relate.domain.IdentityKind
 import app.relate.domain.Origin
@@ -178,8 +179,38 @@ abstract class RelateDao {
 
     @Transaction
     open suspend fun unlink(identity: Identity) {
+        // What came in under this name goes back to waiting for "who is this?".
+        val seen = events(identity.personId).filter { it.identityId == identity.id }
         deleteEventsVia(identity.id)
         deleteIdentity(identity.id)
+        if (seen.isEmpty()) return
+        val latest = seen.maxOf { it.time }
+        val id = sender(identity.channel, identity.normalized)?.id
+            ?: insert(Sender(channel = identity.channel, name = identity.value, normalized = identity.normalized, lastSeen = latest))
+        touchSender(id, latest)
+        seen.forEach { insert(Sighting(senderId = id, kind = it.kind, direction = it.direction, time = it.time, sourceKey = it.sourceKey)) }
+    }
+
+    @Transaction
+    open suspend fun edit(id: Long, change: Person.() -> Person) { person(id)?.let { update(it.change()) } }
+
+    @Query("UPDATE OR IGNORE event SET personId = :to WHERE personId = :from")
+    abstract suspend fun moveEvents(from: Long, to: Long)
+    @Query("UPDATE OR IGNORE identity SET personId = :to WHERE personId = :from AND origin = 'USER'")
+    abstract suspend fun moveNames(from: Long, to: Long)
+
+    /** Two people linked into one contact on the phone become one here too, keeping the more active goal. */
+    @Transaction
+    open suspend fun mergeLinked() {
+        val same = people().map { it.person }.filter { it.lookupKey.isNotEmpty() }.groupBy { it.lookupKey }.values.filter { it.size > 1 }
+        for (rows in same) {
+            val order = rows.sortedWith(compareBy({ it.paused }, { it.goalMode == GoalMode.NONE }, { it.goalDays }, { it.id }))
+            for (extra in order.drop(1)) {
+                moveEvents(extra.id, order.first().id)
+                moveNames(extra.id, order.first().id)
+                deletePerson(extra.id)
+            }
+        }
     }
 
     @Transaction

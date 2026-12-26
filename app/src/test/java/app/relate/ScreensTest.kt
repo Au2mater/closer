@@ -2,6 +2,9 @@ package app.relate
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -54,8 +57,8 @@ class ScreensTest {
         shot(name)
     }
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("build/screens/$name.png") }
-    private fun home(people: List<PersonState>, ready: Boolean = true, open: (Long) -> Unit = {}): @Composable () -> Unit =
-        { HomeContent(people, senders.size, ready, {}, open, {}, {}, {}) }
+    private fun home(people: List<PersonState>, ready: Boolean = true, canAdd: Boolean = ready, open: (Long) -> Unit = {}): @Composable () -> Unit =
+        { HomeContent(people, senders.size, ready, canAdd, {}, open, {}, {}, {}) }
 
     @Composable
     private fun page(state: PersonState, onLog: (Kind, LocalDate) -> Unit = { _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
@@ -110,6 +113,11 @@ class ScreensTest {
     @Test fun homeDark() = show("home-dark", true, home(people))
     @Test fun empty() = show("empty", content = home(emptyList(), ready = false))
 
+    @Test fun contactsAloneAreEnoughToBegin() {
+        show("empty-contacts-only", content = home(emptyList(), ready = false, canAdd = true))
+        rule.onNodeWithText("Add person").assertExists()
+    }
+
     @Test fun person() {
         var logged: Pair<Kind, LocalDate>? = null
         var deleted: Event? = null
@@ -126,22 +134,29 @@ class ScreensTest {
     @Test fun personDark() = show("person-dark", true) { page(mum, { _, _ -> }, {}, {}, {}) }
     @Test fun personInTouch() = show("person-in-touch") { page(state(1, "Mum", listOf(0, 16)), { _, _ -> }, {}, {}, {}) }
 
+    /** The goal screen on top of a stored person, as in the app. */
+    private fun goalScreen(name: String, start: PersonState, isNew: Boolean): () -> Person {
+        var now by mutableStateOf(start)
+        show(name) { GoalContent(now, senders, isNew, { change -> now = now.with(change) }, {}, {}, {}, {}) }
+        return { now.person }
+    }
     @Test fun goal() {
-        var saved: Person? = null
-        show("goal-new") { GoalContent(state(6, "Freja", emptyList()), senders, true, { saved = it }, {}, {}, {}, {}) }
+        val saved = goalScreen("goal-new", state(6, "Freja", emptyList()), true)
         rule.onNodeWithText("Family").performClick()
-        assertEquals(30, saved?.goalDays)
+        assertEquals(30, saved().goalDays)
         shot("goal-new-picked")
         rule.onNodeWithContentDescription("More days").performClick()
-        assertEquals(31, saved?.goalDays)
+        assertEquals(31, saved().goalDays)
     }
     @Test fun goalMore() {
-        var saved: Person? = null
-        show("goal") { GoalContent(mum, senders, false, { saved = it }, {}, {}, {}, {}) }
+        val saved = goalScreen("goal", mum.with { copy(snoozeUntil = 5, reminders = 2) }, false)
         rule.onNodeWithText("More options").performClick()
         shot("goal-more")
+        rule.onNodeWithText("Count messages I receive").performClick()
+        assertEquals(5L, saved().snoozeUntil)
         rule.onNodeWithText("Average").performClick()
-        assertEquals(GoalMode.AVERAGE, saved?.goalMode)
+        assertEquals(GoalMode.AVERAGE, saved().goalMode)
+        assertEquals(0, saved().reminders)
     }
 
     @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false), {}, {}) }

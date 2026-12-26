@@ -39,7 +39,7 @@ import app.relate.R
 import app.relate.data.has
 import app.relate.notify.MessageListener
 
-data class SetupState(val phone: Boolean, val chats: Boolean, val battery: Boolean) {
+data class SetupState(val phone: Boolean, val chats: Boolean, val battery: Boolean, val contacts: Boolean = phone) {
     val essentialsDone get() = phone && chats
 }
 
@@ -47,6 +47,7 @@ private val phoneAccess = listOfNotNull(READ_CONTACTS, READ_CALL_LOG, READ_SMS, 
 
 fun readSetup(c: Context) = SetupState(
     phone = phoneAccess.all(c::has), chats = MessageListener.enabled(c),
+    contacts = c.has(READ_CONTACTS),
     battery = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName),
 )
 
