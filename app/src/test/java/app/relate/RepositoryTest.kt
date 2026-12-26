@@ -325,6 +325,91 @@ class RepositoryTest {
         assertEquals(3, events(mum).size)
     }
 
+    // Calendar
+
+    private var instances = listOf<Map<String, Any?>>()
+    private var guests = listOf<Map<String, Any?>>()
+    private fun instance(id: Long, title: String?, days: Int, allDay: Int = 0, status: Int? = 1, mine: Int = 0, visible: Int = 1, access: Int = 700) = mapOf("event_id" to id, "begin" to ago(-days),
+        "end" to ago(-days) + 3_600_000, "title" to title, "allDay" to allDay, "eventStatus" to status, "selfAttendeeStatus" to mine, "visible" to visible, "calendar_access_level" to access)
+    private fun calendar() {
+        shadowOf(app).grantPermissions(READ_CALENDAR)
+        fake("com.android.calendar") { uri, _, _ -> if ("attendees" in uri.pathSegments) guests else instances }
+    }
+
+    @Test fun readsOnlyEntriesThatCouldBeTimeTogether() = runBlocking {
+        contacts = listOf(FakeContact(1, "Mum", emails = listOf("mum@example.com")))
+        instances = listOf(instance(1, "Mum all day", 1, allDay = 1), instance(2, "Mum called off", 1, status = 2), instance(3, "Mum declined", 1, mine = 2),
+            instance(4, "Mum hidden", 1, visible = 0), instance(5, "Mum, a colleague's", 1, access = 200), instance(6, null, 2), instance(7, "Mum", 3, status = null), instance(8, "Party", 1))
+        guests = listOf(mapOf("event_id" to 6L, "attendeeEmail" to "Mum@example.com", "attendeeStatus" to 1)) + (1..11).map { mapOf("event_id" to 8L, "attendeeEmail" to "mum@example.com", "attendeeStatus" to 1) }
+        val mum = add(1)
+        repo.sync()
+        assertEquals(0, repo.agenda.value.entries.size)
+        calendar()
+        repo.sync()
+        assertEquals(listOf(1L, 6L, 7L, 8L), repo.agenda.value.entries.map { it.id })
+        assertEquals(6L, state(mum).next!!.entry.id)
+        assertEquals(0, dao.allEvents().size)
+        repo.setAbout(state(mum).next!!.entry, mum, false); repo.sync()
+        assertEquals(7L, state(mum).next!!.entry.id)
+    }
+
+    @Test fun aPlanQuietsTheReminderAndIsAskedAboutAfterwards() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1); val bo = add(2)
+        dao.edit(bo) { copy(goalMode = GoalMode.NONE) }
+        dailyCheck()
+        assertEquals(1, shown.size)
+        instances = listOf(instance(1, "Dinner Mum and Bo", 2))
+        calendar(); repo.sync(); Reminders(app).clearAnswered(repo, app.clock.zone)
+        assertEquals(0, shown.size)
+
+        dao.edit(mum) { copy(lastNotified = null, reminders = 0) }
+        instances = listOf(instance(1, "Dinner Mum and Bo", -2))
+        dailyCheck()
+        val n = shown.single()
+        assertEquals("Did you meet Mum?", n.extras.getString(Notification.EXTRA_TITLE))
+        assertFalse("Dinner" in n.extras.toString())
+        assertEquals("We met", n.actions[0].title)
+        ReminderActions().onReceive(app, Intent(shadowOf(n.actions[0].actionIntent).savedIntent))
+        eventually { events(mum).size == 2 && shown.isEmpty() }
+        assertEquals(1, events(bo).size)
+        assertEquals(2, state(mum).status.daysSince)
+        assertNull(state(mum).toConfirm); assertNull(state(bo).toConfirm)
+    }
+
+    @Test fun anEntryMadeForSomeoneIsTheirsWhateverItIsCalled() = runBlocking {
+        val mum = add(1)
+        instances = listOf(instance(1, "Dentist", 1))
+        calendar(); repo.sync()
+        repo.creatingFor(mum)
+        instances = instances + instance(2, "Dinner", 4)
+        repo.sync()
+        assertEquals("Dinner", state(mum).next!!.entry.title)
+        // Backed out without making one, then something else turns up later.
+        repo.creatingFor(mum); repo.sync()
+        instances = instances + instance(3, "Meeting", 2)
+        repo.sync()
+        assertEquals("Dinner", state(mum).next!!.entry.title)
+    }
+
+    @Test fun aPastEntryBecomesAMeetingOnce() = runBlocking {
+        val mum = add(1)
+        instances = listOf(instance(1, "Weekend away", -200, allDay = 1))
+        calendar(); repo.sync()
+        val e = repo.agenda.value.entries.single()
+        repo.met(e, listOf(mum)); repo.met(e, listOf(mum))
+        assertEquals(e.date(app.clock.zone), events(mum).single().date(app.clock.zone))
+        assertFalse("Weekend" in repo.export())
+    }
+
+    @Test fun sayingNoIsRemembered() = runBlocking {
+        val mum = add(1)
+        instances = listOf(instance(1, "Mum", -9), instance(1, "Mum", -2))
+        calendar(); repo.sync()
+        repo.notMet(state(mum).toConfirm!!.entry, mum); repo.sync()
+        assertEquals(ago(9), state(mum).toConfirm!!.entry.begin)
+    }
+
     @Test fun leavingEverydayStartsFromToday() = runBlocking {
         val mum = add(1)
         dao.edit(mum) { copy(everydaySince = everydaySince ?: (repo.today().toEpochDay() - 700), created = 0) }

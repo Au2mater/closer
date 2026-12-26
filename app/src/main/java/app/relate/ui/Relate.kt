@@ -19,12 +19,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.relate.domain.warmUp
+import app.relate.notify.planIntent
 import kotlinx.serialization.Serializable
 
 @Serializable data object Home : NavKey
@@ -32,6 +34,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object Settings : NavKey
 @Serializable data object Inbox : NavKey
 @Serializable data class PersonScreen(val id: Long) : NavKey
+@Serializable data class CalendarScreen(val id: Long, val past: Boolean) : NavKey
 @Serializable data class GoalScreen(val id: Long, val isNew: Boolean) : NavKey
 
 @Composable
@@ -76,8 +79,20 @@ fun Relate(model: MainViewModel) {
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
                         PersonContent(p, warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
-                            onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
+                            onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
+                            onMet = { model.met(it.entry, it.with) }, onNotMet = { model.notMet(it.entry, key.id) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
+                            onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
                             onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back)
+                    } ?: Gone(::back)
+                }
+                entry<CalendarScreen> { key ->
+                    val agenda by model.agenda.collectAsStateWithLifecycle()
+                    val context = LocalContext.current
+                    people?.firstOrNull { it.person.id == key.id }?.let { p ->
+                        CalendarContent(p, agenda.entries, key.past, model.now, rememberSetup().calendar,
+                            onNew = { back(); model.creatingFor(key.id); open(context, planIntent(p.person.name)) },
+                            onPick = { e, who -> back(); if (key.past) model.met(e, who) else model.setAbout(e, key.id, true) },
+                            onAllow = { stack.add(Setup) }, onBack = ::back)
                     } ?: Gone(::back)
                 }
                 entry<GoalScreen> { key ->

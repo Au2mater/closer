@@ -35,6 +35,7 @@ import app.relate.R
 import app.relate.domain.PersonState
 import app.relate.domain.nudge
 import app.relate.domain.plural
+import app.relate.domain.shortDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,7 +91,10 @@ private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f)) {
             Text(state.person.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (due || state.waiting) Text(if (state.waiting) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
+            val planned = state.planned?.takeIf { due }
+            if (state.toConfirm != null) Text("Did you meet?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
+            else if (planned != null) Text("Planned: ${shortDate(planned.date, state.status.today)}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            else if (due || state.waiting) Text(if (state.waiting) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (due) FontWeight.Medium else null, color = if (due) c.primary else c.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))

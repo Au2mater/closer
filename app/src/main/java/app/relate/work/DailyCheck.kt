@@ -13,7 +13,7 @@ import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 
-/** Once a day, at the hour the user chose: read new calls and texts, then remind. */
+/** Once a day, at the hour the user chose: read new calls, texts and plans, then remind. */
 class DailyCheck(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext.app

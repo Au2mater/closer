@@ -1,5 +1,8 @@
 package app.relate.domain
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
 fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
 fun Event.describe(): String {
@@ -40,3 +43,10 @@ fun Person.reminderTitle() = if (everyday) "Make time for $name?" else when (cou
 fun PersonState.callLabel() = if (person.isGroup) "Call ${lead.person.name.substringBefore(' ')}" else "Call"
 
 fun PersonState.goalText() = if (listed) person.goalText() else "Together with ${groups.first().label}"
+
+fun shortDate(date: LocalDate, today: LocalDate): String = when (date) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    today.plusDays(1) -> "Tomorrow"
+    else -> date.format(DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yyyy"))
+}

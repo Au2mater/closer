@@ -180,6 +180,70 @@ class DomainTest {
         assertEquals(order.map { it.person.name }, order.reversed().sortedWith(byAction).map { it.person.name })
     }
 
+    // Calendar
+
+    private fun entry(title: String, inDays: Long, vararg emails: String, id: Long = 1): Entry {
+        val at = today.plusDays(inDays).atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        return Entry(id, at, at + 3_600_000, title, emails.toSet())
+    }
+    private val noon = today.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+    private fun row(id: Long, name: String, vararg events: Event, email: String? = null, change: Person.() -> Person = { this }) = named(id, name).change().let { p ->
+        PersonState(Watched(p, listOfNotNull(email?.let { identity(id, IdentityKind.EMAIL, it, Origin.CONTACTS) })), events.toList(), status(p, events.toList(), today, zone), zone) }
+    private fun inTitle(title: String, vararg people: PersonState) = withPlans(people.toList(), Agenda(listOf(entry(title, 2))), noon).filter { it.next != null }.map { it.person.name }
+
+    @Test fun findsWhoAnEntryIsAbout() {
+        val sofie = row(1, "Sofie Berg"); val jonas = row(2, "Jonas"); val other = row(3, "Sofie Holm"); val bo = row(4, "Bo")
+        assertEquals(listOf("Sofie Berg"), inTitle("Middag med sofie", sofie, jonas, bo))
+        assertEquals(listOf("Sofie Berg", "Jonas"), inTitle("Dinner: Sofie/Jonas", sofie, jonas, bo))
+        assertEquals(emptyList<String>(), inTitle("Sofies fødselsdag, boligmøde", sofie, jonas, bo))
+        // Two called Sofie: only a full name says which.
+        assertEquals(emptyList<String>(), inTitle("Lunch Sofie", sofie, other))
+        assertEquals(listOf("Sofie Holm"), inTitle("Lunch Sofie Holm", sofie, other))
+        val invited = withPlans(listOf(row(1, "Sofie Berg", email = "Sofie@Example.com"), jonas), Agenda(listOf(entry("Coffee", 1, "sofie@example.com"))), noon)
+        assertEquals(listOf(true, false), invited.map { it.next != null })
+    }
+
+    @Test fun aPlanSoonEnoughTakesThePlaceOfAReminder() {
+        fun planned(inDays: Long) = withPlans(listOf(row(1, "Sofie", event(20))), Agenda(listOf(entry("Sofie", inDays))), noon).single()
+        assertNotNull(planned(3).planned)
+        assertNotNull(planned(10).planned)
+        assertNull(planned(11).planned)
+        assertNotNull(planned(11).next)
+    }
+
+    @Test fun asksOnceItIsOverUnlessTheyMetSince() {
+        fun ask(vararg events: Event, inDays: Long = -2, change: Person.() -> Person = { this }) =
+            withPlans(listOf(row(1, "Sofie", *events, change = change)), Agenda(listOf(entry("Sofie", inDays))), noon).single().toConfirm != null
+        fun met(ago: Long) = event(ago, Kind.MEET, Direction.UNKNOWN)
+        assertTrue(ask()); assertTrue(ask(met(3))); assertTrue(ask(event(1)))
+        assertFalse(ask(met(2))); assertFalse(ask(met(1)))
+        assertFalse(ask(inDays = 0))
+        assertFalse(ask { copy(paused = true) }); assertFalse(ask { copy(everydaySince = 0) }); assertFalse(ask { copy(seenUntil = today.toEpochDay()) })
+    }
+
+    @Test fun aChosenEntryNeedsNoNameInIt() {
+        val e = entry("Ferry", 3).copy(allDay = true)
+        val all = group(named(1, "Sofie"), named(2, "Jonas"), named(3, "Emil").copy(everydaySince = 0), oneForAll = false, events = emptyList()).values.toList()
+        fun next(vararg answers: Pair<Long, Long>, about: Entry = e) = withPlans(all, Agenda(listOf(about), answers.associate { (id, v) -> Agenda.aboutKey(1, id) to v }), noon).mapNotNull { s -> s.next?.let { s.person.id to it.with } }.toMap()
+        assertEquals(emptyMap<Long, Set<Long>>(), next())
+        assertEquals(mapOf(1L to setOf(1L)), next(1L to 1L))
+        assertEquals(setOf(1L, 2L, 3L), next(9L to 1L)[9])
+        assertEquals(setOf(3L), next(3L to 1L)[3])
+        // Named, but the user said it is about someone else.
+        val named = entry("Sofie and Jonas", 3)
+        assertEquals(setOf(1L, 2L, 9L), next(about = named).keys)
+        assertEquals(mapOf(2L to setOf(2L)), next(1L to 0L, about = named))
+    }
+
+    @Test fun aCircleNeedsTwoInTheCalendarToo() {
+        fun plans(title: String, oneForAll: Boolean, name: String = "") = withPlans(group(named(1, "Sofie"), named(2, "Jonas"), named(3, "Emil"), oneForAll = oneForAll,
+            change = { copy(name = name) }, events = emptyList()).values.toList(), Agenda(listOf(entry(title, 1))), noon).first { it.person.isGroup }.next?.with
+        assertNull(plans("Sofie", false))
+        assertEquals(setOf(1L), plans("Sofie", true))
+        assertEquals(setOf(1L, 2L), plans("Sofie and Jonas", false))
+        assertEquals(setOf(1L, 2L, 3L), plans("Dinner with the Bergs", false, "The Bergs"))
+    }
+
     @Test fun namesStayShort() {
         assertEquals("Sofie, Jonas & Emil", joinNames(listOf("Sofie", "Jonas", "Emil")))
         assertEquals("Sofie, Jonas & 2 more", joinNames(listOf("Sofie", "Jonas", "Emil", "Bo")))

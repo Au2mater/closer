@@ -142,15 +142,16 @@ fun warmUp(p: Person, all: List<Pair<Person, Status>>): Person? {
 }
 
 /**
- * For the list: who you can do something about now comes first. Due, starting with those waiting for a reply and then
- * whoever is latest for their goal; due but asked to wait; not due yet, soonest first; and last those without a date.
+ * For the list: who you can do something about now comes first. A question to answer; due, starting with those waiting for
+ * a reply and then whoever is latest for their goal; due but planned or asked to wait; not due yet, soonest first; and last those without a date.
  */
 val byAction: Comparator<PersonState> = compareBy<PersonState> {
     val s = it.status
     when {
+        it.toConfirm != null -> -1
         s.due == null -> if (it.person.paused) 5 else if (it.person.everyday) 4 else 3
         !s.isDue -> 2
-        (it.person.snoozeUntil ?: 0) > s.today.toEpochDay() && !answered(it.person, s) -> 1
+        it.planned != null || (it.person.snoozeUntil ?: 0) > s.today.toEpochDay() && !answered(it.person, s) -> 1
         else -> 0
     }
 }.thenBy { !(it.status.isDue && it.waiting) }

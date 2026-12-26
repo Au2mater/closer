@@ -17,7 +17,7 @@ import app.relate.domain.samePhone
 
 /**
  * Somewhere past contact can be read from. Reading must be repeatable: the same moment always gets
- * the same source key. A calendar would be one more of these, matching on email and emitting MEET.
+ * the same source key.
  */
 interface ContactSource {
     val id: String

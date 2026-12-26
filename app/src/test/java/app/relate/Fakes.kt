@@ -25,7 +25,7 @@ fun fake(authority: String, answer: (Uri, String?, Array<String>?) -> List<Map<S
     Robolectric.buildContentProvider(FakeProvider::class.java).create(authority).get().answer = answer
 }
 
-data class FakeContact(val id: Long, val name: String, val phones: List<String> = emptyList(), val rawNames: List<String> = listOf(name))
+data class FakeContact(val id: Long, val name: String, val phones: List<String> = emptyList(), val rawNames: List<String> = listOf(name), val emails: List<String> = emptyList())
 
 fun fakeContacts(contacts: () -> List<FakeContact>) = fake("com.android.contacts") { uri, _, args ->
     val path = uri.pathSegments
@@ -35,7 +35,7 @@ fun fakeContacts(contacts: () -> List<FakeContact>) = fake("com.android.contacts
             .map { mapOf("_id" to it.id, "lookup" to "k${it.id}", "display_name" to it.name, "photo_thumb_uri" to null) }
         path[0] == "raw_contacts" -> byArg?.rawNames.orEmpty().map { mapOf("display_name" to it) }
         path.contains("phones") -> byArg?.phones.orEmpty().map { mapOf("data1" to it) }
-        path.contains("emails") -> emptyList()
+        path.contains("emails") -> byArg?.emails.orEmpty().map { mapOf("data1" to it) }
         else -> error("Unexpected $uri")
     }
 }

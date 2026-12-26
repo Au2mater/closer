@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.relate.app
 import app.relate.domain.Direction
+import app.relate.domain.Entry
 import app.relate.domain.Event
 import app.relate.domain.Identity
 import app.relate.domain.Kind
@@ -14,12 +15,14 @@ import app.relate.domain.Person
 import app.relate.domain.Sender
 import app.relate.domain.byAction
 import app.relate.domain.states
+import app.relate.domain.withPlans
 import app.relate.notify.Reminders
 import app.relate.work.DailyCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -39,8 +42,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val message = MutableStateFlow<String?>(null)
 
     /** Null while loading. Whoever you can do something about now comes first. */
-    val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today) { people, memberships, events, today ->
-        states(people, memberships, events, today, app.clock.zone).sortedWith(byAction)
+    val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today, repository.agenda) { people, memberships, events, today, agenda ->
+        withPlans(states(people, memberships, events, today, app.clock.zone), agenda, app.clock.millis()).sortedWith(byAction)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val senders = dao.watchSenders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -73,6 +76,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.log(ids, kind, date, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
         clearAnswered()
     }
+    val agenda = repository.agenda.asStateFlow()
+    val now get() = app.clock.millis()
+    fun met(e: Entry, people: Collection<Long>) = run { repository.met(e, people); clearAnswered() }
+    fun notMet(e: Entry, id: Long) = run { repository.notMet(e, id) }
+    fun setAbout(e: Entry, id: Long, with: Boolean) = run { repository.setAbout(e, id, with); clearAnswered() }
+    fun creatingFor(id: Long) = repository.creatingFor(id)
     fun deleteEvent(e: Event, forAll: Boolean) = run { if (forAll) dao.deleteForAll(e.sourceKey) else dao.deleteEvent(e.id) }
 
     /** Puts two together, or one more into a group. Hands over the group if that made a new one. */

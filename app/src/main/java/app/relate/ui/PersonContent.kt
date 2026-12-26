@@ -61,26 +61,23 @@ import app.relate.domain.goalText
 import app.relate.domain.goalTooTight
 import app.relate.domain.plural
 import app.relate.domain.relaxedDays
+import app.relate.domain.Entry
+import app.relate.domain.Plan
+import app.relate.domain.shortDate
 import app.relate.domain.every
 import app.relate.notify.callIntent
 import app.relate.notify.textIntent
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 
 private const val DAY = 86_400_000L
-
-fun shortDate(date: LocalDate, today: LocalDate): String = when (date) {
-    today -> "Today"
-    today.minusDays(1) -> "Yesterday"
-    else -> date.format(DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yyyy"))
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonContent(
     state: PersonState, warmUp: Person?, onOpen: (Long) -> Unit, onPause: (Boolean) -> Unit, onRelax: () -> Unit,
+    onMet: (Plan) -> Unit, onNotMet: (Plan) -> Unit, onNotThem: (Plan) -> Unit, onPlan: () -> Unit, onFromCalendar: () -> Unit,
     onLog: (Kind, LocalDate, List<Long>) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -92,7 +89,10 @@ fun PersonContent(
     val lead = state.lead
     val lastChat = lead.events.firstOrNull { it.kind == Kind.TEXT && it.channel != Channel.ANY }?.channel
     val phone = lead.phone
-    val invite = s.isDue && state.person.counts != Counts.VISITS
+    val visits = state.person.counts == Counts.VISITS && !everyday
+    val invite = s.isDue && !visits && state.planned == null
+    var asking by rememberSaveable { mutableStateOf(false) }
+    var checking by rememberSaveable { mutableStateOf(false) }
     val message = lastChat?.let { chatApp(context, it) } ?: phone?.let(::textIntent)
 
     Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }, actions = {
@@ -115,17 +115,25 @@ fun PersonContent(
                     if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
                     else AssistChip(onGoal, { Text(state.goalText()) }, Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (phone != null && message != null && !paused) 16.dp else 24.dp)) {
                         if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite) { open(context, callIntent(phone)) }
                         if (message != null) Action(R.drawable.ic_chat, "Message", invite && phone == null) { open(context, message) }
+                        if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
                         Action(R.drawable.ic_check, if (everyday) "Made time" else "Caught up") { logging = true }
                     }
                     // One suggestion at most.
-                    if (warmUp != null) Suggestion("Hard to start? Say hello to ${warmUp.name} first") { onOpen(warmUp.id) }
+                    if (state.toConfirm != null) Suggestion("Did you meet ${shortDate(state.toConfirm.date, s.today).let { if (it == "Today" || it == "Yesterday") it.lowercase() else "on $it" }}?") { asking = true }
+                    else if (state.planned != null) Unit
+                    else if (warmUp != null) Suggestion("Hard to start? Say hello to ${warmUp.name} first") { onOpen(warmUp.id) }
                     else if (goalTooTight(state.person, s)) Suggestion("Try ${every(relaxedDays(state.person.goalDays))} instead", onRelax)
                     Spacer(Modifier.height(28.dp))
                 }
             }
+            state.next?.let { n -> item {
+                Line(n.entry.title.ifBlank { "Planned" }, "Planned".takeIf { n.entry.title.isNotBlank() }, onClick = { checking = true }) {
+                    Text(shortDate(n.date, s.today), color = MaterialTheme.colorScheme.primary)
+                }
+            } }
             items(state.members, key = { "m${it.person.id}" }) { m ->
                 Line(m.person.name, onClick = { onOpen(m.person.id) }) { Text(m.since(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -138,6 +146,24 @@ fun PersonContent(
             }
         }
     }
+    if (asking) state.toConfirm?.let { p ->
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Did you meet?") },
+            text = { Text("${p.entry.title.ifBlank { "In your calendar" }}, ${shortDate(p.date, s.today)}") },
+            confirmButton = { TextButton(onClick = { asking = false; onMet(p) }) { Text("We met") } },
+            dismissButton = { TextButton(onClick = { asking = false; onNotMet(p) }) { Text("No") } },
+        )
+    }
+    if (checking) state.next?.let { n ->
+        AlertDialog(
+            onDismissRequest = { checking = false },
+            title = { Text(n.entry.title.ifBlank { "Planned" }) },
+            text = { Text("${shortDate(n.date, s.today)}, from your calendar. Until then Closer will not remind you, if it is soon enough for your goal.") },
+            confirmButton = { TextButton(onClick = { checking = false }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { checking = false; onNotThem(n) }) { Text("Not about them") } },
+        )
+    }
     deleting?.let { e ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -149,7 +175,7 @@ fun PersonContent(
     }
     if (logging) LogDialog(s.today,
         if (everyday) listOf(Kind.MEET to "We made time") else if (state.person.isGroup && !state.person.oneForAll) listOf(Kind.MEET to "We met") else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
-        state.members.map { it.person }, if (state.members.isEmpty()) 0 else if (state.person.oneForAll || everyday) 1 else 2, state.person.everydaySince?.let(LocalDate::ofEpochDay), onDismiss = { logging = false }) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
+        state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
 
 @Composable
@@ -159,7 +185,7 @@ private fun Suggestion(text: String, onClick: () -> Unit) = TextButton(onClick, 
 private fun Action(icon: Int, label: String, strong: Boolean = false, onClick: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
     if (strong) FilledIconButton(onClick, Modifier.size(56.dp)) { Glyph(icon, label) }
     else FilledTonalIconButton(onClick, Modifier.size(56.dp)) { Glyph(icon, label) }
-    Text(label, Modifier.padding(top = 6.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium)
+    Text(label, Modifier.padding(top = 6.dp).clearAndSetSemantics {}, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
 }
 
 private fun chatApp(context: Context, channel: Channel): Intent? =
@@ -171,7 +197,7 @@ fun open(context: Context, intent: Intent) = try { context.startActivity(intent)
 /** One tap on what happened is enough; the day is today unless changed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List<Person>, needed: Int, earliest: LocalDate?, onDismiss: () -> Unit, onLog: (Kind, LocalDate, List<Long>) -> Unit) {
+fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List<Person>, needed: Int, earliest: LocalDate?, entry: Entry?, onCalendar: (() -> Unit)?, onDismiss: () -> Unit, onLog: (Kind, LocalDate, List<Long>) -> Unit) {
     var day by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var absent by rememberSaveable { mutableStateOf(emptyList<Long>()) }
@@ -179,7 +205,7 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
     val date = LocalDate.ofEpochDay(day)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { TextButton(onClick = { picking = true }) { Text(shortDate(date, today) + " ▾", style = MaterialTheme.typography.headlineSmall) } },
+        title = { if (entry != null) Text(entry.title.ifBlank { "Who was there?" }) else TextButton(onClick = { picking = true }) { Text(shortDate(date, today) + " ▾", style = MaterialTheme.typography.headlineSmall) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (members.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,10 +213,10 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
                         leadingIcon = if (m.id in present) ({ Glyph(R.drawable.ic_check, null, Modifier.size(18.dp)) }) else null)
                 }
                 for ((kind, label) in choices)
-                    FilledTonalButton(onClick = { onLog(kind, date, present) }, Modifier.fillMaxWidth(), enabled = present.size >= needed) { Text(label) }
+                    FilledTonalButton(onClick = { onLog(kind, date, present) }, Modifier.fillMaxWidth(), enabled = members.isEmpty() || present.size >= needed) { Text(label) }
             }
         },
-        confirmButton = {},
+        confirmButton = { if (onCalendar != null) TextButton(onClick = onCalendar) { Text("From calendar") } },
     )
     if (picking) {
         // The date picker speaks UTC midnights.

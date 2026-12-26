@@ -1,6 +1,7 @@
 package app.relate.ui
 
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.Manifest.permission.READ_CALENDAR
 import android.Manifest.permission.READ_CALL_LOG
 import android.Manifest.permission.READ_CONTACTS
 import android.Manifest.permission.READ_SMS
@@ -39,7 +40,7 @@ import app.relate.R
 import app.relate.data.has
 import app.relate.notify.MessageListener
 
-data class SetupState(val phone: Boolean, val chats: Boolean, val battery: Boolean, val contacts: Boolean = phone) {
+data class SetupState(val phone: Boolean, val chats: Boolean, val battery: Boolean, val contacts: Boolean = phone, val calendar: Boolean = false) {
     val essentialsDone get() = phone && chats
 }
 
@@ -47,7 +48,7 @@ private val phoneAccess = listOfNotNull(READ_CONTACTS, READ_CALL_LOG, READ_SMS, 
 
 fun readSetup(c: Context) = SetupState(
     phone = phoneAccess.all(c::has), chats = MessageListener.enabled(c),
-    contacts = c.has(READ_CONTACTS),
+    contacts = c.has(READ_CONTACTS), calendar = c.has(READ_CALENDAR),
     battery = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName),
 )
 
@@ -80,6 +81,7 @@ fun SetupContent(state: SetupState, onChanged: () -> Unit, onBack: () -> Unit) {
                 open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, MessageListener.component(context).flattenToString()))
             }
+            Step("Calendar", "Plan time together, and note when you met", state.calendar) { ask.launch(arrayOf(READ_CALENDAR)) }
             Step("Run in background", "Keeps reminders on time", state.battery) {
                 open(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null)))
             }
@@ -91,7 +93,7 @@ fun SetupContent(state: SetupState, onChanged: () -> Unit, onBack: () -> Unit) {
     if (helping) AlertDialog(
         onDismissRequest = { helping = false },
         title = { Text("Unblock access") },
-        text = { Text("1. Open App info.\n2. Tap ⋮ at the top right, then Allow restricted settings.\n3. Under Permissions, allow calls, contacts and SMS.\n\nNo ⋮ menu? Try the blocked switch once first.") },
+        text = { Text("1. Open App info.\n2. Tap ⋮ at the top right, then Allow restricted settings.\n3. Under Permissions, allow what is missing.\n\nNo ⋮ menu? Try the blocked switch once first.") },
         confirmButton = { TextButton(onClick = { helping = false; open(context, appInfo(context)) }) { Text("Open App info") } },
         dismissButton = { TextButton(onClick = { helping = false }) { Text("Close") } },
     )

@@ -27,7 +27,14 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Everyday.** For people at home or at work: no days, no goal, and no new calls or messages stored. What was there is hidden and can be deleted. An optional invitation suggests making time for them. Setting a goal again starts from that day, and reads what the phone's own log still has.
 
-**Order.** Whoever you can act on now is at the top: due and waiting for your reply, then latest compared to their goal. Below them those you asked to be reminded of later, then the rest by when they are due.
+**Calendar.** Closer reads the calendar store that Samsung Calendar, Google Calendar and others share on the phone, so it needs no sign-in. It never writes to it.
+- *Plan* on someone's page makes a new event in your calendar app, or picks one coming up. Either way Closer remembers whom it is with; the title does not matter. A plan within one round of the goal takes the place of reminders.
+- When it is over, Closer asks *Did you meet?* Nothing counts until you say so.
+- *Caught up → From calendar* turns an event from the past year into a meeting.
+- Entries that name someone, or have them as a guest, are found by themselves. All-day entries and those with more than ten guests are not guessed at.
+- Titles are read when needed and never stored. Only your answers are, by event number, and they are not part of a backup.
+
+**Order.** Whoever you can act on now is at the top: a *Did you meet?* to answer, then due and waiting for your reply, then latest compared to their goal. Below them those you asked to be reminded of later, then the rest by when they are due.
 
 **Reminders.** Two per goal, three days apart, then quiet until you are in touch or change the goal. The second offers *Less often*. *In 3 days* always brings one more.
 
@@ -58,6 +65,6 @@ The app was first called Relate. The app ID, code package and key keep that name
 
 `domain` goals, matching, wording (plain Kotlin) · `data` Room database, contacts, sources · `notify` chat notifications and reminders · `work` daily check · `ui` Compose screens
 
-How groups and everyday people were thought through: [plan](docs/PLAN-groups-and-everyday.md). To add calendar visits, skip everyday people and implement `ContactSource`, match attendees on the email identities already stored, emit `Kind.MEET`, and register it in `RelateApp`.
+How groups and everyday people were thought through: [plan](docs/PLAN-groups-and-everyday.md). The calendar is in `data/Calendar.kt` and `domain/Plans.kt`.
 
 Font: Figtree, SIL Open Font License (`app/src/main/assets/figtree-license.txt`).

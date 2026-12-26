@@ -227,6 +227,10 @@ abstract class RelateDao {
     @Query("SELECT value FROM setting WHERE `key` = :key")
     abstract fun watchSetting(key: String): Flow<Long?>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun put(s: Setting)
+    @Query("SELECT * FROM setting WHERE `key` LIKE :like")
+    abstract suspend fun settings(like: String): List<Setting>
+    @Query("DELETE FROM setting WHERE `key` LIKE :like AND value < :before")
+    abstract suspend fun pruneSettings(like: String, before: Long)
     /** The next sync reads everything again. */
     @Query("DELETE FROM setting WHERE `key` LIKE 'sync.%'")
     abstract suspend fun forgetSync()
@@ -356,6 +360,8 @@ abstract class RelateDao {
         identities.forEach { insert(it) }
         insertAll(events)
         memberships.forEach { insert(it) }
+        // Said about other people, whose ids may now belong to someone else.
+        pruneSettings("calendar.%", Long.MAX_VALUE)
         claimSenders()
         forgetSync()
     }

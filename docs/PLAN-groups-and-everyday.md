@@ -55,9 +55,9 @@ Both come from one idea in sociology. Scott Feld (1981) called the things that b
 
 **In the code:** `everydaySince` on a person or group, checked where contact is read and where dates are worked out. A family at home is simply a group that is Everyday.
 
-## Next
+## Calendar
 
-Calendar. It needed both of these first: otherwise every meeting with a colleague would count as a visit, and one family dinner would become four entries.
+Built in version 0.7. It needed both of these first: otherwise every meeting with a colleague would count as a visit, and one family dinner would become four entries. The user links an event to a person or group, because titles rarely say who was there. Closer only ever asks, since a plan is not proof of a meeting.
 
 ## Decided
 

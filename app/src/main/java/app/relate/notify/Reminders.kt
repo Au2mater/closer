@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.CalendarContract
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.relate.MainActivity
@@ -27,6 +28,7 @@ import app.relate.domain.nextReminder
 import app.relate.domain.plural
 import app.relate.domain.reminderTitle
 import app.relate.domain.shouldNotify
+import app.relate.domain.shortDate
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
@@ -34,6 +36,10 @@ const val EXTRA_PERSON = "person"
 private const val SNOOZE = "app.relate.SNOOZE"
 private const val RELAX = "app.relate.RELAX"
 private const val DONE = "app.relate.DONE"
+private const val MET = "app.relate.MET"
+private const val EXTRA_KEY = "key"
+private const val EXTRA_TIME = "time"
+private const val EXTRA_WITH = "with"
 private const val IMMUTABLE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
 class Reminders(private val context: Context) {
@@ -52,7 +58,7 @@ class Reminders(private val context: Context) {
         }
     }
 
-    private fun keep(state: PersonState, zone: ZoneId) = state.listed && keepReminder(state.person, state.status, zone)
+    private fun keep(state: PersonState, zone: ZoneId) = state.listed && state.planned == null && keepReminder(state.person, state.status, zone)
 
     fun cancel(personId: Long) = manager.cancel(personId.toInt())
     fun cancelAll() = manager.cancelAll()
@@ -73,19 +79,22 @@ class Reminders(private val context: Context) {
         val lead = state.lead
         val id = p.id.toInt()
         val open = Intent(context, MainActivity::class.java).putExtra(EXTRA_PERSON, p.id)
-        fun action(name: String) = PendingIntent.getBroadcast(context, id,
-            Intent(context, ReminderActions::class.java).setAction(name).putExtra(EXTRA_PERSON, p.id), IMMUTABLE)
+        val asked = state.toConfirm
+        fun action(name: String) = PendingIntent.getBroadcast(context, id, Intent(context, ReminderActions::class.java).setAction(name).putExtra(EXTRA_PERSON, p.id).apply {
+            if (asked != null) putExtra(EXTRA_KEY, asked.entry.key).putExtra(EXTRA_TIME, asked.date.atTime(12, 0).atZone(state.zone).toInstant().toEpochMilli()).putExtra(EXTRA_WITH, asked.with.toLongArray())
+        }, IMMUTABLE)
 
-        val text = listOfNotNull(s.daysSince?.takeIf { !p.everyday }?.let { "It's been ${plural(it, "day")}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
+        val text = listOfNotNull(asked?.let { "It was planned for ${shortDate(it.date, s.today).replaceFirstChar(Char::lowercase)}." } ?: s.daysSince?.takeIf { !p.everyday }?.let { "It's been ${plural(it, "day")}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
         val b = NotificationCompat.Builder(context, "reminders")
             .setSmallIcon(R.drawable.ic_people)
-            .setContentTitle(p.reminderTitle())
+            .setContentTitle(if (asked != null) "Did you meet ${p.name}?" else p.reminderTitle())
             .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(PendingIntent.getActivity(context, id, open, IMMUTABLE))
             .setAutoCancel(true)
-        if (!p.everyday) lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
-        b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
+        if (!p.everyday && asked == null) lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
+        if (asked != null) b.addAction(0, "We met", action(MET))
+        else b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
         if (last) b.addAction(0, "Less often", action(RELAX)) else b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
         return try { manager.notify(id, b.build()); true } catch (e: SecurityException) { false }
     }
@@ -93,6 +102,8 @@ class Reminders(private val context: Context) {
 
 fun callIntent(phone: String) = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null))
 fun textIntent(phone: String) = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null))
+/** A new entry in the calendar app. The name in the title is how it is recognised afterwards. */
+fun planIntent(name: String) = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.Events.TITLE, name)
 
 /** The buttons on a reminder. */
 class ReminderActions : BroadcastReceiver() {
@@ -107,6 +118,8 @@ class ReminderActions : BroadcastReceiver() {
                 val p = dao.person(id) ?: return@launch
                 val today = app.repository.today()
                 if (intent.action == SNOOZE) dao.setSnooze(p.id, today.toEpochDay() + REPEAT_REMINDER_DAYS)
+                else if (intent.action == MET) app.repository.met(intent.getStringExtra(EXTRA_KEY)!!, intent.getLongExtra(EXTRA_TIME, 0),
+                    intent.getLongArrayExtra(EXTRA_WITH)!!.filter { dao.person(it) != null })
                 else if (intent.action == RELAX) app.repository.relax(p.id)
                 else {
                     val kind = if (p.everyday) Kind.MEET else when (p.counts) {
