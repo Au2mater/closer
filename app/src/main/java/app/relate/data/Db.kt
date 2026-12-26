@@ -175,7 +175,7 @@ abstract class RelateDao {
     abstract fun watchEvents(): Flow<List<Event>>
     @Query("SELECT * FROM event WHERE personId = :personId ORDER BY time DESC")
     abstract suspend fun events(personId: Long): List<Event>
-    @Query("SELECT * FROM event")
+    @Query("SELECT * FROM event ORDER BY time DESC")
     abstract suspend fun allEvents(): List<Event>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(e: Event): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertAll(e: List<Event>)
@@ -328,6 +328,7 @@ abstract class RelateDao {
                 moveEvents(extra.id, order.first().id)
                 moveNames(extra.id, order.first().id)
                 if (listed) edit(order.first().id) { copy(solo = true) }
+                for (s in settings("calendar.%")) if (s.key.endsWith(".${extra.id}")) put(s.copy(key = s.key.removeSuffix("${extra.id}") + order.first().id))
                 moveMemberships(extra.id, order.first().id)
                 deletePerson(extra.id)
             }
@@ -362,6 +363,7 @@ abstract class RelateDao {
         memberships.forEach { insert(it) }
         // Said about other people, whose ids may now belong to someone else.
         pruneSettings("calendar.%", Long.MAX_VALUE)
+        pruneSettings("creating.%", Long.MAX_VALUE)
         claimSenders()
         forgetSync()
     }

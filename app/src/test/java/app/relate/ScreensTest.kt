@@ -62,8 +62,8 @@ class ScreensTest {
 
     @Composable
     private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
-        warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}, onMet: (Plan) -> Unit = {}, onNotThem: (Plan) -> Unit = {}) =
-        PersonContent(state, warmUp, onOpen, onPause, onRelax, onMet, {}, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack)
+        warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}, onAnswer: (Plan, List<Long>?) -> Unit = { _, _ -> }, onNotThem: (Plan) -> Unit = {}) =
+        PersonContent(state, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack)
 
     private fun PersonState.with(change: Person.() -> Person): PersonState = watched.person.change().let { p ->
         copy(watched = watched.copy(person = p), events = visible(p, events, zone), status = status(p, events, today, zone)) }
@@ -219,23 +219,24 @@ class ScreensTest {
     }
 
     private fun plan(title: String, inDays: Long, vararg with: Long) = today.plusDays(inDays).let { d ->
-        Plan(Entry(1, d.atTime(18, 0).toInstant(ZoneOffset.UTC).toEpochMilli(), 0, title, emptySet()), with.toSet(), d) }
+        Plan(Entry(1, d.atTime(18, 0).toInstant(ZoneOffset.UTC).toEpochMilli(), 0, title), people.filter { it.person.id in with }.map { it.person }, d) }
     @Test fun homePlans() {
-        show("home-plans", content = home(listOf(people[2].copy(toConfirm = plan("Lunch", -1, 3)), mum.copy(next = plan("Dinner with Mum", 6, 1)), people[1], people[3], people[4]).sortedWith(byAction)))
+        show("home-plans", content = home(listOf(people[2].copy(toConfirm = plan("Lunch", -1, 3)), mum.copy(plans = listOf(plan("Dinner with Mum", 6, 1))), people[1], people[3], people[4]).sortedWith(byAction)))
         rule.onNodeWithText("Did you meet?").assertExists()
         rule.onNodeWithText("Planned: 26 Dec").assertExists()
     }
     @Test fun personAsksIfYouMet() {
-        var met: Plan? = null
-        show("person-did-you-meet") { page(mum.copy(toConfirm = plan("Lunch with Mum", -1, 1)), onMet = { met = it }) }
+        var met: List<Long>? = null
+        show("person-did-you-meet") { page(mum.copy(toConfirm = plan("Lunch with Mum and Sofie", -1, 1, 3)), onAnswer = { _, who -> met = who }) }
         rule.onNodeWithText("Did you meet yesterday?").performClick()
         shot("did-you-meet")
+        rule.onNodeWithText("Sofie").performClick()
         rule.onNodeWithText("We met").performClick()
-        assertEquals(setOf(1L), met?.with)
+        assertEquals(listOf(1L), met)
     }
     @Test fun personPlanned() {
         var wrong: Plan? = null
-        show("person-planned") { page(people[1].copy(next = plan("Dinner with Jonas", 6, 2)), onNotThem = { wrong = it }) }
+        show("person-planned") { page(people[1].copy(plans = listOf(plan("Dinner with Jonas", 6, 2))), onNotThem = { wrong = it }) }
         rule.onNodeWithText("Dinner with Jonas").performClick()
         shot("planned")
         rule.onNodeWithText("Not about them").performClick()
@@ -243,18 +244,21 @@ class ScreensTest {
     }
 
     private val agenda = listOf("Dinner" to 6L, "Summer house" to 20L, "Football" to -1L, "Sofie's place" to -8L, "Concert" to -30L).mapIndexed { i, (t, d) ->
-        plan(t, d).entry.let { it.copy(id = i.toLong(), end = it.begin) } }
+        plan(t, d).entry.let { it.copy(id = i.toLong(), end = it.begin, series = i.toLong()) } }
     private val now = today.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
     @Test fun calendarPlan() {
         var picked: Entry? = null
-        show("calendar-plan") { CalendarContent(mum, agenda, false, now, true, {}, { e, _ -> picked = e }, {}, {}) }
+        var dropped: Entry? = null
+        show("calendar-plan") { CalendarContent(mum.copy(plans = listOf(Plan(agenda[0], emptyList(), today))), agenda, false, now, true, {}, { e, _ -> picked = e }, { dropped = it }, {}, {}) }
         rule.onNodeWithText("Summer house").performClick()
         assertEquals("Summer house", picked?.title)
+        rule.onNodeWithText("Dinner").performClick()
+        assertEquals("Dinner", dropped?.title)
     }
     @Test fun calendarPast() {
         var who = emptyList<Long>()
         val g = grouped(setOf(3, 5, 6), false).first { it.person.isGroup }
-        show("calendar-past") { CalendarContent(g, agenda, true, now, true, {}, { _, w -> who = w }, {}, {}) }
+        show("calendar-past") { CalendarContent(g, agenda, true, now, true, {}, { _, w -> who = w }, {}, {}, {}) }
         rule.onNodeWithText("Dinner").assertDoesNotExist()
         rule.onNodeWithText("Concert").performClick()
         shot("calendar-who")
@@ -264,8 +268,8 @@ class ScreensTest {
     }
     @Test fun calendarNotAllowed() {
         var asked = false
-        show("calendar-not-allowed") { CalendarContent(mum, emptyList(), false, now, false, {}, { _, _ -> }, { asked = true }, {}) }
-        rule.onNodeWithText("Choose from your calendar").performClick()
+        show("calendar-not-allowed") { CalendarContent(mum, emptyList(), false, now, false, {}, { _, _ -> }, {}, { asked = true }, {}) }
+        rule.onNodeWithText("Allow access to your calendar").performClick()
         assertEquals(true, asked)
     }
 

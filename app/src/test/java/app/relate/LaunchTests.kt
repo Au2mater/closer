@@ -126,3 +126,36 @@ class RemovingTest : LaunchTest() {
         assertEquals(0, runBlocking { dao.people() }.size)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class CalendarTest : LaunchTest() {
+    /** New event, back with it made, then changed your mind. */
+    @Test fun aNewEventBecomesTheirPlan() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALENDAR)
+        var ids = listOf(1L)
+        fake("com.android.calendar") { uri, _, _ ->
+            val at = System.currentTimeMillis() + 3 * 86_400_000L
+            when (uri.pathSegments[0]) {
+                "events" -> ids.map { mapOf("_id" to it) }
+                "attendees" -> emptyList()
+                else -> ids.map { mapOf("event_id" to it, "begin" to at, "end" to at + 3_600_000, "title" to "Event $it", "allDay" to 0, "eventStatus" to 1,
+                    "selfAttendeeStatus" to 0, "visible" to 1, "calendar_access_level" to 700, "original_id" to null) }
+            }
+        }
+        val id = runBlocking { app.repository.dao.add(Person(name = "Sofie", created = app.repository.today().toEpochDay()), emptyList()) }
+        ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, id)).use { activity ->
+            waitFor(hasContentDescription("Plan"))
+            rule.onNodeWithContentDescription("Plan").performClick()
+            waitFor(hasText("Event 1"))
+            rule.onNodeWithText("New event").performClick()
+            rule.waitUntil(5000) { rule.runOnIdle { org.robolectric.Shadows.shadowOf(app).nextStartedActivity }?.action == Intent.ACTION_INSERT }
+            ids = listOf(1L, 2L)
+            activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+            activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            waitFor(hasText("Event 2"))
+            rule.onNodeWithText("Event 2").performClick()
+            rule.onNodeWithText("Not about them").performClick()
+            rule.waitUntil(5000) { rule.onAllNodes(hasText("Event 2")).fetchSemanticsNodes().isEmpty() }
+        }
+    }
+}

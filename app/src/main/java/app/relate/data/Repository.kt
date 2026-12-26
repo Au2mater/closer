@@ -53,8 +53,6 @@ class Repository(
 
     /** Around now, as last read. Titles stay in memory only. */
     val agenda = MutableStateFlow(Agenda())
-    /** Whom an entry is being made for, and the entries there were before. */
-    @Volatile private var creating: Pair<Long, Set<Long>>? = null
 
     fun today(): LocalDate = LocalDate.now(clock)
 
@@ -67,6 +65,8 @@ class Repository(
                 }
             }
             dao.mergeLinked()
+            // Before calls and texts, which can take a while the first time.
+            readCalendar()
             val people = dao.unrecorded().toSet().let { skip -> dao.people().filterNot { it.person.id in skip } }
             for (s in sources) if (context.has(s.permission)) attempt(s.id) {
                 val key = "sync.${s.id}"
@@ -75,7 +75,6 @@ class Repository(
                 dao.insertAll(s.read(people, since))
                 dao.put(Setting(key, started))
             }
-            readCalendar()
             dao.dropDuplicateTexts()
             val old = clock.millis() - KEEP_UNKNOWN
             dao.pruneSenders(old)
@@ -89,30 +88,39 @@ class Repository(
         if (!context.has(READ_CALENDAR)) agenda.value = Agenda()
         else attempt("the calendar") {
             val entries = calendar.read(now - YEAR, now + YEAR)
-            creating?.let { (target, known) ->
-                // What is new since the user went off to make an entry for them is that entry, whatever they called it.
-                creating = null
-                entries.map { it.id }.distinct().singleOrNull { it !in known }?.let { dao.put(Setting(Agenda.aboutKey(it, target), 1)) }
-            }
-            agenda.value = Agenda(entries, answers())
+            linkNew(entries, now)
+            agenda.value = Agenda(entries, answers(), loaded = true)
         }
     }
 
     private suspend fun answers() = dao.settings("${Agenda.ANSWERS}%").associate { it.key to it.value }
     private suspend fun answer(key: String, value: Long) { dao.put(Setting(key, value)); val now = answers(); agenda.update { it.copy(answers = now) } }
 
-    /** The user is about to make a calendar entry for this person or group. */
-    fun creatingFor(id: Long) { creating = if (context.has(READ_CALENDAR)) id to agenda.value.entries.map { it.id }.toSet() else null }
+    /** The user is about to make a calendar entry for this person or group. Stored, since Android may stop the app meanwhile. */
+    suspend fun creatingFor(id: Long) = withContext(io) {
+        if (context.has(READ_CALENDAR)) attempt("the calendar") {
+            dao.put(Setting(NEW_AFTER, calendar.lastId())); dao.put(Setting(NEW_AT, clock.millis())); dao.put(Setting(NEW_FOR, id))
+        }
+    }
+
+    /** The entry that turned up since is the one the user went off to make, whatever they called it. */
+    private suspend fun linkNew(entries: List<Entry>, now: Long) {
+        val id = dao.setting(NEW_FOR) ?: return
+        val after = dao.setting(NEW_AFTER) ?: return
+        val made = entries.filter { it.id > after }.map { it.series }.distinct()
+        if (made.isEmpty() && now - (dao.setting(NEW_AT) ?: 0) < GIVE_UP) return
+        made.singleOrNull()?.let { dao.put(Setting(Agenda.aboutKey(it, id), 1)) }
+        dao.pruneSettings("creating.%", Long.MAX_VALUE)
+    }
 
     /** An entry is, or is not, with this person or group, on all its dates. */
-    suspend fun setAbout(e: Entry, id: Long, with: Boolean) = answer(Agenda.aboutKey(e.id, id), if (with) 1 else 0)
+    suspend fun setAbout(e: Entry, id: Long, with: Boolean) = answer(Agenda.aboutKey(e.series, id), if (with) 1 else 0)
 
-    /** It did not happen, or not with them. Other dates of the same entry may. */
-    suspend fun notMet(e: Entry, id: Long) = answer(Agenda.notMetKey(e, id), e.begin)
+    /** It did not happen, or not with them. Later dates of the same entry may. */
+    suspend fun notMet(e: Entry, id: Long) = answer(Agenda.notMetKey(e.series, id), e.begin)
 
     /** A calendar entry became a meeting, for everyone who was part of it. */
-    suspend fun met(e: Entry, people: Collection<Long>) =
-        met(e.key, if (e.allDay) e.date(clock.zone).atTime(12, 0).atZone(clock.zone).toInstant().toEpochMilli() else e.begin, people)
+    suspend fun met(e: Entry, people: Collection<Long>) = met(e.key, e.metAt(clock.zone), people)
     suspend fun met(key: String, time: Long, people: Collection<Long>) = dao.insertAll(people.map {
         Event(personId = it, kind = Kind.MEET, channel = Channel.ANY, direction = Direction.UNKNOWN, time = time, source = Event.MANUAL, sourceKey = key) })
 
@@ -179,7 +187,7 @@ class Repository(
     suspend fun import(text: String) {
         val b = json.decodeFromString<Backup>(text)
         require(b.version in 1..2) { "Unknown backup version" }
-        syncing.withLock { dao.replaceAll(b.people, b.identities, b.events, b.memberships); agenda.value = Agenda() }
+        syncing.withLock { dao.replaceAll(b.people, b.identities, b.events, b.memberships); agenda.update { it.copy(answers = emptyMap()) } }
     }
 
     private suspend fun attempt(what: String, block: suspend () -> Unit) = try { block() }
@@ -190,6 +198,10 @@ class Repository(
     private companion object {
         const val DAY = 24 * 3600_000L
         const val YEAR = 365 * DAY
+        const val GIVE_UP = DAY / 96
+        const val NEW_FOR = "creating.for"
+        const val NEW_AFTER = "creating.after"
+        const val NEW_AT = "creating.at"
         const val OVERLAP = 2 * DAY
         const val KEEP_UNKNOWN = 90 * DAY
         const val KEEP_SIGHTINGS = 365 * DAY

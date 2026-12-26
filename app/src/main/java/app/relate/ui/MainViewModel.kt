@@ -79,9 +79,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val agenda = repository.agenda.asStateFlow()
     val now get() = app.clock.millis()
     fun met(e: Entry, people: Collection<Long>) = run { repository.met(e, people); clearAnswered() }
-    fun notMet(e: Entry, id: Long) = run { repository.notMet(e, id) }
+    /** Answers "Did you meet?", also where the same question is showing as a notification. */
+    fun answer(e: Entry, id: Long, who: List<Long>?) = run {
+        if (who == null) repository.notMet(e, id) else repository.met(e, who)
+        val asked = who.orEmpty() + id
+        for (s in people.value.orEmpty()) if (s.person.id in asked || who != null && s.members.any { it.person.id in who }) Reminders(app).cancel(s.person.id)
+    }
     fun setAbout(e: Entry, id: Long, with: Boolean) = run { repository.setAbout(e, id, with); clearAnswered() }
-    fun creatingFor(id: Long) = repository.creatingFor(id)
+    fun creatingFor(id: Long, then: () -> Unit) = run { repository.creatingFor(id); then() }
     fun deleteEvent(e: Event, forAll: Boolean) = run { if (forAll) dao.deleteForAll(e.sourceKey) else dao.deleteEvent(e.id) }
 
     /** Puts two together, or one more into a group. Hands over the group if that made a new one. */

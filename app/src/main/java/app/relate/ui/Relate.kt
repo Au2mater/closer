@@ -80,7 +80,7 @@ fun Relate(model: MainViewModel) {
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
                         PersonContent(p, warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
-                            onMet = { model.met(it.entry, it.with) }, onNotMet = { model.notMet(it.entry, key.id) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
+                            onAnswer = { plan, who -> model.answer(plan.entry, key.id, who) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
                             onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
                             onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back)
                     } ?: Gone(::back)
@@ -89,9 +89,9 @@ fun Relate(model: MainViewModel) {
                     val agenda by model.agenda.collectAsStateWithLifecycle()
                     val context = LocalContext.current
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        CalendarContent(p, agenda.entries, key.past, model.now, rememberSetup().calendar,
-                            onNew = { back(); model.creatingFor(key.id); open(context, planIntent(p.person.name)) },
-                            onPick = { e, who -> back(); if (key.past) model.met(e, who) else model.setAbout(e, key.id, true) },
+                        CalendarContent(p, agenda.entries.takeIf { agenda.loaded }, key.past, model.now, rememberSetup().calendar,
+                            onNew = { back(); model.creatingFor(key.id) { open(context, planIntent(p.person.name)) } },
+                            onPick = { e, who -> back(); if (key.past) model.met(e, who) else model.setAbout(e, key.id, true) }, onUnpick = { model.setAbout(it, key.id, false) },
                             onAllow = { stack.add(Setup) }, onBack = ::back)
                     } ?: Gone(::back)
                 }

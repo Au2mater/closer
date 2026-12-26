@@ -77,7 +77,7 @@ private const val DAY = 86_400_000L
 @Composable
 fun PersonContent(
     state: PersonState, warmUp: Person?, onOpen: (Long) -> Unit, onPause: (Boolean) -> Unit, onRelax: () -> Unit,
-    onMet: (Plan) -> Unit, onNotMet: (Plan) -> Unit, onNotThem: (Plan) -> Unit, onPlan: () -> Unit, onFromCalendar: () -> Unit,
+    onAnswer: (Plan, List<Long>?) -> Unit, onNotThem: (Plan) -> Unit, onPlan: () -> Unit, onFromCalendar: () -> Unit,
     onLog: (Kind, LocalDate, List<Long>) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -92,7 +92,7 @@ fun PersonContent(
     val visits = state.person.counts == Counts.VISITS && !everyday
     val invite = s.isDue && !visits && state.planned == null
     var asking by rememberSaveable { mutableStateOf(false) }
-    var checking by rememberSaveable { mutableStateOf(false) }
+    var checking by rememberSaveable { mutableStateOf<String?>(null) }
     val message = lastChat?.let { chatApp(context, it) } ?: phone?.let(::textIntent)
 
     Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }, actions = {
@@ -129,11 +129,11 @@ fun PersonContent(
                     Spacer(Modifier.height(28.dp))
                 }
             }
-            state.next?.let { n -> item {
-                Line(n.entry.title.ifBlank { "Planned" }, "Planned".takeIf { n.entry.title.isNotBlank() }, onClick = { checking = true }) {
+            items(state.plans.take(5), key = { it.entry.key }) { n ->
+                Line(n.entry.title.ifBlank { "Planned" }, "Planned".takeIf { n.entry.title.isNotBlank() }, onClick = { checking = n.entry.key }) {
                     Text(shortDate(n.date, s.today), color = MaterialTheme.colorScheme.primary)
                 }
-            } }
+            }
             items(state.members, key = { "m${it.person.id}" }) { m ->
                 Line(m.person.name, onClick = { onOpen(m.person.id) }) { Text(m.since(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -147,21 +147,31 @@ fun PersonContent(
         }
     }
     if (asking) state.toConfirm?.let { p ->
+        var absent by rememberSaveable { mutableStateOf(emptyList<Long>()) }
+        val present = p.with.map { it.id } - absent.toSet()
         AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text("Did you meet?") },
-            text = { Text("${p.entry.title.ifBlank { "In your calendar" }}, ${shortDate(p.date, s.today)}") },
-            confirmButton = { TextButton(onClick = { asking = false; onMet(p) }) { Text("We met") } },
-            dismissButton = { TextButton(onClick = { asking = false; onNotMet(p) }) { Text("No") } },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("${p.entry.title.ifBlank { "In your calendar" }}, ${shortDate(p.date, s.today)}")
+                    if (p.with.size > 1) WhoWasThere(p.with, absent, Modifier.padding(top = 12.dp)) { absent = it }
+                }
+            },
+            confirmButton = { TextButton(onClick = { asking = false; onAnswer(p, present) }, enabled = present.size >= state.needed) { Text("We met") } },
+            dismissButton = {
+                TextButton(onClick = { asking = false; onNotThem(p) }) { Text("Not about them") }
+                TextButton(onClick = { asking = false; onAnswer(p, null) }) { Text("No") }
+            },
         )
     }
-    if (checking) state.next?.let { n ->
+    state.plans.firstOrNull { it.entry.key == checking }?.let { n ->
         AlertDialog(
-            onDismissRequest = { checking = false },
+            onDismissRequest = { checking = null },
             title = { Text(n.entry.title.ifBlank { "Planned" }) },
             text = { Text("${shortDate(n.date, s.today)}, from your calendar. Until then Closer will not remind you, if it is soon enough for your goal.") },
-            confirmButton = { TextButton(onClick = { checking = false }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { checking = false; onNotThem(n) }) { Text("Not about them") } },
+            confirmButton = { TextButton(onClick = { checking = null }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { checking = null; onNotThem(n) }) { Text("Not about them") } },
         )
     }
     deleting?.let { e ->
@@ -194,6 +204,12 @@ private fun chatApp(context: Context, channel: Channel): Intent? =
 fun open(context: Context, intent: Intent) = try { context.startActivity(intent) }
     catch (e: ActivityNotFoundException) { Toast.makeText(context, "No app on this phone can do that.", Toast.LENGTH_LONG).show() }
 
+@Composable
+private fun WhoWasThere(people: List<Person>, absent: List<Long>, modifier: Modifier = Modifier, onChange: (List<Long>) -> Unit) = FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    for (m in people) FilterChip(m.id !in absent, { onChange(if (m.id in absent) absent - m.id else absent + m.id) }, { Text(m.name) },
+        leadingIcon = if (m.id !in absent) ({ Glyph(R.drawable.ic_check, null, Modifier.size(18.dp)) }) else null)
+}
+
 /** One tap on what happened is enough; the day is today unless changed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -208,10 +224,7 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
         title = { if (entry != null) Text(entry.title.ifBlank { "Who was there?" }) else TextButton(onClick = { picking = true }) { Text(shortDate(date, today) + " ▾", style = MaterialTheme.typography.headlineSmall) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (members.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (m in members) FilterChip(m.id in present, { absent = if (m.id in absent) absent - m.id else absent + m.id }, { Text(m.name) },
-                        leadingIcon = if (m.id in present) ({ Glyph(R.drawable.ic_check, null, Modifier.size(18.dp)) }) else null)
-                }
+                if (members.isNotEmpty()) WhoWasThere(members, absent) { absent = it }
                 for ((kind, label) in choices)
                     FilledTonalButton(onClick = { onLog(kind, date, present) }, Modifier.fillMaxWidth(), enabled = members.isEmpty() || present.size >= needed) { Text(label) }
             }

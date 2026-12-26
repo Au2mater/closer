@@ -6,28 +6,36 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /** Something in the phone's calendar. Only held in memory: titles say a lot, so they are never stored. */
-data class Entry(val id: Long, val begin: Long, val end: Long, val title: String, val emails: Set<String> = emptySet(), val allDay: Boolean = false) {
+data class Entry(
+    val id: Long, val begin: Long, val end: Long, val title: String, val emails: Set<String> = emptySet(), val allDay: Boolean = false,
+    /** The repeating entry this is one date of; a date moved on its own gets another id. */
+    val series: Long = id,
+) {
     val key get() = "calendar-$id-$begin"
     /** Whole days are given as days in UTC. */
     fun date(zone: ZoneId): LocalDate = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else zone).toLocalDate()
+    /** When you last saw each other, if it happened: a holiday together lasts until its last day. */
+    fun metAt(zone: ZoneId): Long = if (!allDay) begin
+        else Instant.ofEpochMilli(end - 1).atZone(ZoneOffset.UTC).toLocalDate().atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
 }
 
 /** The calendar as last read, with what the user said about it. The answers are stored; they hold ids and no titles. */
-data class Agenda(val entries: List<Entry> = emptyList(), val answers: Map<String, Long> = emptyMap()) {
+data class Agenda(val entries: List<Entry> = emptyList(), val answers: Map<String, Long> = emptyMap(), val loaded: Boolean = false) {
     /** Whether the user said an entry, on all its dates, is with this person or group. Null if they never said. */
-    fun about(e: Entry, id: Long) = answers[aboutKey(e.id, id)]?.let { it == 1L }
-    fun notMet(e: Entry, id: Long) = notMetKey(e, id) in answers
+    fun about(e: Entry, id: Long) = answers[aboutKey(e.series, id)]?.let { it == 1L }
+    /** A no also settles the earlier dates of a repeating entry. */
+    fun notMet(e: Entry, id: Long) = answers[notMetKey(e.series, id)].let { it != null && it >= e.begin }
 
     companion object {
         const val ANSWERS = "calendar."
         const val NOT_MET = "calendar.notMet."
-        fun aboutKey(entry: Long, id: Long) = "calendar.with.$entry.$id"
-        fun notMetKey(e: Entry, id: Long) = "$NOT_MET${e.key}.$id"
+        fun aboutKey(series: Long, id: Long) = "calendar.with.$series.$id"
+        fun notMetKey(series: Long, id: Long) = "$NOT_MET$series.$id"
     }
 }
 
 /** A calendar entry, and everyone in the app who is or seems to be part of it. */
-data class Plan(val entry: Entry, val with: Set<Long>, val date: LocalDate)
+data class Plan(val entry: Entry, val with: List<Person>, val date: LocalDate)
 
 private val notLetters = Regex("""[^\p{L}\p{N}]+""")
 private fun words(s: String) = cleanName(s).split(notLetters).filter { it.isNotEmpty() }
@@ -64,8 +72,8 @@ fun withPlans(states: List<PersonState>, agenda: Agenda, now: Long): List<Person
     class Read(val entry: Entry, val chosen: Set<Long>, val who: Set<Long>)
     val all = agenda.entries.filter { it.end > now - ASK_ABOUT }.sortedBy { it.begin }.map { e ->
         val chosen = states.filter { agenda.about(e, it.person.id) == true }.map { it.person.id }.toSet()
-        val guessed = if (e.allDay) emptySet() else whoIsIn(e, people, groups).filter { agenda.about(e, it) != false }
-        Read(e, chosen, chosen.flatMap { ids(byId.getValue(it)) }.toSet() + guessed)
+        val guessed = if (e.allDay) emptySet() else whoIsIn(e, people, groups)
+        Read(e, chosen, (chosen.flatMap { ids(byId.getValue(it)) } + guessed).filter { agenda.about(e, it) != false && !agenda.notMet(e, it) }.toSet())
     }.filter { it.who.isNotEmpty() }
     return states.map { s ->
         val p = s.person
@@ -73,11 +81,11 @@ fun withPlans(states: List<PersonState>, agenda: Agenda, now: Long): List<Person
         val own = ids(s).toSet()
         val mine = all.filter { r ->
             // Someone seen every day is part of many entries; only a chosen one is time set aside for them.
-            p.id in r.chosen || !p.everyday && agenda.about(r.entry, p.id) != false && r.who.count { it in own } >= s.needed
-        }.map { r -> Plan(r.entry, r.who.filter { it == p.id || !agenda.notMet(r.entry, it) }.toSet(), r.entry.date(s.zone)) }
-        val met = s.events.firstOrNull { it.kind == Kind.MEET }?.date(s.zone)
+            (p.id in r.chosen || !p.everyday && agenda.about(r.entry, p.id) != false) && r.who.count { it in own } >= s.needed
+        }.map { r -> Plan(r.entry, r.who.map { byId.getValue(it).person }.sortedBy { it.name.lowercase() }, r.entry.date(s.zone)) }
+        val met = s.events.filter { it.kind == Kind.MEET }.maxOfOrNull { it.date(s.zone) }
         val known = listOfNotNull(met, p.seenUntil?.let(LocalDate::ofEpochDay), p.everydaySince?.let { LocalDate.ofEpochDay(it - 1) }).maxOrNull()
-        s.copy(next = mine.firstOrNull { it.entry.end > now },
+        s.copy(plans = mine.filter { it.entry.end > now }.distinctBy { it.entry.series },
             toConfirm = mine.lastOrNull { it.entry.end <= now && !agenda.notMet(it.entry, p.id) }?.takeIf { known == null || it.date > known })
     }
 }

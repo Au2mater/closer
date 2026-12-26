@@ -17,8 +17,8 @@ data class PersonState(
     val everydayViaGroup: Boolean = false,
     /** The group has a name of its own instead of its members' names. */
     val named: Boolean = false,
-    /** The next time in the calendar. */
-    val next: Plan? = null,
+    /** What the calendar holds, soonest first. Of a repeating entry only the next date. */
+    val plans: List<Plan> = emptyList(),
     /** Was in the calendar and is over; only the user knows whether it happened. */
     val toConfirm: Plan? = null,
     /** For a group: who was part of each moment. */
@@ -30,7 +30,7 @@ data class PersonState(
     /** They wrote last. Only for texts, where the app also sees the user's replies; in chat apps it would often be wrong. */
     val waiting get() = status.theyWroteLast && status.last?.source == Event.SMS && !person.paused && !person.everyday
     /** Seeing each other within one round of the goal, so there is no need to ask for more. */
-    val planned get() = next?.takeIf { it.date <= status.today.plusDays((if (person.everyday) person.togetherDays else person.goalDays).toLong()) }
+    val planned get() = plans.firstOrNull()?.takeIf { it.date <= status.today.plusDays((if (person.everyday) person.togetherDays else person.goalDays).toLong()) }
     /** How many of a group have to take part before it counts. */
     val needed get() = if (person.isGroup && !person.oneForAll && !person.everyday) 2 else 1
     val phone get() = watched.phones.firstOrNull()

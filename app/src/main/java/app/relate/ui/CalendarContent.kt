@@ -1,6 +1,8 @@
 package app.relate.ui
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,30 +31,32 @@ import java.time.LocalDate
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarContent(
-    state: PersonState, entries: List<Entry>, past: Boolean, now: Long, allowed: Boolean,
-    onNew: () -> Unit, onPick: (Entry, List<Long>) -> Unit, onAllow: () -> Unit, onBack: () -> Unit,
+    state: PersonState, entries: List<Entry>?, past: Boolean, now: Long, allowed: Boolean,
+    onNew: () -> Unit, onPick: (Entry, List<Long>) -> Unit, onUnpick: (Entry) -> Unit, onAllow: () -> Unit, onBack: () -> Unit,
 ) {
     val today = state.status.today
     var search by rememberSaveable { mutableStateOf("") }
     var picked by remember { mutableStateOf<Entry?>(null) }
     val since = state.person.everydaySince?.let(LocalDate::ofEpochDay)
     val all = remember(entries, past) {
-        if (past) entries.filter { it.end <= now && (since == null || it.date(state.zone) >= since) }.sortedByDescending { it.begin }
-        else entries.filter { it.end > now }.sortedBy { it.begin }.distinctBy { it.id }
+        if (entries == null) emptyList()
+        else if (past) entries.filter { it.end <= now && (since == null || it.date(state.zone) >= since) }.sortedByDescending { it.begin }
+        else entries.filter { it.end > now }.sortedBy { it.begin }.distinctBy { it.series }
     }
-    val chosen = if (past) state.events.map { it.sourceKey }.toSet() else setOfNotNull(state.next?.entry?.key)
+    val chosen = if (past) state.events.map { it.sourceKey }.toSet() else state.plans.map { it.entry.key }.toSet()
     Scaffold(topBar = { TopAppBar(title = { Text(if (past) "When did you meet?" else "Plan") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
-        LazyColumn(Modifier.padding(inner)) {
+        LazyColumn(Modifier.padding(inner).consumeWindowInsets(inner).imePadding()) {
             if (!past) item { Line("New event", "Opens your calendar", onClick = onNew) { Glyph(R.drawable.ic_add, null) } }
-            if (!allowed) item { Line("Choose from your calendar", "Closer needs access to it first", onClick = onAllow) }
-            else if (all.isEmpty()) item { Line(if (past) "Nothing in your calendar from the past year" else "Nothing coming up in your calendar") }
+            if (!allowed) item { Line("Allow access to your calendar", "To choose an event, and to remember whom a new one is with", onClick = onAllow) }
+            else if (entries == null) Unit
+            else if (all.isEmpty()) item { Line(if (past && since != null) "Nothing in your calendar since they became Everyday" else if (past) "Nothing in your calendar from the past year" else "Nothing coming up in your calendar") }
             else item {
                 OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), singleLine = true, placeholder = { Text("Search") })
             }
             items(all.filter { it.title.contains(search.trim(), ignoreCase = true) }, key = { it.key }) { e ->
                 val on = e.key in chosen
-                Line(e.title.ifBlank { "No title" }, shortDate(e.date(state.zone), today), onClick = if (on) null else ({
-                    if (past && state.members.isNotEmpty()) picked = e else onPick(e, listOf(state.person.id))
+                Line(e.title.ifBlank { "No title" }, shortDate(e.date(state.zone), today), onClick = if (on && past) null else ({
+                    if (on) onUnpick(e) else if (past && state.members.isNotEmpty()) picked = e else onPick(e, listOf(state.person.id))
                 })) { if (on) Glyph(R.drawable.ic_check, "Chosen") }
             }
         }

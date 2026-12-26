@@ -189,7 +189,7 @@ class DomainTest {
     private val noon = today.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
     private fun row(id: Long, name: String, vararg events: Event, email: String? = null, change: Person.() -> Person = { this }) = named(id, name).change().let { p ->
         PersonState(Watched(p, listOfNotNull(email?.let { identity(id, IdentityKind.EMAIL, it, Origin.CONTACTS) })), events.toList(), status(p, events.toList(), today, zone), zone) }
-    private fun inTitle(title: String, vararg people: PersonState) = withPlans(people.toList(), Agenda(listOf(entry(title, 2))), noon).filter { it.next != null }.map { it.person.name }
+    private fun inTitle(title: String, vararg people: PersonState) = withPlans(people.toList(), Agenda(listOf(entry(title, 2))), noon).filter { it.plans.isNotEmpty() }.map { it.person.name }
 
     @Test fun findsWhoAnEntryIsAbout() {
         val sofie = row(1, "Sofie Berg"); val jonas = row(2, "Jonas"); val other = row(3, "Sofie Holm"); val bo = row(4, "Bo")
@@ -200,7 +200,7 @@ class DomainTest {
         assertEquals(emptyList<String>(), inTitle("Lunch Sofie", sofie, other))
         assertEquals(listOf("Sofie Holm"), inTitle("Lunch Sofie Holm", sofie, other))
         val invited = withPlans(listOf(row(1, "Sofie Berg", email = "Sofie@Example.com"), jonas), Agenda(listOf(entry("Coffee", 1, "sofie@example.com"))), noon)
-        assertEquals(listOf(true, false), invited.map { it.next != null })
+        assertEquals(listOf(true, false), invited.map { it.plans.isNotEmpty() })
     }
 
     @Test fun aPlanSoonEnoughTakesThePlaceOfAReminder() {
@@ -208,7 +208,7 @@ class DomainTest {
         assertNotNull(planned(3).planned)
         assertNotNull(planned(10).planned)
         assertNull(planned(11).planned)
-        assertNotNull(planned(11).next)
+        assertEquals(1, planned(11).plans.size)
     }
 
     @Test fun asksOnceItIsOverUnlessTheyMetSince() {
@@ -224,7 +224,7 @@ class DomainTest {
     @Test fun aChosenEntryNeedsNoNameInIt() {
         val e = entry("Ferry", 3).copy(allDay = true)
         val all = group(named(1, "Sofie"), named(2, "Jonas"), named(3, "Emil").copy(everydaySince = 0), oneForAll = false, events = emptyList()).values.toList()
-        fun next(vararg answers: Pair<Long, Long>, about: Entry = e) = withPlans(all, Agenda(listOf(about), answers.associate { (id, v) -> Agenda.aboutKey(1, id) to v }), noon).mapNotNull { s -> s.next?.let { s.person.id to it.with } }.toMap()
+        fun next(vararg answers: Pair<Long, Long>, about: Entry = e) = withPlans(all, Agenda(listOf(about), answers.associate { (id, v) -> Agenda.aboutKey(1, id) to v }), noon).mapNotNull { s -> s.plans.firstOrNull()?.let { s.person.id to it.with.map { w -> w.id }.toSet() } }.toMap()
         assertEquals(emptyMap<Long, Set<Long>>(), next())
         assertEquals(mapOf(1L to setOf(1L)), next(1L to 1L))
         assertEquals(setOf(1L, 2L, 3L), next(9L to 1L)[9])
@@ -235,9 +235,27 @@ class DomainTest {
         assertEquals(mapOf(2L to setOf(2L)), next(1L to 0L, about = named))
     }
 
+    @Test fun aNoCountsForTheGroupAndForEarlierDates() {
+        fun ask(oneForAll: Boolean, vararg answers: Pair<String, Long>) = withPlans(group(named(1, "Sofie"), named(2, "Jonas"), named(3, "Emil"), oneForAll = oneForAll, events = emptyList()).values.toList(),
+            Agenda(listOf(entry("Sofie and Jonas", -9), entry("Sofie and Jonas", -2)), answers.toMap()), noon).associate { it.person.id to it.toConfirm }
+        val no = Agenda.notMetKey(1, 1) to entry("", -2).begin
+        assertNotNull(ask(false)[9])
+        ask(false, no).let { assertNull(it[9]); assertNull(it[1]); assertNotNull(it[2]) }
+        assertEquals(listOf("Jonas"), ask(true, no)[9]!!.with.map { it.name })
+        // Chosen for the group, but not with Sofie.
+        assertEquals(setOf(2L, 3L), ask(false, Agenda.aboutKey(1, 9) to 1L, Agenda.aboutKey(1, 1) to 0L)[9]!!.with.map { it.id }.toSet())
+    }
+
+    @Test fun aHolidayTogetherLastsUntilItsLastDay() {
+        fun utc(ago: Long) = today.minusDays(ago).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val e = Entry(1, utc(14), utc(0), "Crete", allDay = true)
+        assertEquals(today.minusDays(14), e.date(zone))
+        assertEquals(today.minusDays(1), java.time.Instant.ofEpochMilli(e.metAt(zone)).atZone(zone).toLocalDate())
+    }
+
     @Test fun aCircleNeedsTwoInTheCalendarToo() {
         fun plans(title: String, oneForAll: Boolean, name: String = "") = withPlans(group(named(1, "Sofie"), named(2, "Jonas"), named(3, "Emil"), oneForAll = oneForAll,
-            change = { copy(name = name) }, events = emptyList()).values.toList(), Agenda(listOf(entry(title, 1))), noon).first { it.person.isGroup }.next?.with
+            change = { copy(name = name) }, events = emptyList()).values.toList(), Agenda(listOf(entry(title, 1))), noon).first { it.person.isGroup }.plans.firstOrNull()?.with?.map { it.id }?.toSet()
         assertNull(plans("Sofie", false))
         assertEquals(setOf(1L), plans("Sofie", true))
         assertEquals(setOf(1L, 2L), plans("Sofie and Jonas", false))
