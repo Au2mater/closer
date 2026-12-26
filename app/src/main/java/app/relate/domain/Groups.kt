@@ -17,16 +17,18 @@ data class PersonState(
     val everydayViaGroup: Boolean = false,
     /** The group has a name of its own instead of its members' names. */
     val named: Boolean = false,
+    /** For a group: who was part of each moment. */
+    private val present: Map<Pair<String, String>, Set<Long>> = emptyMap(),
 ) {
     val person get() = watched.person
     /** Has a row and reminders of their own, rather than through a group. */
     val listed get() = groups.isEmpty() || person.solo
     val phone get() = watched.phones.firstOrNull()
     /** Whom to call or write: for a group, whoever of them was in touch last. */
-    val lead: PersonState get() = members.sortedByDescending { it.status.last?.time ?: 0 }.let { m -> m.firstOrNull { it.phone != null } ?: m.firstOrNull() } ?: this
+    val lead: PersonState get() = members.sortedWith(compareBy({ it.person.everyday }, { -(it.status.last?.time ?: 0) })).let { m -> m.firstOrNull { it.phone != null } ?: m.firstOrNull() } ?: this
 
     /** Who took part, when that was not simply everyone. */
-    fun who(e: Event): String? = members.filter { m -> m.events.any { it.moment == e.moment } }
+    fun who(e: Event): String? = members.filter { it.person.id in present[e.moment].orEmpty() }
         .takeIf { it.isNotEmpty() && it.size < members.size }?.let { joinNames(it.map { m -> m.person.name }) }
 }
 
@@ -45,8 +47,7 @@ fun joinNames(names: List<String>): String {
 /**
  * One counts for all: any contact with any member. Otherwise only times logged for at least two of them together.
  */
-fun groupEvents(oneForAll: Boolean, members: List<PersonState>): List<Event> {
-    val byMoment = members.flatMap { it.events }.groupBy { it.moment }
+private fun groupEvents(oneForAll: Boolean, byMoment: Map<Pair<String, String>, List<Event>>): List<Event> {
     val counted = if (oneForAll) byMoment.values
         else byMoment.values.filter { same -> same.first().source == Event.MANUAL && same.distinctBy { it.personId }.size > 1 }
     return counted.map { it.first() }.sortedByDescending { it.time }
@@ -78,8 +79,12 @@ fun states(all: List<Watched>, memberships: List<Membership>, events: List<Event
     return people + groups.values.map { w ->
         val members = memberIds[w.person.id].orEmpty().mapNotNull { byId[it] }.sortedBy { it.person.name.lowercase() }
         val shown = w.person.copy(name = label(w.person))
-        val history = groupEvents(shown.oneForAll, members)
+        // A meeting with others stays theirs too, even if one of them has become everyday since.
+        val stored = members.flatMap { m -> if (m.person.everyday) byPerson[m.person.id].orEmpty().filter { it.kind == Kind.MEET } else m.events }.groupBy { it.moment }
+        val open = members.flatMap { it.events }.map { it.moment }.toSet()
+        val moments = stored.filter { (moment, same) -> moment in open || same.size > 1 }
+        val history = groupEvents(shown.oneForAll || shown.everyday, moments)
         PersonState(w.copy(person = shown), visible(shown, history, zone), status(shown, history, today, zone), zone,
-            members = members, named = w.person.name.isNotBlank())
+            members = members, present = moments.mapValues { (_, same) -> same.map { it.personId }.toSet() }, named = w.person.name.isNotBlank())
     }
 }

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -145,7 +147,7 @@ fun PersonContent(
     }
     if (logging) LogDialog(s.today,
         if (everyday) listOf(Kind.MEET to "We made time") else if (state.person.isGroup && !state.person.oneForAll) listOf(Kind.MEET to "We met") else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
-        state.members.map { it.person }, state.person.everydaySince?.let(LocalDate::ofEpochDay), onDismiss = { logging = false }) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
+        state.members.map { it.person }, if (state.members.isEmpty()) 0 else if (state.person.oneForAll || everyday) 1 else 2, state.person.everydaySince?.let(LocalDate::ofEpochDay), onDismiss = { logging = false }) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
 
 @Composable
@@ -167,7 +169,7 @@ fun open(context: Context, intent: Intent) = try { context.startActivity(intent)
 /** One tap on what happened is enough; the day is today unless changed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List<Person>, earliest: LocalDate?, onDismiss: () -> Unit, onLog: (Kind, LocalDate, List<Long>) -> Unit) {
+fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List<Person>, needed: Int, earliest: LocalDate?, onDismiss: () -> Unit, onLog: (Kind, LocalDate, List<Long>) -> Unit) {
     var day by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var absent by rememberSaveable { mutableStateOf(emptyList<Long>()) }
@@ -177,13 +179,13 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
         onDismissRequest = onDismiss,
         title = { TextButton(onClick = { picking = true }) { Text(shortDate(date, today) + " ▾", style = MaterialTheme.typography.headlineSmall) } },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (members.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (m in members) FilterChip(m.id in present, { absent = if (m.id in absent) absent - m.id else absent + m.id }, { Text(m.name) },
                         leadingIcon = if (m.id in present) ({ Glyph(R.drawable.ic_check, null, Modifier.size(18.dp)) }) else null)
                 }
                 for ((kind, label) in choices)
-                    FilledTonalButton(onClick = { onLog(kind, date, present) }, Modifier.fillMaxWidth(), enabled = members.isEmpty() || present.isNotEmpty()) { Text(label) }
+                    FilledTonalButton(onClick = { onLog(kind, date, present) }, Modifier.fillMaxWidth(), enabled = present.size >= needed) { Text(label) }
             }
         },
         confirmButton = {},

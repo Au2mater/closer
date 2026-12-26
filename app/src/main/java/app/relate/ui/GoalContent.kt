@@ -125,6 +125,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
             } else if (state.groups.isEmpty()) Line("Together with", "Add who they usually come with", onClick = { joining = true })
             else {
                 for (g in state.groups) Line("Together with", g.label, onClick = { act.open(g.id) })
+                if (!state.listed && p.everyday && !state.everydayViaGroup) SwitchLine("Everyday", "Nothing about ${p.name} is counted or stored", true) { act.everyday(it) }
                 SwitchLine("Also on their own", "A separate goal for ${p.name}", p.solo) { act.edit { copy(solo = it) } }
             }
             if (!more) TextButton(onClick = { more = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("More options") }

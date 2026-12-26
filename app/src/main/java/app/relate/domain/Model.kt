@@ -86,7 +86,7 @@ data class Person(
     ],
     indices = [Index("personId")],
 )
-data class Membership(val groupId: Long, val personId: Long)
+data class Membership(val groupId: Long, val personId: Long, val joined: Long)
 
 /** One way a person shows up: a number, an email address, or a name in some app. */
 @Serializable

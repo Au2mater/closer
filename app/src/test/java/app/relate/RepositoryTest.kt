@@ -360,6 +360,51 @@ class RepositoryTest {
         assertEquals(setOf(mum, bo, emil), dao.people().map { it.person.id }.toSet())
     }
 
+    private suspend fun state(id: Long) = repo.states().first { it.person.id == id }
+
+    @Test fun everydayMovesToTheGroupAndBack() = runBlocking {
+        val day = repo.today().toEpochDay()
+        val mum = add(1); val bo = add(2)
+        dao.edit(mum) { copy(everydaySince = day - 300, paused = true) }
+        val g = repo.group(mum, bo)!!
+        assertEquals(day, dao.person(g)!!.everydaySince)
+        assertTrue(dao.person(g)!!.paused); assertFalse(dao.person(mum)!!.paused)
+        repo.setEveryday(g, false)
+        assertEquals(0, dao.unrecorded().size)
+        // Mum was seen every day; Bo only just joined.
+        assertEquals(listOf(0, null), listOf(mum, bo).map { state(it).status.daysSince })
+    }
+
+    @Test fun removingOneOfAnEverydayPairKeepsTheOtherInTouch() = runBlocking {
+        val day = repo.today().toEpochDay()
+        val mum = add(1); val bo = add(2)
+        val g = repo.group(mum, bo)!!
+        dao.edit(g) { copy(everydaySince = day - 300, goalDays = 90) }
+        dao.memberships().forEach { dao.deleteMembership(it.groupId, it.personId); dao.insert(it.copy(joined = day - 300)) }
+        repo.remove(bo)
+        assertEquals(Triple(0, 90, true), state(mum).let { Triple(it.status.daysSince, it.person.goalDays, it.listed) })
+    }
+
+    @Test fun aThirdByMistakeLeavesTheCoupleAsItWas() = runBlocking {
+        contacts = contacts + FakeContact(3, "Emil", listOf("11112222"))
+        val mum = add(1); val bo = add(2); val emil = add(3)
+        val g = repo.group(mum, bo)!!
+        repo.addMember(g, emil); repo.leave(g, emil)
+        assertEquals(true to Counts.ANY, dao.person(g)!!.let { it.oneForAll to it.counts })
+    }
+
+    @Test fun mergingKeepsAnOwnGoalVisible() = runBlocking {
+        contacts = contacts + FakeContact(3, "Emil", listOf("11112222"))
+        val mum = add(1); val bo = add(2); val emil = add(3)
+        dao.edit(mum) { copy(goalDays = 7) }
+        repo.group(bo, emil)
+        dao.update(dao.person(bo)!!.copy(lookupKey = "k1", contactId = 1))
+        repo.sync()
+        assertTrue(state(mum).listed)
+        assertEquals(7, state(mum).person.goalDays)
+        assertEquals(1, state(mum).groups.size)
+    }
+
     @Test fun nothingIsStoredAboutAnEverydayGroup() = runBlocking {
         val mum = add(1); val bo = add(2)
         val g = repo.group(mum, bo)!!

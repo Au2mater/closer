@@ -180,7 +180,7 @@ class ScreensTest {
 
     private fun grouped(ids: Set<Long>, oneForAll: Boolean, name: String = ""): List<PersonState> {
         val g = Person(id = 50, name = name, isGroup = true, oneForAll = oneForAll, counts = if (oneForAll) Counts.ANY else Counts.VISITS, created = today.toEpochDay())
-        return states(people.map { it.watched } + Watched(g, emptyList()), ids.map { Membership(50, it) }, people.flatMap { it.events }, today, ZoneOffset.UTC).filter { it.listed }
+        return states(people.map { it.watched } + Watched(g, emptyList()), ids.map { Membership(50, it, 0) }, people.flatMap { it.events }, today, ZoneOffset.UTC).filter { it.listed }
             .sortedWith(compareBy(nullsLast()) { it.status.due })
     }
     @Test fun homeGroups() = show("home-groups", content = home(grouped(setOf(3, 5), true)))
@@ -195,12 +195,25 @@ class ScreensTest {
         rule.onNodeWithText("We met").performClick()
         assertEquals(listOf(5L), logged)
     }
+    @Test fun aCircleNeedsTwoToMeet() {
+        var logged = emptyList<Long>()
+        val g = grouped(setOf(3, 5, 6), false).first { it.person.isGroup }
+        rule.setContent { RelateTheme { page(g, onLog = { _, _, who -> logged = who }) } }
+        rule.onNodeWithContentDescription("Caught up").performClick()
+        fun untick(name: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(name) and androidx.compose.ui.test.hasAnyAncestor(isDialog()))[0].performClick()
+        untick("Sofie"); untick("Freja")
+        rule.onNodeWithText("We met").performClick()
+        assertEquals(emptyList<Long>(), logged)
+        untick("Sofie")
+        rule.onNodeWithText("We met").performClick()
+        assertEquals(setOf(3L, 5L), logged.toSet())
+    }
     @Test fun goalGroup() {
         goalScreen("goal-group", grouped(setOf(3, 5, 6), false, "The old gang").first { it.person.isGroup }, false)
         rule.onNodeWithText("Only seeing each other counts").assertExists()
     }
     @Test fun goalMember() {
-        val all = states(people.map { it.watched } + Watched(Person(id = 50, name = "", isGroup = true, created = 0), emptyList()), listOf(Membership(50, 3), Membership(50, 5)), emptyList(), today, ZoneOffset.UTC)
+        val all = states(people.map { it.watched } + Watched(Person(id = 50, name = "", isGroup = true, created = 0), emptyList()), listOf(Membership(50, 3, 0), Membership(50, 5, 0)), emptyList(), today, ZoneOffset.UTC)
         goalScreen("goal-member", all.first { it.person.id == 3L }, false)
         rule.onNodeWithText("Emil Holm").assertExists()
     }

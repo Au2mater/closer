@@ -77,7 +77,7 @@ abstract class RelateDao {
         SELECT m.personId FROM membership m JOIN person g ON g.id = m.groupId WHERE g.everydaySince IS NOT NULL""")
     abstract suspend fun unrecorded(): List<Long>
 
-    /** The two as a group, which takes over the first one's goal. Finds the group if they already are one. */
+    /** The two as a group, which takes over the first one's goal, rest and Everyday. Finds the group if they already are one. */
     @Transaction
     open suspend fun group(first: Long, second: Long, today: Long): Long? {
         val p = person(first) ?: return null
@@ -85,31 +85,79 @@ abstract class RelateDao {
         val now = memberships()
         now.groupBy({ it.groupId }, { it.personId }).entries.firstOrNull { it.value.toSet() == setOf(first, second) }?.let { return it.key }
         val id = insert(Person(name = "", isGroup = true, goalMode = p.goalMode, goalDays = p.goalDays, counts = p.counts, countIncoming = p.countIncoming,
-            paused = p.paused, everydaySince = p.everydaySince, togetherDays = p.togetherDays, lastNotified = p.lastNotified, reminders = p.reminders, created = today))
-        for (member in listOf(first, second)) join(id, member, now)
+            paused = p.paused, everydaySince = p.everydaySince?.let { today }, togetherDays = p.togetherDays, seenUntil = p.seenUntil,
+            snoozeUntil = p.snoozeUntil, lastNotified = p.lastNotified, reminders = p.reminders, created = today))
+        // Moved to the group rather than copied, so that changing the group later changes it for them too.
+        if (now.none { it.personId == first }) edit(first) {
+            copy(paused = false, everydaySince = null, togetherDays = 0, seenUntil = if (everydaySince != null && everydaySince < today) today else seenUntil)
+        }
+        for (member in listOf(first, second)) join(id, member, now, today)
         return id
     }
 
     /** With a third person it is usually a circle rather than a couple, so seeing each other is what counts, until changed. */
     @Transaction
-    open suspend fun addMember(groupId: Long, personId: Long) {
+    open suspend fun addMember(groupId: Long, personId: Long, today: Long) {
         val now = memberships()
-        if (Membership(groupId, personId) in now) return
-        join(groupId, personId, now)
-        if (now.count { it.groupId == groupId } == 2) edit(groupId) { copy(oneForAll = false, counts = Counts.VISITS) }
+        val members = now.filter { it.groupId == groupId }
+        if (members.any { it.personId == personId }) return
+        join(groupId, personId, now, today)
+        if (members.size == 2) edit(groupId) { copy(oneForAll = false, counts = Counts.VISITS) }
     }
 
-    private suspend fun join(groupId: Long, personId: Long, before: List<Membership>) {
+    /** Someone's own Everyday stays: it is a promise not to store anything, and only the user takes it back. */
+    private suspend fun join(groupId: Long, personId: Long, before: List<Membership>, today: Long) {
         if (before.none { it.personId == personId }) edit(personId) { copy(solo = false) }
-        insert(Membership(groupId, personId))
+        insert(Membership(groupId, personId, today))
     }
 
-    /** Takes someone out of a group. A group of one is no group. */
+    /** Takes someone out of a group. A group of one is no group, and two are a couple again. */
     @Transaction
-    open suspend fun leave(groupId: Long, personId: Long) { deleteMembership(groupId, personId); dissolveSmallGroups() }
+    open suspend fun leave(groupId: Long, personId: Long, today: Long) {
+        val members = memberships().filter { it.groupId == groupId }
+        release(groupId, if (members.size <= 2) members else members.filter { it.personId == personId }, today)
+        deleteMembership(groupId, personId)
+        dissolveSmallGroups()
+        if (members.size == 3 && person(groupId)?.oneForAll == false) edit(groupId) { copy(oneForAll = true, counts = Counts.ANY) }
+    }
+
     /** Removes a person with their history, or a group without touching its people. */
     @Transaction
-    open suspend fun remove(id: Long) { deletePerson(id); dissolveSmallGroups() }
+    open suspend fun remove(id: Long, today: Long) {
+        val all = memberships()
+        release(id, all.filter { it.groupId == id }, today)
+        for (g in all.filter { it.personId == id }.map { it.groupId }) {
+            val members = all.filter { it.groupId == g }
+            if (members.size <= 2) release(g, members.filter { it.personId != id }, today)
+        }
+        deletePerson(id)
+        dissolveSmallGroups()
+    }
+
+    /** Before people stand alone again: remember what was true as a group, and ask no more often than it did. */
+    private suspend fun release(groupId: Long, leaving: List<Membership>, today: Long) {
+        val g = person(groupId) ?: return
+        if (g.everyday) markSeen(g, leaving, today)
+        val others = memberships().filter { it.groupId != groupId }.map { it.personId }.toSet()
+        for (m in leaving) if (m.personId !in others) edit(m.personId) {
+            if (solo) this else copy(goalDays = maxOf(goalDays, g.goalDays), goalMode = if (g.goalMode == GoalMode.NONE) g.goalMode else goalMode)
+        }
+    }
+
+    /** Whoever was seen every day until now was in touch until now, although nothing of it was stored. */
+    private suspend fun markSeen(p: Person, members: List<Membership>, today: Long) {
+        val since = p.everydaySince ?: return
+        forgetSync()
+        setSeenUntil(members.filter { maxOf(it.joined, since) < today }.map { it.personId } + listOf(p.id).filter { since < today }, today)
+    }
+
+    @Transaction
+    open suspend fun setEveryday(id: Long, on: Boolean, today: Long) {
+        val p = person(id) ?: return
+        if (!on) markSeen(p, memberships().filter { it.groupId == id }, today)
+        edit(id) { copy(everydaySince = if (on) everydaySince ?: today else null, lastNotified = null, reminders = 0, snoozeUntil = null) }
+    }
+
     @Query("UPDATE person SET seenUntil = :day WHERE id IN (:ids)")
     abstract suspend fun setSeenUntil(ids: List<Long>, day: Long)
     @Query("DELETE FROM event WHERE source = 'manual' AND sourceKey = :key")
@@ -269,9 +317,12 @@ abstract class RelateDao {
         val same = people().map { it.person }.filter { it.lookupKey.isNotEmpty() }.groupBy { it.lookupKey }.values.filter { it.size > 1 }
         for (rows in same) {
             val order = rows.sortedWith(compareBy({ !it.everyday }, { it.paused }, { it.goalMode == GoalMode.NONE }, { it.goalDays }, { it.id }))
+            val grouped = memberships().map { it.personId }.toSet()
+            val listed = rows.any { it.solo || it.id !in grouped }
             for (extra in order.drop(1)) {
                 moveEvents(extra.id, order.first().id)
                 moveNames(extra.id, order.first().id)
+                if (listed) edit(order.first().id) { copy(solo = true) }
                 moveMemberships(extra.id, order.first().id)
                 deletePerson(extra.id)
             }

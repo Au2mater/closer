@@ -123,7 +123,7 @@ class DomainTest {
 
     private fun group(vararg members: Person, oneForAll: Boolean = true, change: Person.() -> Person = { this }, events: List<Event>) = states(
         members.map { Watched(it, emptyList()) } + Watched(Person(id = 9, name = "", isGroup = true, oneForAll = oneForAll, goalDays = 10, created = 0).change(), emptyList()),
-        members.map { Membership(9, it.id) }, events, today, zone).associateBy { it.person.id }
+        members.map { Membership(9, it.id, 0) }, events, today, zone).associateBy { it.person.id }
     private fun named(id: Long, name: String) = person().copy(id = id, name = name)
     private fun Event.of(id: Long) = copy(personId = id)
 
@@ -148,6 +148,18 @@ class DomainTest {
         assertEquals(listOf("Emil & Sofie", null), s.events.map(s::who))
     }
 
+    @Test fun anEverydayMemberKeepsSharedMeetingsButIsNotTheOneToCall() {
+        val anna = named(1, "Anna").copy(everydaySince = today.toEpochDay())
+        val met = listOf(1L, 2L).map { event(14, Kind.MEET, Direction.UNKNOWN).copy(personId = it, source = Event.MANUAL, sourceKey = "a") }
+        val s = group(anna, named(2, "Bo"), oneForAll = false, change = { copy(counts = Counts.VISITS) }, events = met + event(3))
+        assertEquals(14, s[9]!!.status.daysSince)
+        assertEquals("Bo", s[9]!!.lead.person.name)
+        assertEquals(0, s[1]!!.events.size)
+    }
+
+    @Test fun theyWroteLongAgoIsNotNews() =
+        assertFalse(check(person().copy(seenUntil = today.toEpochDay()), event(200, Kind.TEXT, Direction.IN)).theyWroteLast)
+
     @Test fun membersOfAnEverydayGroupAreEverydayToo() {
         val s = group(named(1, "Sofie"), named(2, "Jonas"), change = { copy(everydaySince = today.toEpochDay() - 5) }, events = listOf(event(2), event(20)))
         assertTrue(s.values.all { it.person.everyday && it.events.isEmpty() && it.status.due == null })
@@ -165,7 +177,12 @@ class DomainTest {
         assertEquals(listOf(14, 30, 60, 90, 180, 365, 999), listOf(7, 14, 30, 60, 90, 180, 800).map(::relaxedDays))
         val p = person(days = 14).copy(reminders = 2, lastNotified = today.toEpochDay() - 1)
         assertEquals(30 to null, relax(p, listOf(event(20)), today, zone).let { it.goalDays to it.snoozeUntil })
-        assertEquals(today.toEpochDay() + 30, relax(p, listOf(event(50)), today, zone).snoozeUntil)
+        val rested = relax(p, listOf(event(50)), today, zone)
+        assertEquals(today.toEpochDay() + 30, rested.snoozeUntil)
+        fun on(day: Long) = shouldNotify(rested, status(rested, listOf(event(50)), today.plusDays(day), zone), zone)
+        assertEquals(listOf(false, false, true), listOf(0L, 29L, 30L).map(::on))
+        val late = relax(p.copy(lastNotified = today.toEpochDay() - 23), listOf(event(40)), today, zone)
+        assertFalse(shouldNotify(late, status(late, listOf(event(40)), today, zone), zone))
     }
 
     @Test fun pausedIsNeverDue() = assertNull(check(person().copy(paused = true), event(900)).due)

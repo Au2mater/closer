@@ -86,10 +86,9 @@ class Repository(
     suspend fun states() = states(dao.people(), dao.memberships(), dao.allEvents(), today(), clock.zone)
 
     suspend fun group(first: Long, second: Long) = syncing.withLock { dao.group(first, second, today().toEpochDay()) }
-    suspend fun addMember(groupId: Long, personId: Long) = syncing.withLock { dao.addMember(groupId, personId) }
-    /** Leaving an everyday group makes someone count again, so the phone's own log is read afresh. */
-    suspend fun leave(groupId: Long, personId: Long) = syncing.withLock { endEveryday(groupId, personId); dao.leave(groupId, personId) }
-    suspend fun remove(id: Long) = syncing.withLock { endEveryday(id); dao.remove(id) }
+    suspend fun addMember(groupId: Long, personId: Long) = syncing.withLock { dao.addMember(groupId, personId, today().toEpochDay()) }
+    suspend fun leave(groupId: Long, personId: Long) = syncing.withLock { dao.leave(groupId, personId, today().toEpochDay()) }
+    suspend fun remove(id: Long) = syncing.withLock { dao.remove(id, today().toEpochDay()) }
 
     /** One moment, kept with everyone who was part of it. */
     suspend fun log(personId: Long, kind: Kind, date: LocalDate, direction: Direction = Direction.UNKNOWN) = log(listOf(personId), kind, date, direction)
@@ -106,22 +105,7 @@ class Repository(
      * From now on nothing about this person is stored, and what there is stays out of sight.
      * Switched off again, the next sync fills in what the phone itself remembers.
      */
-    suspend fun setEveryday(personId: Long, on: Boolean) = syncing.withLock {
-        if (!on) endEveryday(personId)
-        dao.edit(personId) {
-            copy(everydaySince = if (on) everydaySince ?: today().toEpochDay() else null, lastNotified = null, reminders = 0, snoozeUntil = null)
-        }
-    }
-
-    /** They were in touch until today, although nothing of it was stored. Also read again what the phone's own log has. */
-    private suspend fun endEveryday(id: Long, vararg only: Long) {
-        val today = today().toEpochDay()
-        val since = dao.person(id)?.everydaySince
-        dao.forgetSync()
-        if (since == null || since >= today) return
-        val members = dao.memberships().filter { it.groupId == id }.map { it.personId }
-        dao.setSeenUntil(if (only.isEmpty()) members + id else only.toList(), today)
-    }
+    suspend fun setEveryday(personId: Long, on: Boolean) = syncing.withLock { dao.setEveryday(personId, on, today().toEpochDay()) }
 
     /** The invitation counts from the day it is switched on. */
     suspend fun setTogether(personId: Long, days: Int) = dao.edit(personId) {

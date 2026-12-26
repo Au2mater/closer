@@ -11,9 +11,10 @@ data class Status(
     val averageGap: Double?,
     val due: LocalDate?,
     val today: LocalDate,
+    /** Their message is the latest there is. */
+    val theyWroteLast: Boolean = false,
 ) {
     val isDue get() = due != null && !due.isAfter(today)
-    val theyWroteLast get() = last?.kind == Kind.TEXT && last.direction == Direction.IN
     val daysUntilDue get() = due?.let { DAYS.between(today, it).toInt() }
 }
 
@@ -35,13 +36,16 @@ fun status(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Stat
     val counted = visible(p, events, zone).filter { p.everyday || p.countsEvent(it) }.sortedByDescending { it.time }
     val days = counted.map { it.date(zone) }.distinct()
     val recent = days.take(AVERAGE_GAPS + 1)
+    val last = counted.firstOrNull()
+    val seenSince = p.seenUntil != null && days.isNotEmpty() && days.first().toEpochDay() <= p.seenUntil
     return Status(
-        last = counted.firstOrNull(),
+        last = last,
         daysSince = listOfNotNull(days.firstOrNull(), p.seenUntil?.let(LocalDate::ofEpochDay)).maxOrNull()?.takeIf { !p.everyday }?.let { DAYS.between(it, today).toInt().coerceAtLeast(0) },
         averageGap = if (recent.size < 2) null
             else DAYS.between(recent.last(), recent.first()).toDouble() / (recent.size - 1),
         due = dueDate(p, counted, zone),
         today = today,
+        theyWroteLast = last?.kind == Kind.TEXT && last.direction == Direction.IN && !seenSince,
     )
 }
 
@@ -114,7 +118,7 @@ fun relaxedDays(days: Int) = listOf(14, 30, 60, 90, 180, 365).firstOrNull { it >
 /** A longer goal and a fresh start. Someone still due under it is left alone for one more round. */
 fun relax(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Person {
     val q = p.copy(goalDays = relaxedDays(p.goalDays), reminders = 0, snoozeUntil = null)
-    return if (status(q, events, today, zone).isDue) q.copy(snoozeUntil = today.toEpochDay() + q.goalDays) else q
+    return if (status(q, events, today, zone).isDue) q.copy(lastNotified = today.toEpochDay(), snoozeUntil = today.toEpochDay() + q.goalDays) else q
 }
 
 /** Whether a reminder already showing still makes sense. */
