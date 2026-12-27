@@ -17,8 +17,8 @@ android {
         applicationId = "app.relate"
         minSdk = 31
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.18"
+        versionCode = 19
+        versionName = "0.19"
     }
     signingConfigs {
         create("personal") {

@@ -17,6 +17,7 @@ import app.relate.notify.ReminderActions
 import app.relate.notify.Reminders
 import app.relate.notify.parseNotification
 import app.relate.work.DailyCheck
+import app.relate.work.MorningCheck
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -433,6 +434,8 @@ class RepositoryTest {
         assertEquals(0, shown.size)
     }
 
+    private suspend fun morningCheck() = assertEquals(ListenableWorker.Result.success(), TestListenableWorkerBuilder<MorningCheck>(app).build().doWork())
+
     @Test fun remindsOfABirthdayOnTheDay() = runBlocking {
         fun on(days: Long, type: Int, label: String? = null) = Triple("1980" + repo.today().plusDays(days).toString().drop(4).replace("-02-29", "-02-28"), type, label)
         // Twice, as linked accounts do.
@@ -442,16 +445,16 @@ class RepositoryTest {
         assertEquals(listOf("Birthday", "Moved in"), state(mum).occasions.map { it.label })
         dao.edit(bo) { copy(remindDates = false) }
         repo.setEveryday(mum, true)
-        dailyCheck()
+        morningCheck()
         assertEquals("It's Mum's birthday", shown.single().extras.getString(Notification.EXTRA_TITLE))
         // Once is enough, also when the check runs again.
         app.getSystemService(NotificationManager::class.java).cancelAll()
-        dailyCheck()
+        morningCheck(); dailyCheck()
         assertEquals(0, shown.size)
         // Instead of a goal reminder that day, and only for whoever it is wanted for.
         repo.setEveryday(mum, false); dao.edit(mum) { copy(seenUntil = null, created = 0) }; dao.deleteSetting("occasion.$mum.Birthday"); repo.sync()
         assertTrue(state(mum).status.isDue)
-        dailyCheck()
+        morningCheck(); dailyCheck()
         assertEquals("It's Mum's birthday", shown.single().extras.getString(Notification.EXTRA_TITLE))
         clearAnswered()
         assertEquals(1, shown.size)
@@ -469,9 +472,9 @@ class RepositoryTest {
         contacts = contacts.map { it.copy(dates = listOf(Triple("--" + repo.today().toString().drop(5), 3, null))) }
         val mum = add(1); val bo = add(2); val g = repo.group(mum, bo)!!
         assertEquals(listOf("Bo", "Mum"), state(g).occasions.map { it.person.name }.sorted())
-        dao.setPaused(g, true); dailyCheck()
+        dao.setPaused(g, true); morningCheck()
         assertEquals(0, shown.size)
-        dao.setPaused(g, false); dailyCheck()
+        dao.setPaused(g, false); morningCheck()
         assertEquals(2, shown.size)
     }
 

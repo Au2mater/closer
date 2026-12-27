@@ -17,6 +17,7 @@ import androidx.work.WorkManager
 import app.relate.domain.*
 import app.relate.notify.EXTRA_PERSON
 import app.relate.work.DailyCheck
+import app.relate.work.MorningCheck
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -52,7 +53,9 @@ class FirstStartTest : LaunchTest() {
             waitFor(hasText("Get started"))
             rule.onNodeWithText("Get started").performClick()
             waitFor(hasText("Calls and texts"))
-            eventually { WorkManager.getInstance(app).getWorkInfosForUniqueWork(DailyCheck.NAME).get().size == 1 }
+            for (name in listOf(DailyCheck.NAME, MorningCheck.NAME)) eventually { WorkManager.getInstance(app).getWorkInfosForUniqueWork(name).get().size == 1 }
+            val morning = WorkManager.getInstance(app).getWorkInfosForUniqueWork(MorningCheck.NAME).get().single().nextScheduleTimeMillis
+            assertEquals(java.time.LocalTime.of(9, 0), java.time.Instant.ofEpochMilli(morning).atZone(app.clock.zone).toLocalTime())
         }
     }
 }

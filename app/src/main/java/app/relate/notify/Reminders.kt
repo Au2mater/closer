@@ -50,9 +50,8 @@ private const val IMMUTABLE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG
 class Reminders(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
 
-    /** Reminds about whoever is due, and clears reminders that no longer apply. */
-    suspend fun update(repository: Repository, zone: ZoneId) {
-        clearAnswered(repository, zone)
+    /** Birthdays and other dates that are today, each mentioned once. */
+    suspend fun occasions(repository: Repository, zone: ZoneId) {
         val today = repository.today().toEpochDay()
         val states = repository.states()
         for (o in states.filter { !it.person.isGroup }.flatMap { it.occasions }) if (o.remind && o.date.toEpochDay() == today) {
@@ -60,7 +59,13 @@ class Reminders(private val context: Context) {
             if (repository.dao.setting(key) != today && show(o, states.first { it.person.id == o.person.id }, zone)) repository.dao.put(Setting(key, today))
         }
         repository.dao.pruneSettings("$SHOWN%", today)
-        for (state in states) {
+    }
+
+    /** Reminds about whoever is due, and clears reminders that no longer apply. */
+    suspend fun update(repository: Repository, zone: ZoneId) {
+        clearAnswered(repository, zone)
+        val today = repository.today().toEpochDay()
+        for (state in repository.states()) {
             val p = state.person
             if (!keep(state, zone)) continue
             // A plan that came and went since the last reminder is something new to ask about.

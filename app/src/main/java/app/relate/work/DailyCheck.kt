@@ -3,6 +3,7 @@ package app.relate.work
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ListenableWorker
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -19,7 +20,9 @@ class DailyCheck(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val app = applicationContext.app
         app.repository.sync()
         Reminders(app).update(app.repository, app.clock.zone)
-        schedule(app, hour(app), ExistingPeriodicWorkPolicy.UPDATE)
+        // In case the morning was missed, or the date was only added since.
+        if (ZonedDateTime.now(app.clock).hour >= MorningCheck.HOUR) Reminders(app).occasions(app.repository, app.clock.zone)
+        schedule<DailyCheck>(app, NAME, hour(app), ExistingPeriodicWorkPolicy.UPDATE)
         return Result.success()
     }
 
@@ -32,12 +35,15 @@ class DailyCheck(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         /** On app start. Keeps an existing schedule, which may be due this very moment. */
         fun start(context: Context) {
-            context.app.scope.launch { schedule(context, hour(context), ExistingPeriodicWorkPolicy.KEEP) }
+            context.app.scope.launch {
+                schedule<DailyCheck>(context, NAME, hour(context), ExistingPeriodicWorkPolicy.KEEP)
+                schedule<MorningCheck>(context, MorningCheck.NAME, MorningCheck.HOUR, ExistingPeriodicWorkPolicy.KEEP)
+            }
         }
 
         suspend fun setHour(context: Context, hour: Int) {
             context.app.repository.dao.put(Setting(HOUR, hour.toLong()))
-            schedule(context, hour, ExistingPeriodicWorkPolicy.UPDATE)
+            schedule<DailyCheck>(context, NAME, hour, ExistingPeriodicWorkPolicy.UPDATE)
         }
 
         fun next(now: ZonedDateTime, hour: Int): ZonedDateTime {
@@ -45,11 +51,27 @@ class DailyCheck(context: Context, params: WorkerParameters) : CoroutineWorker(c
             return if (today.isAfter(now)) today else now.toLocalDate().plusDays(1).atTime(hour, 0).atZone(now.zone)
         }
 
-        private fun schedule(context: Context, hour: Int, policy: ExistingPeriodicWorkPolicy) {
+        internal inline fun <reified W : ListenableWorker> schedule(context: Context, name: String, hour: Int, policy: ExistingPeriodicWorkPolicy) {
             // Naming the exact next time keeps it from drifting, also across summer time.
             val at = next(ZonedDateTime.now(context.app.clock), hour).toInstant().toEpochMilli()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, policy,
-                PeriodicWorkRequestBuilder<DailyCheck>(1, TimeUnit.DAYS).setNextScheduleTimeOverride(at).build())
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(name, policy,
+                PeriodicWorkRequestBuilder<W>(1, TimeUnit.DAYS).setNextScheduleTimeOverride(at).build())
         }
+    }
+}
+
+/** Birthdays are for the morning, whatever the hour for other reminders. */
+class MorningCheck(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext.app
+        app.repository.sync()
+        Reminders(app).occasions(app.repository, app.clock.zone)
+        DailyCheck.schedule<MorningCheck>(app, NAME, HOUR, ExistingPeriodicWorkPolicy.UPDATE)
+        return Result.success()
+    }
+
+    companion object {
+        const val NAME = "morning-check"
+        const val HOUR = 9
     }
 }
