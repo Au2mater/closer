@@ -99,6 +99,13 @@ fun nextReminder(p: Person, s: Status) = if (answered(p, s)) 1 else p.reminders 
 /** The reminders ran out unanswered, so the goal may ask too much. */
 fun goalTooTight(p: Person, s: Status) = p.goalDays < MAX_GOAL_DAYS && s.isDue && nextReminder(p, s) > MAX_REMINDERS
 
+/** Due, but the app promised to be quiet: the user asked for later, or the last reminder was on an earlier day. */
+fun resting(p: Person, s: Status): Boolean {
+    if (!s.isDue || answered(p, s)) return false
+    val today = s.today.toEpochDay()
+    return (p.snoozeUntil ?: 0) > today || p.reminders >= MAX_REMINDERS && p.lastNotified != null && p.lastNotified < today
+}
+
 /** No contact from longer ago is kept. */
 const val MAX_GOAL_DAYS = 365
 
@@ -132,7 +139,7 @@ fun warmUp(p: Person, all: List<Pair<Person, Status>>): Person? {
 
 /**
  * For the list: who you can do something about now comes first. A birthday today; a question to answer; due, starting with those waiting for
- * a reply and then whoever is latest for their goal; due but planned or asked to wait; not due yet, soonest first; and last those without a date.
+ * a reply and then whoever is latest for their goal; due but planned or left in peace; not due yet, soonest first; and last those without a date.
  */
 val byAction: Comparator<PersonState> = compareBy<PersonState> {
     val s = it.status
@@ -141,7 +148,7 @@ val byAction: Comparator<PersonState> = compareBy<PersonState> {
         it.toConfirm != null -> -1
         s.due == null -> if (it.person.paused) 5 else if (it.person.everyday) 4 else 3
         !s.isDue -> 2
-        it.planned != null || (it.person.snoozeUntil ?: 0) > s.today.toEpochDay() && !answered(it.person, s) -> 1
+        it.planned != null || resting(it.person, s) -> 1
         else -> 0
     }
 }.thenBy { !(it.status.isDue && it.waiting) }

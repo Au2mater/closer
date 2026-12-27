@@ -113,9 +113,23 @@ class ScreensTest {
         var opened = 0L
         show("home", content = home(people) { opened = it })
         rule.onNodeWithText("No visit").assertExists()
-        rule.onNodeWithText("Over a year").assertExists()
+        // Just added and nothing seen yet, which says nothing about how long it has been.
+        rule.onNodeWithText("Over a year").assertDoesNotExist()
         rule.onNodeWithText("Sofie").performClick()
         assertEquals(3L, opened)
+    }
+    @Test fun homeIsQuietOnceTheRemindersAre() {
+        val day = today.toEpochDay()
+        show("home-resting", content = home(listOf(mum.with { copy(reminders = 2, lastNotified = day - 1) },
+            state(2, "Jonas Berg", listOf(41), 30).with { copy(snoozeUntil = day + 2, lastNotified = day - 1, reminders = 1) },
+            texted(3, "Sofie", 16).with { copy(reminders = 2, lastNotified = day - 1) }, state(4, "Freja", emptyList()).with { copy(created = day - 400) })))
+        assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasText("Say hello")).fetchSemanticsNodes().size)
+        rule.onNodeWithText("They wrote last").assertExists()
+        rule.onNodeWithText("Over a year").assertExists()
+    }
+    @Test fun personNothingSeenYet() {
+        show("person-new") { page(state(6, "Freja", emptyList(), counts = Counts.VISITS)) }
+        rule.onNodeWithText("Nothing seen yet").assertExists()
     }
     @Test fun homeStaysAtTheTopWhenTheOrderChanges() {
         val many = (1L..20).map { state(it, "Person $it", listOf(20)) }

@@ -24,6 +24,7 @@ import app.closer.domain.REPEAT_REMINDER_DAYS
 import app.closer.domain.Occasion
 import app.closer.domain.PersonState
 import app.closer.domain.Setting
+import app.closer.domain.byAction
 import app.closer.domain.near
 import app.closer.domain.callLabel
 import app.closer.domain.keepReminder
@@ -42,6 +43,8 @@ private const val DONE = "app.closer.DONE"
 private const val MET = "app.closer.MET"
 /** Marks the dates already mentioned today. */
 private const val SHOWN = "occasion."
+/** Marks who was reminded of today. */
+private const val REMINDED = "reminded."
 private const val EXTRA_KEY = "key"
 private const val EXTRA_TIME = "time"
 private const val EXTRA_WITH = "with"
@@ -66,12 +69,18 @@ class Reminders(private val context: Context) {
         repository.dao.pruneSettings("$SHOWN%", today)
     }
 
-    /** Reminds about whoever is due, and clears reminders that no longer apply. */
+    /**
+     * Reminds of one person a day, and clears reminders that no longer apply. Whoever the user asked to hear about today
+     * comes first, then the order of the list. The others get their turn on the days after.
+     */
     suspend fun update(repository: Repository, zone: ZoneId) {
         clearAnswered(repository, zone)
         val today = repository.today().toEpochDay()
-        for (state in repository.states()) {
+        repository.dao.pruneSettings("$REMINDED%", today)
+        val reminded = repository.dao.settings("$REMINDED%").map { it.key }
+        for (state in repository.states().sortedWith(compareBy<PersonState> { !it.asked(today) }.then(byAction))) {
             val p = state.person
+            if (reminded.any { it != "$REMINDED${p.id}" }) continue
             if (!keep(state, zone)) continue
             // A plan that came and went since the last reminder is something new to ask about.
             val news = state.toConfirm != null && state.toConfirm.date.toEpochDay() > (p.lastNotified ?: 0) && (p.snoozeUntil ?: 0) <= today
@@ -79,10 +88,17 @@ class Reminders(private val context: Context) {
             if (!news && state.near?.date?.toEpochDay() == today) continue
             if (news || shouldNotify(p, state.status, zone)) {
                 val number = if (news) 1 else nextReminder(p, state.status)
-                if (show(state, last = !p.everyday && number >= MAX_REMINDERS)) repository.dao.setNotified(p.id, today, number)
+                if (show(state, last = !p.everyday && number >= MAX_REMINDERS)) {
+                    repository.dao.setNotified(p.id, today, number)
+                    repository.dao.put(Setting("$REMINDED${p.id}", today))
+                    return
+                }
             }
         }
     }
+
+    /** The user said "In 3 days", and that is now. */
+    private fun PersonState.asked(today: Long) = person.snoozeUntil.let { it != null && it <= today && it > (person.lastNotified ?: 0) }
 
     private fun keep(state: PersonState, zone: ZoneId) = state.listed && (state.planned == null || state.toConfirm != null) && keepReminder(state.person, state.status, zone)
 

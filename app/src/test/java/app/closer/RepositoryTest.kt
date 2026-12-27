@@ -439,6 +439,33 @@ class RepositoryTest {
         assertEquals(0, shown.size)
     }
 
+    /** As if everything about reminders had happened a day earlier. */
+    private suspend fun nextDay() {
+        for (w in dao.people()) dao.edit(w.person.id) { copy(lastNotified = lastNotified?.minus(1), snoozeUntil = snoozeUntil?.minus(1)) }
+        for (s in dao.settings("reminded.%")) dao.put(s.copy(value = s.value - 1))
+        app.getSystemService(NotificationManager::class.java).cancelAll()
+    }
+
+    @Test fun remindsOfOnePersonADay() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2), call("87654321", ago(30), 60, 2))
+        val mum = add(1); val bo = add(2)
+        suspend fun reminded(): List<String?> { dailyCheck(); dailyCheck(); return shown.map { it.extras.getString(Notification.EXTRA_TITLE) } }
+        // Latest first, and nobody else that day, however often it runs.
+        assertEquals(listOf("Say hello to Bo"), reminded())
+        nextDay()
+        // The other has waited, and has their turn.
+        assertEquals(listOf("Say hello to Mum"), reminded())
+        dao.setSnooze(mum, repo.today().toEpochDay() + 3)
+        nextDay(); assertEquals(emptyList<String>(), reminded())
+        // Both are up for it on the same day, and the user asked for this one.
+        nextDay(); dao.setNotified(bo, repo.today().toEpochDay() - 3, 1); dao.setSnooze(mum, repo.today().toEpochDay())
+        assertEquals(listOf("Say hello to Mum"), reminded())
+        nextDay()
+        assertEquals(listOf("Say hello to Bo"), reminded())
+        nextDay()
+        assertEquals(emptyList<String>(), reminded())
+    }
+
     /** What the check at nine does, at whatever hour the tests run. */
     private suspend fun morningCheck() { repo.sync(); Reminders(app).occasions(repo, app.clock.zone) }
 

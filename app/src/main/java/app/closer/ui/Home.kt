@@ -42,6 +42,7 @@ import app.closer.domain.near
 import app.closer.domain.nudge
 import app.closer.domain.on
 import app.closer.domain.plural
+import app.closer.domain.resting
 import app.closer.domain.shortDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,13 +93,14 @@ private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: (
     }
 }
 
-fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing counted" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "No visit" }; 0 -> "Today"; else -> plural(d, "day") }
+fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing counted" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "No visit" }; 0 -> "Today"; else -> plural(d, "day") }
 
 private fun PersonState.nearText(o: Occasion) = "${if (person.isGroup) o.title(o.person.name.substringBefore(' ')) else o.label} · ${o.on(status.today)}"
 
 @Composable
 private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
     val due = state.status.isDue
+    val invite = due && !resting(state.person, state.status)
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable { onOpen(state.person.id) }.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         RingAvatar(state, 56.dp)
@@ -110,8 +112,8 @@ private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
             if (near?.date == state.status.today) Text(state.nearText(near), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
             else if (state.toConfirm != null) Text("Did you meet?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
             else if (planned != null) Text("Planned: ${shortDate(planned.date, state.status.today)}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-            else if (due || state.waiting) Text(if (state.waiting) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (due) FontWeight.Medium else null, color = if (due) c.primary else c.onSurfaceVariant)
+            else if (invite || state.waiting) Text(if (state.waiting) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (invite) FontWeight.Medium else null, color = if (invite) c.primary else c.onSurfaceVariant)
             else if (near != null) Text(state.nearText(near), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))

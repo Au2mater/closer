@@ -117,7 +117,7 @@ fun PersonContent(
                     Text(state.person.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     // "They wrote" stays true even when a reply in a chat app went unseen.
                     val who = if (s.theyWroteLast) "They wrote " else ""
-                    Text(if (paused) "Paused" else if (everyday) "Everyday" else when (val d = s.daysSince) {
+                    Text(if (paused) "Paused" else if (everyday) "Everyday" else if (state.unknown) "Nothing seen yet" else when (val d = s.daysSince) {
                         null -> when (state.person.counts) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing counted in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "No visit in the past year" }
                         0 -> who.ifEmpty { when (state.person.counts) { Counts.ANY -> "In touch "; Counts.CALLS -> "Talked "; Counts.VISITS -> "Met " } } + "today"; else -> "$who${plural(d, "day")} ago"
                     },

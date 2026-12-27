@@ -35,6 +35,8 @@ data class PersonState(
     val planned get() = plans.firstOrNull()?.takeIf { it.date <= status.today.plusDays((if (person.everyday) person.togetherDays else person.goalDays).toLong()) }
     /** How many of a group have to take part before it counts. */
     val needed get() = if (person.isGroup && !person.oneForAll && !person.everyday) 2 else 1
+    /** Nothing was seen, and the app has not looked for a year yet: they may well be in touch in a way it cannot see. */
+    val unknown get() = events.isEmpty() && status.daysSince == null && person.created > historyStart(status.today).toEpochDay()
     val phone get() = watched.phones.firstOrNull()
     /** Whom to call or write: for a group, whoever of them was in touch last. */
     val lead: PersonState get() = members.sortedWith(compareBy({ it.person.everyday }, { -(it.status.last?.time ?: 0) })).let { m -> m.firstOrNull { it.phone != null } ?: m.firstOrNull() } ?: this

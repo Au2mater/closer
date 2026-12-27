@@ -161,10 +161,24 @@ class DomainTest {
             row("Reply", event(8, Kind.TEXT, Direction.IN).copy(source = Event.SMS)),
             row("Weekly", event(14)) { copy(goalDays = 7) },
             row("Yearly", event(364)) { copy(goalDays = 360) },
-            row("Resting", event(60)) { copy(snoozeUntil = now + 3) },
+            row("Resting", event(60)) { copy(snoozeUntil = now + 3) }, row("Ran out", event(20)) { copy(reminders = 2, lastNotified = now - 1) },
             row("Soon", event(8)), row("Later", event(1)),
             row("No goal") { copy(goalMode = GoalMode.NONE) }, row("Everyday") { copy(everydaySince = now) }, row("Paused") { copy(paused = true) })
         assertEquals(order.map { it.person.name }, order.reversed().sortedWith(byAction).map { it.person.name })
+    }
+
+    @Test fun restsAfterTheLastReminderUntilThereIsNews() {
+        val now = today.toEpochDay()
+        fun rests(daysAgo: Long, change: Person.() -> Person) = person().change().let { resting(it, check(it, event(daysAgo))) }
+        assertTrue(rests(20) { copy(reminders = 2, lastNotified = now - 1) })
+        assertTrue(rests(20) { copy(reminders = 1, lastNotified = now - 1, snoozeUntil = now + 2) })
+        // While the last one is still showing, between the two, and before any.
+        assertFalse(rests(20) { copy(reminders = 2, lastNotified = now) })
+        assertFalse(rests(20) { copy(reminders = 1, lastNotified = now - 1) })
+        assertFalse(rests(20) { this })
+        // Due again after contact since.
+        assertFalse(rests(14) { copy(reminders = 2, lastNotified = now - 20, snoozeUntil = null) })
+        assertFalse(rests(1) { copy(reminders = 2, lastNotified = now - 1) })
     }
 
     // Birthdays
