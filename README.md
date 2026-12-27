@@ -69,13 +69,13 @@ Requires Android 12 or newer.
 JDK 21 and the Android SDK (`local.properties` with `sdk.dir`).
 
     ./gradlew :app:testDebugUnitTest    # tests; screenshots land in app/build/screens
-    ./gradlew :app:assembleRelease      # needs relate.jks in the project root
+    ./gradlew :app:assembleRelease      # needs closer.jks in the project root
 
-The app was first called Relate. The app ID, code package and key keep that name (`app.relate`), because a new ID would install as a separate app without the history.
+The app ID in `app/build.gradle.kts` is older than the name Closer and has to stay: a new ID would install as a separate app without the history. The database file and the entry inside the key are called after it.
 
-`relate.jks` is the signing key and is not in git. An update only installs over the existing app if signed with the same key, so keep it safe. Raise `versionCode` and `versionName` for each release.
+`closer.jks` is the signing key and is not in git. An update only installs over the existing app if signed with the same key, so keep it safe. Raise `versionCode` and `versionName` for each release.
 
-GitHub can build it too: once a raised version is on `main`, or when *Actions > Release > Run workflow* is tapped, it runs the tests, signs the app and puts the APK under *Releases*. This needs the key as the Actions secret `RELATE_JKS`, in base64 (`base64 < relate.jks`). A secret cannot be read back, so it is no backup of the key.
+GitHub can build it too: once a raised version is on `main`, or when *Actions > Release > Run workflow* is tapped, it runs the tests, signs the app and puts the APK under *Releases*. This needs the key as the Actions secret `CLOSER_JKS`, in base64 (`base64 < closer.jks`). A secret cannot be read back, so it is no backup of the key.
 
 ## Layout
 

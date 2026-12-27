@@ -31,7 +31,7 @@
     </queries>
 
     <application
-        android:name=".RelateApp"
+        android:name=".CloserApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Closer"
@@ -51,7 +51,7 @@
             </intent-filter>
         </service>
         <receiver android:name=".notify.ReminderActions" android:exported="false" />
-        <!-- WorkManager starts on demand, configured in RelateApp. -->
+        <!-- WorkManager starts on demand, configured in CloserApp. -->
         <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup"
             android:exported="false" tools:node="merge">
             <meta-data android:name="androidx.work.WorkManagerInitializer" android:value="androidx.startup" tools:node="remove" />

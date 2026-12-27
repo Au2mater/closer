@@ -8,24 +8,28 @@ plugins {
 
 // Updates only install over the existing app when signed with the same key, so a release
 // build without the key must fail rather than fall back to a throwaway one.
-val keyFile = rootProject.file("relate.jks")
+val keyFile = rootProject.file("closer.jks")
+
+// Older than the name Closer. Never change it: the phone would take that for another app, without the history.
+val appId = "app.relate"
+val keyName = appId.substringAfterLast('.')
 
 android {
-    namespace = "app.relate"
+    namespace = "app.closer"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
-        applicationId = "app.relate"
+        applicationId = appId
         minSdk = 31
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.22"
+        versionCode = 23
+        versionName = "0.23"
     }
     signingConfigs {
         create("personal") {
             storeFile = keyFile
-            storePassword = "relate"
-            keyAlias = "relate"
-            keyPassword = "relate"
+            storePassword = keyName
+            keyAlias = keyName
+            keyPassword = keyName
         }
     }
     buildTypes { release { signingConfig = signingConfigs.getByName("personal") } }
