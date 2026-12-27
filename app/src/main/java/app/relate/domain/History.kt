@@ -13,7 +13,7 @@ data class Day(val date: LocalDate, val events: List<Event>) {
     }
 }
 
-/** How far back history is shown, and so how far back it can be added. */
+/** Nothing from before this day is kept, shown or can be added. */
 fun historyStart(today: LocalDate): LocalDate = today.minusMonths(12)
 
 /**

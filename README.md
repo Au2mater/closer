@@ -38,7 +38,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Reminders.** Two per goal, three days apart, then quiet until you are in touch or change the goal. The second offers *Less often*. *In 3 days* always brings one more.
 
-**History.** The last twelve months, one row a day with what mattered most: meeting, then talking, then writing. Tap a day to see the rest, or to delete what you noted. Months without contact keep their heading. Older contact still counts, it is just not listed, and *Caught up* goes back a year at most.
+**History.** The last twelve months, one row a day with what mattered most: meeting, then talking, then writing. Tap a day to see the rest, or to delete what you noted. Months without contact keep their heading. Nothing older is kept, read or can be added, so goals go up to 365 days. Someone without contact in that time shows as *More than a year ago*.
 
 **Pause.** Hides the days and stops reminders until you resume. History is kept.
 

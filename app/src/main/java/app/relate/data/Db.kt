@@ -187,6 +187,10 @@ abstract class RelateDao {
     abstract suspend fun events(personId: Long): List<Event>
     @Query("SELECT * FROM event ORDER BY time DESC")
     abstract suspend fun allEvents(): List<Event>
+    @Query("SELECT EXISTS (SELECT 1 FROM event WHERE time < :time)")
+    abstract suspend fun hasEventsBefore(time: Long): Boolean
+    @Query("DELETE FROM event WHERE time < :time")
+    abstract suspend fun deleteEventsBefore(time: Long)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(e: Event): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertAll(e: List<Event>)
     @Query("DELETE FROM event WHERE id = :id")

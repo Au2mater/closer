@@ -106,7 +106,7 @@ All of this is association. People who are well also find it easier to keep frie
 | Friends and family differ | Starting points for a close friend (14 days), family (30) and a friend (60). Our judgement. People can be kept [together](PLAN-groups-and-everyday.md) as a couple, family or circle | |
 | A plan is as good as a hello | A plan in the calendar takes the place of a reminder. Afterwards it asks whether you met, and takes no for an answer | |
 | Distance is a legitimate choice | Pause is one tap, asks nothing, hides the days and keeps the history | |
-| Care, not surveillance | No message content, no internet, no cloud backup | No app lock; old entries are kept for good |
+| Care, not surveillance | No message content, no internet, no cloud backup, nothing older than a year | No app lock |
 
 **On intervals:** research gives no right number of days. Any default is our judgement and should be easy to change.
 

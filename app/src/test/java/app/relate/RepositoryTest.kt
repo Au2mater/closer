@@ -554,6 +554,19 @@ class RepositoryTest {
         assertEquals(1, events(mum).size)
     }
 
+    @Test fun contactIsForgottenAfterAYear() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        dao.edit(mum) { copy(goalDays = 30) }
+        repo.log(mum, Kind.MEET, repo.today().minusDays(400)); repo.log(bo, Kind.CALL, repo.today().minusDays(400)); repo.log(bo, Kind.MEET, repo.today().minusDays(3))
+        calls = listOf(call("12345678", ago(500), 60, 2))
+        repo.sync()
+        assertEquals(0, events(mum).size)
+        // Still overdue, not starting afresh.
+        state(mum).status.let { assertNull(it.daysSince); assertTrue(it.isDue) }
+        assertEquals(1, events(bo).size)
+        assertEquals(repo.today().toEpochDay(), dao.person(bo)!!.created)
+    }
+
     /** A database as an earlier version left it on the phone, opened by this one. */
     private fun old(version: Int, vararg rows: String): Db {
         val file = app.getDatabasePath("old$version.db").apply { parentFile!!.mkdirs() }

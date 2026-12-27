@@ -108,6 +108,8 @@ class ScreensTest {
     @Test fun home() {
         var opened = 0L
         show("home", content = home(people) { opened = it })
+        rule.onNodeWithText("No visit").assertExists()
+        rule.onNodeWithText("Over a year").assertExists()
         rule.onNodeWithText("Sofie").performClick()
         assertEquals(3L, opened)
     }

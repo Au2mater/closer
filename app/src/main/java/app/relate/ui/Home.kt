@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.relate.R
+import app.relate.domain.Counts
 import app.relate.domain.PersonState
 import app.relate.domain.nudge
 import app.relate.domain.plural
@@ -80,7 +81,7 @@ private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: (
     }
 }
 
-fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else when (val d = status.daysSince) { null -> "Not yet"; 0 -> "Today"; else -> plural(d, "day") }
+fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "No visit" }; 0 -> "Today"; else -> plural(d, "day") }
 
 @Composable
 private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {

@@ -173,7 +173,7 @@ class DomainTest {
         val order = listOf(
             row("Reply", event(8, Kind.TEXT, Direction.IN).copy(source = Event.SMS)),
             row("Weekly", event(14)) { copy(goalDays = 7) },
-            row("Yearly", event(375)) { copy(goalDays = 365) },
+            row("Yearly", event(364)) { copy(goalDays = 360) },
             row("Resting", event(60)) { copy(snoozeUntil = now + 3) },
             row("Soon", event(8)), row("Later", event(1)),
             row("No goal") { copy(goalMode = GoalMode.NONE) }, row("Everyday") { copy(everydaySince = now) }, row("Paused") { copy(paused = true) })
@@ -270,7 +270,7 @@ class DomainTest {
     }
 
     @Test fun relaxingGivesALongerGoalAndRest() {
-        assertEquals(listOf(14, 30, 60, 90, 180, 365, 999), listOf(7, 14, 30, 60, 90, 180, 800).map(::relaxedDays))
+        assertEquals(listOf(14, 30, 60, 90, 180, 365, 365), listOf(7, 14, 30, 60, 90, 180, 800).map(::relaxedDays))
         val p = person(days = 14).copy(reminders = 2, lastNotified = today.toEpochDay() - 1)
         assertEquals(30 to null, relax(p, listOf(event(20)), today, zone).let { it.goalDays to it.snoozeUntil })
         val rested = relax(p, listOf(event(50)), today, zone)
@@ -296,6 +296,7 @@ class DomainTest {
         assertNull(warmUp(mum.first, listOf(mum, other(2, event(60)))))
         assertNull(warmUp(mum.first, listOf(mum, other(2, event(3)), other(3, event(0)))))
         assertNotNull(warmUp(mum.first, listOf(mum, other(2, event(3)), other(3, event(0, Kind.TEXT, Direction.IN)))))
+        assertNotNull(warmUp(mum.first, listOf(mum.first to check(mum.first.copy(created = 0)), other(2, event(3)))))
         val recent = person() to check(person(), event(40))
         assertNull(warmUp(recent.first, listOf(recent, other(2, event(3)))))
     }

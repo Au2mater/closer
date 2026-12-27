@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.relate.R
+import app.relate.domain.MAX_GOAL_DAYS
 import app.relate.domain.PersonState
 import app.relate.domain.Counts
 import app.relate.domain.GoalMode
@@ -83,7 +84,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     fun pickDays(from: String? = null, days: (Int) -> Int) {
         start = from
         if (p.everyday) act.everyday(false)
-        goal { copy(goalDays = days(goalDays).coerceIn(1, 999), goalMode = if (goalMode == GoalMode.NONE) GoalMode.MAX else goalMode) }
+        goal { copy(goalDays = days(goalDays).coerceIn(1, MAX_GOAL_DAYS), goalMode = if (goalMode == GoalMode.NONE) GoalMode.MAX else goalMode) }
     }
 
     Scaffold(topBar = { TopAppBar(title = { Text(p.name) }, navigationIcon = { BackButton(act.back) }) }) { inner ->
@@ -96,7 +97,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else if (mode == GoalMode.NONE) Text("No goal", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
                 else Stepper(plural(days, "day"), "Fewer days", "More days",
-                    if (days > 1) ({ pickDays { it - 1 } }) else null, if (days < 999) ({ pickDays { it + 1 } }) else null, big = true)
+                    if (days > 1) ({ pickDays { it - 1 } }) else null, if (days < MAX_GOAL_DAYS) ({ pickDays { it + 1 } }) else null, big = true)
                 Spacer(Modifier.height(16.dp))
                 if (!state.everydayViaGroup) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     if (isNew) for ((label, n) in starts)
@@ -111,7 +112,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 SwitchLine("Remind me to make time", null, p.togetherDays > 0) { act.together(if (it) TOGETHER_DAYS else 0) }
                 if (p.togetherDays > 0) Line("Every") {
                     Stepper(plural(p.togetherDays, "day"), "Fewer days", "More days",
-                        if (p.togetherDays > 1) ({ act.together(p.togetherDays - 1) }) else null, { act.together(p.togetherDays + 1) })
+                        if (p.togetherDays > 1) ({ act.together(p.togetherDays - 1) }) else null, if (p.togetherDays < MAX_GOAL_DAYS) ({ act.together(p.togetherDays + 1) }) else null)
                 }
             }
             if (p.isGroup) {

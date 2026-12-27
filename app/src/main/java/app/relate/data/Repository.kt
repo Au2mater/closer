@@ -9,6 +9,9 @@ import android.util.Log
 import app.relate.domain.Agenda
 import app.relate.domain.Channel
 import app.relate.domain.Counts
+import app.relate.domain.historyStart
+import app.relate.domain.date
+import app.relate.domain.MAX_GOAL_DAYS
 import app.relate.domain.Direction
 import app.relate.domain.Entry
 import app.relate.domain.Event
@@ -72,15 +75,26 @@ class Repository(
             for (s in sources) if (context.has(s.permission)) attempt(s.id) {
                 val key = "sync.${s.id}"
                 val started = clock.millis()
-                val since = ((dao.setting(key) ?: 0) - OVERLAP).coerceAtLeast(0)
+                val since = ((dao.setting(key) ?: 0) - OVERLAP).coerceAtLeast(yearAgo())
                 dao.insertAll(s.read(people, since))
                 dao.put(Setting(key, started))
             }
             dao.dropDuplicateTexts()
+            forgetOld()
             val old = clock.millis() - KEEP_UNKNOWN
             dao.pruneSenders(old)
             dao.pruneSightings(clock.millis() - KEEP_SIGHTINGS)
         }
+    }
+
+    private fun yearAgo() = historyStart(today()).atStartOfDay(clock.zone).toInstant().toEpochMilli()
+
+    /** Contact is kept for a year. Whoever loses their last one that way counts from a year ago, so they stay due instead of starting afresh. */
+    private suspend fun forgetOld() {
+        if (!dao.hasEventsBefore(yearAgo())) return
+        val start = historyStart(today())
+        for (s in states()) if (s.status.last?.date(clock.zone)?.isBefore(start) == true) dao.edit(s.person.id) { copy(created = minOf(created, start.toEpochDay())) }
+        dao.deleteEventsBefore(yearAgo())
     }
 
     private suspend fun readCalendar() {
@@ -164,7 +178,7 @@ class Repository(
 
     /** The invitation counts from the day it is switched on. */
     suspend fun setTogether(personId: Long, days: Int) = dao.edit(personId) {
-        copy(togetherDays = days.coerceIn(0, 999), snoozeUntil = null, lastNotified = if (togetherDays == 0) today().toEpochDay() else lastNotified)
+        copy(togetherDays = days.coerceIn(0, MAX_GOAL_DAYS), snoozeUntil = null, lastNotified = if (togetherDays == 0) today().toEpochDay() else lastNotified)
     }
 
     /** Everything from before they were seen every day. */

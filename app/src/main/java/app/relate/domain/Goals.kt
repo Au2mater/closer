@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit.DAYS
 
 data class Status(
     val last: Event?,
+    /** Null if there was nothing in the past year, which is as far back as the app looks. */
     val daysSince: Int?,
     val averageGap: Double?,
     val due: LocalDate?,
@@ -40,7 +41,7 @@ fun status(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Stat
     val seenSince = p.seenUntil != null && days.isNotEmpty() && days.first().toEpochDay() <= p.seenUntil
     return Status(
         last = last,
-        daysSince = listOfNotNull(days.firstOrNull(), p.seenUntil?.let(LocalDate::ofEpochDay)).maxOrNull()?.takeIf { !p.everyday }?.let { DAYS.between(it, today).toInt().coerceAtLeast(0) },
+        daysSince = listOfNotNull(days.firstOrNull(), p.seenUntil?.let(LocalDate::ofEpochDay)).maxOrNull()?.takeIf { !p.everyday && it >= historyStart(today) }?.let { DAYS.between(it, today).toInt().coerceAtLeast(0) },
         averageGap = if (recent.size < 2) null
             else DAYS.between(recent.last(), recent.first()).toDouble() / (recent.size - 1),
         due = dueDate(p, counted, zone),
@@ -111,9 +112,12 @@ fun shouldNotify(p: Person, s: Status, zone: ZoneId): Boolean {
 fun nextReminder(p: Person, s: Status) = if (answered(p, s)) 1 else p.reminders + 1
 
 /** The reminders ran out unanswered, so the goal may ask too much. */
-fun goalTooTight(p: Person, s: Status) = s.isDue && nextReminder(p, s) > MAX_REMINDERS
+fun goalTooTight(p: Person, s: Status) = p.goalDays < MAX_GOAL_DAYS && s.isDue && nextReminder(p, s) > MAX_REMINDERS
 
-fun relaxedDays(days: Int) = listOf(14, 30, 60, 90, 180, 365).firstOrNull { it >= days * 1.5 } ?: (days * 2).coerceAtMost(999)
+/** No contact from longer ago is kept. */
+const val MAX_GOAL_DAYS = 365
+
+fun relaxedDays(days: Int) = listOf(14, 30, 60, 90, 180, 365).firstOrNull { it >= days * 1.5 } ?: MAX_GOAL_DAYS
 
 /** A longer goal and a fresh start. Someone still due under it is left alone for one more round. */
 fun relax(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Person {
@@ -134,8 +138,8 @@ private const val CURRENT_DAYS = 30
  * long, the user already reached out to someone today, or nobody is current.
  */
 fun warmUp(p: Person, all: List<Pair<Person, Status>>): Person? {
-    val since = all.firstOrNull { it.first.id == p.id }?.second?.takeIf { it.isDue }?.daysSince ?: return null
-    if (since < maxOf(LONG_SILENCE_DAYS, p.goalDays * 2)) return null
+    val status = all.firstOrNull { it.first.id == p.id }?.second?.takeIf { it.isDue } ?: return null
+    if (status.daysSince != null && status.daysSince < maxOf(LONG_SILENCE_DAYS, p.goalDays * 2)) return null
     val others = all.filter { (o, s) -> o.id != p.id && !o.paused && !o.everyday && s.daysSince != null }
     if (others.any { (_, s) -> s.daysSince == 0 && !s.theyWroteLast }) return null
     return others.filter { (_, s) -> s.daysSince!! <= CURRENT_DAYS }.minByOrNull { (_, s) -> s.daysSince!! }?.first
