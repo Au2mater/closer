@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.relate.domain.PersonState
 import app.relate.domain.Sender
@@ -34,6 +35,8 @@ import app.relate.domain.nameLikeness
 @Composable
 fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, onImport: (Uri) -> Unit, onSetup: () -> Unit, onBack: () -> Unit) {
     var restoring by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(onExport) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onImport) }
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
@@ -45,6 +48,7 @@ fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, o
             Line("Access", onClick = onSetup)
             Line("Back up", onClick = { export.launch("closer-backup.json") })
             Line("Restore", onClick = { restoring = true })
+            Text("Closer $version", Modifier.padding(horizontal = 24.dp, vertical = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (restoring) AlertDialog(

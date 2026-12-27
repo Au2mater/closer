@@ -307,7 +307,11 @@ class ScreensTest {
     }
 
     @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false), {}, {}) }
-    @Test fun settings() = show("settings") { SettingsContent(18, {}, {}, {}, {}, {}) }
+    @Test fun settings() {
+        show("settings") { SettingsContent(18, {}, {}, {}, {}, {}) }
+        val version = rule.activity.run { packageManager.getPackageInfo(packageName, 0).versionName }
+        rule.onNodeWithText("Closer $version").assertExists()
+    }
     @Test fun inbox() {
         var linked: Long? = null
         show("inbox") { InboxContent(senders, people, { _, id -> linked = id }, {}, {}) }
