@@ -76,6 +76,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.log(ids, kind, date, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
         clearAnswered()
     }
+    /** False until Beeper has answered once. */
+    val beeperRead = dao.watchSetting("sync.${Event.BEEPER}").map { it != null }
     val agenda = repository.agenda.asStateFlow()
     val now get() = app.clock.millis()
     fun met(e: Entry, people: Collection<Long>) = run { repository.met(e, people); clearAnswered() }
@@ -100,7 +102,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         clearAnswered()
     }
     fun leave(groupId: Long, id: Long) = run { repository.leave(groupId, id); sync() }
-    fun link(s: Sender, personId: Long) = run { dao.link(s, personId); clearAnswered() }
+    fun link(s: Sender, personId: Long) = run { dao.link(s, personId); sync() }
     fun unlink(i: Identity) = run { repository.unlink(i) }
     fun ignore(s: Sender) = run { dao.ignore(s) }
     fun setHour(hour: Int) = run { DailyCheck.setHour(app, hour) }

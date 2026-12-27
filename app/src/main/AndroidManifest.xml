@@ -6,11 +6,14 @@
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Optional: only means something if Beeper is installed. Sending is not asked for. -->
+    <uses-permission android:name="com.beeper.android.permission.READ_PERMISSION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- So "Message" can open the chat app you last used with someone. -->
     <queries>
+        <provider android:authorities="com.beeper.api" />
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <package android:name="com.facebook.orca" />

@@ -31,7 +31,7 @@ Both come from one idea in sociology. Scott Feld (1981) called the things that b
 **Watch out for**
 
 - One person can vanish inside a group: you speak to Sofie for years and never to Jonas. We show it on the group's page (last contact per member) and do not nag.
-- Group chats are ignored today. A chat linked to a group could be shown, but should not close the ring: a message to twelve people is not contact with each.
+- What others write in a group chat is ignored. What you write counts for each person in it, up to ten people including you: a message to twelve is not contact with each.
 - We found no good research comparing closeness built one-on-one with closeness built in groups. A well-known observation is that one conversation holds about four people before it splits (Dunbar 1995).
 
 **In the code:** a group is a row in the `person` table with `isGroup` set, plus a `membership` table. Goals, pausing, Everyday and reminders therefore work for groups without a second system. Contact stays stored per person; `domain/Groups.kt` works out what a group shows.

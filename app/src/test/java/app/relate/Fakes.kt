@@ -13,7 +13,9 @@ class FakeProvider : ContentProvider() {
     override fun onCreate() = true
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor {
         val rows = answer(uri, selection, args)
-        return MatrixCursor(projection!!).apply { rows.forEach { r -> addRow(projection.map { require(it in r) { "No column $it for $uri" }; r[it] }) } }
+        // Like Beeper: without a choice, all columns.
+        if (projection == null) return MatrixCursor(rows.firstOrNull().orEmpty().keys.toTypedArray()).apply { rows.forEach { addRow(it.values) } }
+        return MatrixCursor(projection).apply { rows.forEach { r -> addRow(projection.map { require(it in r) { "No column $it for $uri" }; r[it] }) } }
     }
     override fun getType(uri: Uri): String? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null

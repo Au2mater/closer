@@ -93,7 +93,7 @@ fun PersonContent(
     var logging by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Event?>(null) }
     val lead = state.lead
-    val lastChat = lead.events.firstOrNull { it.kind == Kind.TEXT && it.channel != Channel.ANY }?.channel
+    val lastChat = lead.events.firstOrNull { it.kind == Kind.TEXT && it.channel != Channel.ANY }?.let { if (it.source == Event.BEEPER) Channel.BEEPER else it.channel }
     val phone = lead.phone
     val visits = state.person.counts == Counts.VISITS && !everyday
     val invite = s.isDue && !visits && state.planned == null
@@ -202,7 +202,8 @@ fun PersonContent(
                             row.second?.let { Text(it) }
                         }
                         if (row.third != null) IconButton(onClick = { deleting = same.first() }) { Glyph(R.drawable.ic_close, "Delete ${row.first}") }
-                        else if (same.size > 1) Text(plural(same.size, "time"))
+                        // Several messages say no more than one; several calls do.
+                        else if (same.size > 1 && same.first().kind == Kind.CALL) Text(plural(same.size, "time"))
                     }
                 }
             },

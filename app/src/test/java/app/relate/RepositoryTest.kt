@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import app.relate.data.Db
+import app.relate.data.READ_BEEPER
 import app.relate.domain.*
 import app.relate.notify.ReminderActions
 import app.relate.notify.Reminders
@@ -64,7 +65,7 @@ class RepositoryTest {
         assertEquals(3, events(mum).size)
     }
 
-    @Test fun readsPictureMessagesButNotGroups() = runBlocking {
+    @Test fun readsPictureMessagesAndWhatYouSendToGroups() = runBlocking {
         fun row(id: Long, days: Int, box: Int) = mapOf("_id" to id, "date" to ago(days) / 1000, "msg_box" to box)
         fun addr(a: String, type: Int) = mapOf("address" to a, "type" to type)
         mms = listOf(row(1, 2, 1), row(2, 3, 2), row(3, 1, 1), row(4, 1, 2))
@@ -73,7 +74,8 @@ class RepositoryTest {
             "3" to listOf(addr("12345678", 137), addr("me", 151), addr("87654321", 151)), "4" to listOf(addr("me", 137), addr("12345678", 151), addr("87654321", 151)))
         val mum = add(1)
         repo.sync()
-        assertEquals(listOf(Direction.IN, Direction.OUT), events(mum).map { it.direction })
+        // Newest first: one to several people, one received, one sent.
+        assertEquals(listOf(Direction.OUT, Direction.IN, Direction.OUT), events(mum).map { it.direction })
     }
 
     @Test fun laterAddedPersonGetsFullHistory() = runBlocking {
@@ -181,6 +183,86 @@ class RepositoryTest {
         repo.record(listOf(seen("Mum", ago(1) + 900, Channel.BEEPER), seen("Mum", ago(1), Channel.WHATSAPP), seen("Mum", ago(0), Channel.BEEPER)))
         repo.sync()
         assertEquals(listOf(Channel.BEEPER, Channel.WHATSAPP), events(mum).map { it.channel })
+    }
+
+    private var chats = listOf<Map<String, Any?>>()
+    private var members = mapOf<String, List<String>>()
+    private var messages = mapOf<String, List<Pair<Long, Boolean>>>()
+    private fun chat(room: String, title: String, protocol: String = "whatsapp", oneToOne: Int = 1) = mapOf("roomId" to room, "title" to title, "protocol" to protocol, "oneToOne" to oneToOne, "timestamp" to now)
+    /** Refuses to give rows to anyone who did not say which page they want. */
+    private fun beeper(newestFirst: Boolean = true) {
+        shadowOf(app).grantPermissions(READ_BEEPER)
+        fake("com.beeper.api") { uri, _, _ ->
+            val rows = messages[uri.getQueryParameter("roomIds")].orEmpty().sortedBy { if (newestFirst) -it.first else it.first }
+            val all = when (uri.path) {
+                "/chats" -> chats
+                "/contacts" -> members[uri.getQueryParameter("roomIds")].orEmpty().map { mapOf("displayName" to it, "itsMe" to if (it == "Me") 1 else 0) }
+                "/messages" -> rows.map { (time, mine) -> mapOf("timestamp" to time, "isSentByMe" to if (mine) 1 else 0, "text_content" to "secret") }
+                "/messages/count" -> return@fake listOf(mapOf("count" to rows.size))
+                else -> error("Unexpected $uri")
+            }
+            all.drop(uri.getQueryParameter("offset")!!.toInt()).take(uri.getQueryParameter("limit")!!.toInt())
+        }
+    }
+
+    @Test fun readsOnlyWhatYouSentThroughBeeper() = runBlocking {
+        chats = listOf(chat("a", "Mum"), chat("b", "Family", oneToOne = 0), chat("c", "Stranger"), chat("d", "Bo", "signal"))
+        messages = mapOf("a" to listOf(ago(1) to false, ago(3) to true, ago(400) to true), "b" to listOf(ago(1) to true), "c" to listOf(ago(1) to true))
+        val mum = add(1); val bo = add(2)
+        repo.sync()
+        assertEquals(0, events(mum).size) // Not allowed, or not installed.
+        beeper(); repo.sync(); repo.sync()
+        events(mum).single().let { assertEquals(listOf(ago(3), Direction.OUT, Channel.WHATSAPP), listOf(it.time, it.direction, it.channel)) }
+        assertEquals(0, events(bo).size)
+        // People you write to but do not follow are not asked about.
+        assertEquals(0, dao.senders().size)
+    }
+
+    @Test fun aMessageToASmallGroupCountsForAllInIt() = runBlocking {
+        fun strangers(n: Int) = (1..n).map { "Stranger $it" }
+        chats = listOf(chat("ten", "Family", oneToOne = 0), chat("eleven", "Football", oneToOne = 0))
+        members = mapOf("ten" to listOf("Me", "Mum", "Bo") + strangers(7), "eleven" to listOf("Me", "Mum", "Bo") + strangers(8))
+        messages = mapOf("ten" to listOf(ago(4) to true, ago(3) to false), "eleven" to listOf(ago(1) to true))
+        val mum = add(1); val bo = add(2)
+        val g = repo.group(mum, bo)!!
+        dao.edit(g) { copy(oneForAll = false) }
+        beeper(); repo.sync()
+        for (id in listOf(mum, bo)) assertEquals(listOf(ago(4)), events(id).map { it.time })
+        // Also for a group where one does not count for all.
+        assertEquals(4, state(g).status.daysSince)
+    }
+
+    @Test fun readsLongBeeperChatsInEitherOrder() = runBlocking {
+        chats = listOf(chat("a", "Mum"))
+        messages = mapOf("a" to (0..900).map { ago(0) - it * 12 * 3_600_000L to (it % 2 == 0) })
+        val mum = add(1)
+        for (newestFirst in listOf(true, false)) {
+            beeper(newestFirst); dao.forgetSync(); repo.sync()
+            // One a day for the past year.
+            assertTrue("${events(mum).size}", events(mum).size in 365..367)
+            events(mum).forEach { dao.deleteEvent(it.id) }
+        }
+    }
+
+    @Test fun beeperSignedOutIsReadLater() = runBlocking {
+        messages = mapOf("a" to listOf(ago(30) to true))
+        val mum = add(1)
+        beeper(); repo.sync()
+        chats = listOf(chat("a", "Mum")); repo.sync()
+        assertEquals(1, events(mum).size)
+    }
+
+    @Test fun aLinkedNameAlsoFindsWhatYouSentThroughBeeper() = runBlocking {
+        val mum = add(1)
+        chats = listOf(chat("a", "Mummy")); messages = mapOf("a" to listOf(ago(5) to true)); beeper()
+        repo.record(listOf(seen("Mummy", ago(2), Channel.BEEPER))); repo.sync()
+        assertEquals(0, events(mum).size)
+        dao.link(dao.senders().single(), mum); repo.sync()
+        assertEquals(listOf(Direction.IN, Direction.OUT), events(mum).map { it.direction })
+        repo.unlink(dao.people().single().identities.single { it.origin == Origin.USER }); repo.sync()
+        assertEquals(0, events(mum).size)
+        dao.link(dao.senders().single(), mum); repo.sync()
+        assertEquals(listOf(Direction.IN, Direction.OUT), events(mum).map { it.direction })
     }
 
     @Test fun aLongChatCallIsOneCall() = runBlocking {

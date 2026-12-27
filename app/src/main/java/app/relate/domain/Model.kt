@@ -139,6 +139,7 @@ data class Event(
         const val SMS = "sms"
         const val NOTIFICATION = "notification"
         const val MANUAL = "manual"
+        const val BEEPER = "beeper"
     }
 }
 

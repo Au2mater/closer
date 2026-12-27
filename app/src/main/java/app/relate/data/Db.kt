@@ -270,7 +270,7 @@ abstract class RelateDao {
         old.filter { key(it) !in newKeys }.forEach { deleteIdentity(it.id) }
         val added = fromContacts.filter { key(it) !in oldKeys }
         added.forEach { insert(it.copy(personId = p.id)) }
-        if (added.any { it.kind == IdentityKind.PHONE }) forgetSync()
+        if (added.any { it.kind != IdentityKind.EMAIL }) forgetSync()
         claimSenders()
     }
 
@@ -305,6 +305,7 @@ abstract class RelateDao {
         deleteUserName(sender.channel, sender.normalized)
         insert(app.relate.domain.identity(personId, IdentityKind.NAME, sender.name, Origin.USER, sender.channel))
         claimSenders()
+        forgetSync()
     }
 
     @Transaction
@@ -319,7 +320,8 @@ abstract class RelateDao {
             ?: insert(Sender(channel = identity.channel, name = identity.value, normalized = identity.normalized, lastSeen = latest))
         // Counted from now, so a slip can be mended before old names are cleared away.
         touchSender(id, now)
-        seen.forEach { insert(Sighting(senderId = id, kind = it.kind, direction = it.direction, time = it.time, sourceKey = it.sourceKey)) }
+        // The rest is read again once the name is linked.
+        seen.filter { it.source == Event.NOTIFICATION }.forEach { insert(Sighting(senderId = id, kind = it.kind, direction = it.direction, time = it.time, sourceKey = it.sourceKey)) }
     }
 
     @Transaction

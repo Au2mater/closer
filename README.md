@@ -14,8 +14,13 @@ Why it exists: the [manifesto](MANIFESTO.md), and the [evidence behind it](docs/
 |---|---|---|---|
 | Phone calls, SMS, MMS | yes | yes | yes |
 | WhatsApp, Messenger, Signal, Telegram, Beeper and others, RCS chats | yes, from notifications | only replies typed in the notification | no |
+| The same, if you use them through Beeper | as above | yes, if allowed | what you sent, as far as Beeper has it |
 
-Chat apps keep their messages private, so muted chats and messages you send there go unseen. Tap **Caught up** for those. Group chats and missed calls never count.
+Chat apps keep their messages private, so muted chats and messages you send there go unseen. Tap **Caught up** for those, or allow *Beeper* under *Access* if you use it. Missed calls never count.
+
+**Group chats.** What others write there never counts. What you write counts for everyone in it you follow, if the chat has at most ten people including you. This works for picture and group texts (MMS), and for chats through Beeper.
+
+**Beeper.** Optional, and only offered if it is installed. Closer reads when you wrote and to whom, not the text, and not what others send: that already comes in as notifications. Chats and members are matched by name; people you do not follow are ignored. Beeper calls this interface experimental. If it changes, everything else keeps working.
 
 **One person, many names.** Phone numbers and names linked in the phone's Contacts are used automatically. A chat name that matches nobody shows up under *Match chat names*; matching it also credits messages already seen.
 
@@ -23,7 +28,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Calls, meetings and messages.** A call or a meeting lasts the whole goal, a message half of it. A message never shortens what a call gave. *Average* goals count every day of contact alike.
 
-**Together with.** People who come as a couple, a family or a circle get one row and one goal. *One counts for all* suits couples and families; without it, only what you log for at least two of them together counts, such as a dinner, a group call or a message to all. Everyone keeps their own history, and can also have a goal of their own.
+**Together with.** People who come as a couple, a family or a circle get one row and one goal. *One counts for all* suits couples and families; without it, only what you log for at least two of them together counts, such as a dinner or a group call, or a message you send to a small group chat with them. Everyone keeps their own history, and can also have a goal of their own.
 
 **Everyday.** For people at home or at work: no days, no goal, and no new calls or messages stored. What was there is hidden and can be deleted. An optional invitation suggests making time for them. Setting a goal again starts from that day, and reads what the phone's own log still has.
 

@@ -37,10 +37,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.relate.R
+import app.relate.data.READ_BEEPER
 import app.relate.data.has
+import app.relate.data.hasBeeper
 import app.relate.notify.MessageListener
 
-data class SetupState(val phone: Boolean, val chats: Boolean, val battery: Boolean, val contacts: Boolean = phone, val calendar: Boolean = false) {
+data class SetupState(val phone: Boolean, val chats: Boolean, val battery: Boolean, val contacts: Boolean = phone, val calendar: Boolean = false,
+    /** Null if Beeper is not on this phone. */
+    val beeper: Boolean? = null) {
     val essentialsDone get() = phone && chats
 }
 
@@ -48,7 +52,7 @@ private val phoneAccess = listOfNotNull(READ_CONTACTS, READ_CALL_LOG, READ_SMS, 
 
 fun readSetup(c: Context) = SetupState(
     phone = phoneAccess.all(c::has), chats = MessageListener.enabled(c),
-    contacts = c.has(READ_CONTACTS), calendar = c.has(READ_CALENDAR),
+    contacts = c.has(READ_CONTACTS), calendar = c.has(READ_CALENDAR), beeper = if (c.hasBeeper()) c.has(READ_BEEPER) else null,
     battery = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName),
 )
 
@@ -66,7 +70,7 @@ private fun appInfo(c: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SET
 @SuppressLint("BatteryLife") // Installed by hand, not from Play, and the daily check depends on it.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SetupContent(state: SetupState, onChanged: () -> Unit, onBack: () -> Unit) {
+fun SetupContent(state: SetupState, beeperRead: Boolean, onChanged: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var helping by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -81,6 +85,8 @@ fun SetupContent(state: SetupState, onChanged: () -> Unit, onBack: () -> Unit) {
                 open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, MessageListener.component(context).flattenToString()))
             }
+            if (state.beeper != null) Step("Beeper", if (state.beeper && !beeperRead) "Allowed, but nothing could be read yet. Is Beeper signed in?"
+                else "Messages you send. When and to whom, never what you wrote.", state.beeper) { ask.launch(arrayOf(READ_BEEPER)) }
             Step("Calendar", "Plan time together, and note when you met", state.calendar) { ask.launch(arrayOf(READ_CALENDAR)) }
             Step("Run in background", "Keeps reminders on time", state.battery) {
                 open(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null)))

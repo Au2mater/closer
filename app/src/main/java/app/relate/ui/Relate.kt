@@ -71,7 +71,7 @@ fun Relate(model: MainViewModel) {
                     HomeContent(people?.filter { it.listed }, senders.size, setup.essentialsDone, setup.contacts, onAdd = { pick.launch(null) }, onOpen = { stack.add(PersonScreen(it)) },
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) })
                 }
-                entry<Setup> { SetupContent(rememberSetup(), onChanged = model::refresh, onBack = ::back) }
+                entry<Setup> { SetupContent(rememberSetup(), model.beeperRead.collectAsStateWithLifecycle(true).value, onChanged = model::refresh, onBack = ::back) }
                 entry<Settings> {
                     SettingsContent(hour, model::setHour, model::export, model::import, onSetup = { stack.add(Setup) }, onBack = ::back)
                 }

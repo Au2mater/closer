@@ -306,7 +306,11 @@ class ScreensTest {
         assertEquals(true, asked)
     }
 
-    @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false), {}, {}) }
+    @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false, beeper = false), false, {}, {}) }
+    @Test fun setupBeeperSilent() {
+        show("setup-beeper") { SetupContent(SetupState(true, true, true, beeper = true), false, {}, {}) }
+        rule.onNodeWithText("Allowed, but nothing could be read yet. Is Beeper signed in?").assertExists()
+    }
     @Test fun settings() {
         show("settings") { SettingsContent(18, {}, {}, {}, {}, {}) }
         val version = rule.activity.run { packageManager.getPackageInfo(packageName, 0).versionName }

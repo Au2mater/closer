@@ -15,6 +15,9 @@ import app.relate.domain.Watched
 import app.relate.domain.phoneDigits
 import app.relate.domain.samePhone
 
+/** A message to a group counts for each of them, up to ten people including the user. */
+internal const val MAX_OTHERS = 9
+
 /**
  * Somewhere past contact can be read from. Reading must be repeatable: the same moment always gets
  * the same source key.
@@ -76,16 +79,16 @@ class SmsMmsSource(private val cr: ContentResolver) : ContactSource {
         arrayOf(Telephony.Mms._ID, Telephony.Mms.DATE, Telephony.Mms.MESSAGE_BOX),
         "${Telephony.Mms.DATE} >= ? AND ${Telephony.Mms.MESSAGE_BOX} IN ($RECEIVED, $SENT)", arrayOf("${since / 1000}"), null)
         .map { Triple(getLong(0), getLong(1) * 1000, getInt(2)) }
-        .flatMap { (id, time, box) -> index.find(otherParty(id, box)).map { text(it, time, box) } }
+        .flatMap { (id, time, box) -> otherParties(id, box).flatMap(index::find).distinct().map { text(it, time, box) } }
 
-    /** Null for group messages; those are not contact with one person. */
-    private fun otherParty(mms: Long, box: Int): String? {
+    /** What someone else sends to a group is not contact with one person. */
+    private fun otherParties(mms: Long, box: Int): List<String?> {
         val addresses = cr.query(Uri.parse("content://mms/$mms/addr"), arrayOf("address", "type"), null, null, null)
             .map { getString(0) to getInt(1) }
         val to = addresses.filter { it.second == PDU_TO || it.second == PDU_CC }
-        return if (to.size > 1) null
-            else if (box == SENT) to.firstOrNull()?.first
-            else addresses.firstOrNull { it.second == PDU_FROM }?.first
+        return if (box == SENT) to.map { it.first }.takeIf { it.size <= MAX_OTHERS }.orEmpty()
+            else if (to.size > 1) emptyList()
+            else listOf(addresses.firstOrNull { it.second == PDU_FROM }?.first)
     }
 
     private fun text(person: Long, time: Long, box: Int): Event {

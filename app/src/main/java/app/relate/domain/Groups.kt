@@ -55,11 +55,11 @@ fun joinNames(names: List<String>): String {
 }
 
 /**
- * One counts for all: any contact with any member. Otherwise only what was logged for at least two of them together.
+ * One counts for all: any contact with any member. Otherwise only what at least two of them shared: something logged, or a message to a group chat.
  */
 private fun groupEvents(oneForAll: Boolean, byMoment: Map<Pair<String, String>, List<Event>>): List<Event> {
     val counted = if (oneForAll) byMoment.values
-        else byMoment.values.filter { same -> same.first().source == Event.MANUAL && same.distinctBy { it.personId }.size > 1 }
+        else byMoment.values.filter { same -> same.first().let { it.source == Event.MANUAL || it.kind == Kind.TEXT && it.direction == Direction.OUT } && same.distinctBy { it.personId }.size > 1 }
     return counted.map { it.first() }.sortedByDescending { it.time }
 }
 

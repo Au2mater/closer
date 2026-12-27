@@ -6,6 +6,7 @@ import androidx.room3.Room
 import androidx.work.Configuration
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import app.relate.data.AddressBook
+import app.relate.data.BeeperSource
 import app.relate.data.CallLogSource
 import app.relate.data.Db
 import app.relate.data.PhoneCalendar
@@ -29,7 +30,7 @@ class RelateApp : Application(), Configuration.Provider {
     val repository by lazy {
         val db = Room.databaseBuilder(this, Db::class.java, "relate.db").setDriver(AndroidSQLiteDriver()).build()
         Repository(this, db.dao(), AddressBook(contentResolver),
-            listOf(CallLogSource(contentResolver), SmsMmsSource(contentResolver)), PhoneCalendar(contentResolver), clock)
+            listOf(CallLogSource(contentResolver), SmsMmsSource(contentResolver), BeeperSource(contentResolver)), PhoneCalendar(contentResolver), clock)
     }
 
     override fun onCreate() {
