@@ -351,13 +351,14 @@ class DomainTest {
             at(day, Kind.TEXT, Direction.IN, 1), at(day, Kind.CALL, Direction.OUT, 2), at(day, Kind.MEET, Direction.UNKNOWN, 3),
             at(day.minusMonths(3), Kind.TEXT, Direction.IN, 4), at(day.minusMonths(3), Kind.TEXT, Direction.OUT, 5),
             at(day.minusMonths(12), Kind.CALL, Direction.IN, 6), at(day.minusMonths(12).minusDays(1), Kind.CALL, Direction.IN, 7))
-        fun of(e: List<Event>) = Person(id = 1, name = "Mum", created = 0).let { PersonState(Watched(it, emptyList()), e, status(it, e, day, zone), zone).history() }
+        fun of(e: List<Event>, everydaySince: java.time.LocalDate? = null) = Person(id = 1, name = "Mum", created = 0, everydaySince = everydaySince?.toEpochDay()).let { PersonState(Watched(it, emptyList()), e, status(it, e, day, zone), zone).history() }
         val all = of(events)
         assertEquals(13, all.size)
         assertEquals(listOf(1, 0, 0, 1), all.take(4).map { it.second.size })
         assertEquals(listOf("Met up", "Messaged", "They called"), all.flatMap { it.second }.map { it.describe() })
-        // Nothing from before the first contact, and nothing at all if that was too long ago.
-        assertEquals(4, of(events.take(5)).size)
+        // The whole year, also before the oldest contact, but nothing at all if that was too long ago.
+        assertEquals(13, of(events.take(5)).size)
+        assertEquals(3, of(events.take(3), day.minusMonths(2)).size)
         assertEquals(0, of(events.takeLast(1)).size)
     }
 }

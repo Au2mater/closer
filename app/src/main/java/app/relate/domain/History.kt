@@ -17,14 +17,15 @@ data class Day(val date: LocalDate, val events: List<Event>) {
 fun historyStart(today: LocalDate): LocalDate = today.minusMonths(12)
 
 /**
- * The last twelve months, newest first. Months without contact are there too, so a quiet time shows as one,
- * but none from before the first contact: the app cannot know about those.
+ * The last twelve months, newest first. Months without contact are there too, so a quiet time shows as one.
+ * For someone seen every day it starts when that did, since what came before is not shown. Empty if nothing happened at all.
  */
 fun PersonState.history(): List<Pair<YearMonth, List<Day>>> {
     val since = historyStart(status.today)
     val days = events.groupBy { it.date(zone) }.filterKeys { it >= since }.map { (date, all) -> Day(date, all) }
         .sortedByDescending { it.date }.groupBy { YearMonth.from(it.date) }
     if (days.isEmpty()) return emptyList()
+    val first = YearMonth.from(maxOf(since, person.everydaySince?.let(LocalDate::ofEpochDay) ?: since))
     return generateSequence(maxOf(YearMonth.from(status.today), days.keys.max())) { it.minusMonths(1) }
-        .takeWhile { it >= days.keys.min() }.map { it to days[it].orEmpty() }.toList()
+        .takeWhile { it >= first }.map { it to days[it].orEmpty() }.toList()
 }
