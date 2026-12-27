@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import app.relate.domain.*
 import app.relate.ui.*
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -59,7 +61,7 @@ class ScreensTest {
     }
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("build/screens/$name.png") }
     private fun home(people: List<PersonState>, ready: Boolean = true, canAdd: Boolean = ready, open: (Long) -> Unit = {}): @Composable () -> Unit =
-        { HomeContent(people, senders.size, ready, canAdd, {}, open, {}, {}, {}) }
+        { HomeContent(people, senders.size, ready, canAdd, {}, open, {}, {}, {}, false, {}) }
 
     @Composable
     private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
@@ -112,6 +114,18 @@ class ScreensTest {
         rule.onNodeWithText("Over a year").assertExists()
         rule.onNodeWithText("Sofie").performClick()
         assertEquals(3L, opened)
+    }
+    @Test fun homePulledDown() {
+        var updating by mutableStateOf(false)
+        rule.setContent { RelateTheme { HomeContent(people, 0, true, true, {}, {}, {}, {}, {}, updating) { updating = true } } }
+        rule.onNodeWithText("Mum").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(500)
+        captureScreenRoboImage("build/screens/home-updating.png")
+        assertEquals(true, updating)
+        updating = false
+        rule.mainClock.autoAdvance = true
+        shot("home-updated")
     }
     @Test fun homeDark() = show("home-dark", true, home(people))
     @Test fun empty() = show("empty", content = home(emptyList(), ready = false))

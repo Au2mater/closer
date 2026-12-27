@@ -47,6 +47,8 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **History.** The last twelve months, one row a day with what mattered most: meeting, then talking, then writing. Tap a day to see the rest, or to delete what you noted. Months without contact keep their heading, for the whole year. Nothing older is kept, read or can be added, so goals go up to 365 days. Someone without contact in that time shows as *More than a year ago*.
 
+**Updating.** Closer updates when opened and once a day before reminders. Pull down on the list to do it now.
+
 **Pause.** Hides the days and stops reminders until you resume. History is kept.
 
 **"They wrote last"** shows in the list only for ordinary texts, where your replies are visible to the app.

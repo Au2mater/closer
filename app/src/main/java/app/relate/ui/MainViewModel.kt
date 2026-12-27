@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -54,6 +56,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refresh() {
         today.value = repository.today()
         run { sync() }
+    }
+
+    /** Only while the user asked for it by pulling down; the app also updates by itself, quietly. */
+    val updating = MutableStateFlow(false)
+    fun update() {
+        if (updating.value) return
+        updating.value = true
+        today.value = repository.today()
+        run {
+            // Shown long enough to be seen, and for the spinner to notice that it started.
+            try { coroutineScope { launch { delay(600) }; sync() } } finally { updating.value = false }
+        }
     }
 
     fun add(picked: Uri, then: (Long, Boolean) -> Unit) = run {

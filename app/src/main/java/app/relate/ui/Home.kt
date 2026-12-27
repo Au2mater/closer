@@ -24,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import app.relate.domain.shortDate
 fun HomeContent(
     people: List<PersonState>?, unknown: Int, ready: Boolean, canAdd: Boolean,
     onAdd: () -> Unit, onOpen: (Long) -> Unit, onSetup: () -> Unit, onSettings: () -> Unit, onInbox: () -> Unit,
+    updating: Boolean, onUpdate: () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -56,11 +58,12 @@ fun HomeContent(
         when {
             people == null -> Unit
             people.isEmpty() -> Empty(ready, canAdd, onAdd, onSetup, Modifier.padding(inner))
-            else -> LazyColumn(Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = inner.calculateTopPadding(), bottom = inner.calculateBottomPadding() + 96.dp)) {
-                items(people, key = { it.person.id }) { PersonRow(it, onOpen) }
-                if (!ready) item { Quiet("Finish setup", onSetup) }
-                if (unknown > 0) item { Quiet("Match ${plural(unknown, "chat name")}", onInbox) }
+            else -> PullToRefreshBox(updating, onUpdate, Modifier.padding(top = inner.calculateTopPadding()).fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = inner.calculateBottomPadding() + 96.dp)) {
+                    items(people, key = { it.person.id }) { PersonRow(it, onOpen) }
+                    if (!ready) item { Quiet("Finish setup", onSetup) }
+                    if (unknown > 0) item { Quiet("Match ${plural(unknown, "chat name")}", onInbox) }
+                }
             }
         }
     }

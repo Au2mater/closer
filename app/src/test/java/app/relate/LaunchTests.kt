@@ -8,6 +8,8 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -156,6 +158,25 @@ class CalendarTest : LaunchTest() {
             rule.onNodeWithText("Event 2").performClick()
             rule.onNodeWithText("Not about them").performClick()
             rule.waitUntil(5000) { rule.onAllNodes(hasText("Event 2")).fetchSemanticsNodes().isEmpty() }
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class PullDownTest : LaunchTest() {
+    @Test fun pullingDownReadsWhatIsNew() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)
+        var calls = emptyList<Map<String, Any?>>()
+        fake("call_log") { _, _, _ -> calls }
+        runBlocking { app.repository.dao.add(Person(name = "Sofie", created = app.repository.today().toEpochDay()),
+            listOf(identity(0, IdentityKind.PHONE, "12345678", Origin.CONTACTS))) }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor(hasText("Over a year"))
+            eventually { runBlocking { app.repository.dao.setting("sync.calls") != null } }
+            calls = listOf(mapOf("number" to "12345678", "date" to System.currentTimeMillis() - 60_000, "duration" to 60, "type" to 2))
+            rule.onNodeWithText("Sofie").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
+            eventually { runBlocking { app.repository.dao.allEvents().size == 1 } }
+            eventually { rule.onAllNodes(hasText("Over a year")).fetchSemanticsNodes().isEmpty() }
         }
     }
 }
