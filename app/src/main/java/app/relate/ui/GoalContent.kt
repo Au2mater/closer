@@ -55,9 +55,6 @@ import app.relate.domain.plural
 /** A gentle default for making time with someone seen every day. Our judgement. */
 private const val TOGETHER_DAYS = 30
 
-/** Starting points for someone new. Our judgement, not research, which gives no right number. */
-private val starts = listOf("Close friend" to 14, "Family" to 30, "Friend" to 60)
-
 /** What the goal screen can do. */
 class GoalActions(
     val edit: (Person.() -> Person) -> Unit = {}, val everyday: (Boolean) -> Unit = {}, val together: (Int) -> Unit = {}, val deleteHistory: () -> Unit = {},
@@ -71,7 +68,6 @@ class GoalActions(
 @Composable
 fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonState>, isNew: Boolean, act: GoalActions) {
     val p = state.person
-    var start by rememberSaveable { mutableStateOf<String?>(null) }
     var more by rememberSaveable { mutableStateOf(false) }
     var linking by rememberSaveable { mutableStateOf(false) }
     var forgetting by rememberSaveable { mutableStateOf(false) }
@@ -82,8 +78,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     val days = p.goalDays
     /** A changed goal starts fresh. */
     fun goal(change: Person.() -> Person) = act.edit { change().copy(snoozeUntil = null, reminders = 0) }
-    fun pickDays(from: String? = null, days: (Int) -> Int) {
-        start = from
+    fun pickDays(days: (Int) -> Int) {
         if (p.everyday) act.everyday(false)
         goal { copy(goalDays = days(goalDays).coerceIn(1, MAX_GOAL_DAYS), goalMode = if (goalMode == GoalMode.NONE) GoalMode.MAX else goalMode) }
     }
@@ -101,11 +96,9 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                     if (days > 1) ({ pickDays { it - 1 } }) else null, if (days < MAX_GOAL_DAYS) ({ pickDays { it + 1 } }) else null, big = true)
                 Spacer(Modifier.height(16.dp))
                 if (!state.everydayViaGroup) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    if (isNew) for ((label, n) in starts)
-                        FilterChip(!p.everyday && start == label, { pickDays(label) { n } }, { Text(label) })
-                    else for (n in listOf(7, 14, 30, 90))
+                    for (n in listOf(7, 14, 30, 90))
                         FilterChip(!p.everyday && mode != GoalMode.NONE && days == n, { pickDays { n } }, { Text("$n") })
-                    FilterChip(p.everyday, { start = null; act.everyday(!p.everyday) }, { Text("Everyday") })
+                    FilterChip(p.everyday, { act.everyday(!p.everyday) }, { Text("Everyday") })
                 }
                 if (isNew) Button(onClick = act.back, Modifier.padding(top = 24.dp)) { Text("Done") }
             }
