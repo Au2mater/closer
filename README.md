@@ -26,9 +26,9 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **One person, many names.** Phone numbers and names linked in the phone's Contacts are used automatically. A chat name that matches nobody shows up under *Match chat names*; matching it also credits messages already seen.
 
-**Goals.** *At most*: due that many days after the last contact. *Average*: looks at the last four gaps, so close contact earns a longer break; always between half and double the goal.
+**Goals.** Someone is due that many days after the last contact. Turn off *Remind me to be in touch*, under *Edit > More options*, to have no goal: days and history are still kept, but they are never due. Birthdays have their own switch.
 
-**Calls, meetings and messages.** A call or a meeting lasts the whole goal, a message half of it. A message never shortens what a call gave. *Average* goals count every day of contact alike.
+**Calls, meetings and messages.** A call or a meeting lasts the whole goal, a message half of it. A message never shortens what a call gave.
 
 **Together with.** People who come as a couple, a family or a circle get one row and one goal. *One counts for all* suits couples and families; without it, only what you log for at least two of them together counts, such as a dinner or a group call, or a message you send to a small group chat with them. Everyone keeps their own history, and can also have a goal of their own.
 
@@ -36,10 +36,10 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Calendar.** Closer reads the calendar store that Samsung Calendar, Google Calendar and others share on the phone, so it needs no sign-in. It never writes to it.
 - *Plan* on someone's page makes a new event in your calendar app, or picks one coming up. Either way Closer remembers whom it is with; the title does not matter. A plan within one round of the goal takes the place of reminders.
-- When it is over, Closer asks *Did you meet?* in the app, and as a reminder if they are due. Nothing counts until you say so.
+- When it is over, Closer asks *Did you meet?* in the app, and as a reminder if they are due. Nothing counts until you say so. *No* is also the answer if the entry was not about them.
 - *Caught up → From calendar* turns an event from the past year into a meeting.
 - *Calendars*, there and under *Access*, chooses which ones are read. Your own are on from the start; those you can only view, such as one your partner shares or public holidays, are off until you turn them on. Whoever shares a calendar is not taken to be a guest in it.
-- Entries that name someone, or have them as a guest, are found by themselves. All-day entries and those with more than ten guests are not guessed at.
+- Entries that name someone, or have them as a guest, are found by themselves. If one is wrong, tap it on their page while it is still ahead and choose *Not with* and their name; that covers every time it repeats. All-day entries and those with more than ten guests are not guessed at.
 - Titles are read when needed and never stored. Only your answers are, by event number, and they are not part of a backup.
 
 **Birthdays.** Birthdays, anniversaries and other dates on someone's contact card show on their page, and in the list from a week before. On the day there is one reminder, at 9:00 and instead of any other about them, also for people you see every day. *Birthday reminder* turns this off for one person: right after adding them, or later under *Edit*. Closer only reads these dates; add or change them in the phone's Contacts.

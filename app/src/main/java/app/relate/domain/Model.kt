@@ -7,11 +7,16 @@ import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import androidx.room3.Relation
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 
 enum class Kind { CALL, TEXT, MEET }
 enum class Direction { OUT, IN, UNKNOWN }
-enum class GoalMode { MAX, AVERAGE, NONE }
+/** Whether there is a goal to be reminded of. Backups from before version 0.22 may say AVERAGE, a kind of goal there no longer is. */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+enum class GoalMode { @JsonNames("AVERAGE") MAX, NONE }
 
 /** Which kinds of contact reset the clock for a person. */
 enum class Counts { ANY, CALLS, VISITS }

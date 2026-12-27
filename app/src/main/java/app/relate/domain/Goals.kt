@@ -9,7 +9,6 @@ data class Status(
     val last: Event?,
     /** Null if there was nothing in the past year, which is as far back as the app looks. */
     val daysSince: Int?,
-    val averageGap: Double?,
     val due: LocalDate?,
     val today: LocalDate,
     /** Their message is the latest there is. */
@@ -27,23 +26,17 @@ fun Person.countsEvent(e: Event) = when (counts) {
     Counts.VISITS -> e.kind == Kind.MEET
 }
 
-/** How many recent gaps the "on average" goal looks at, including the one running now. */
-private const val AVERAGE_GAPS = 4
-
 /** Calls and meetings last the whole goal, a message half of it. Our judgement; research gives a direction, no number. */
 private fun lasts(kind: Kind, goal: Long) = if (kind == Kind.TEXT) (goal + 1) / 2 else goal
 
 fun status(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Status {
     val counted = visible(p, events, zone).filter { p.everyday || p.countsEvent(it) }.sortedByDescending { it.time }
     val days = counted.map { it.date(zone) }.distinct()
-    val recent = days.take(AVERAGE_GAPS + 1)
     val last = counted.firstOrNull()
     val seenSince = p.seenUntil != null && days.isNotEmpty() && days.first().toEpochDay() <= p.seenUntil
     return Status(
         last = last,
         daysSince = listOfNotNull(days.firstOrNull(), p.seenUntil?.let(LocalDate::ofEpochDay)).maxOrNull()?.takeIf { !p.everyday && it >= historyStart(today) }?.let { DAYS.between(it, today).toInt().coerceAtLeast(0) },
-        averageGap = if (recent.size < 2) null
-            else DAYS.between(recent.last(), recent.first()).toDouble() / (recent.size - 1),
         due = dueDate(p, counted, zone),
         today = today,
         theyWroteLast = last?.kind == Kind.TEXT && last.direction == Direction.IN && !seenSince,
@@ -54,12 +47,7 @@ fun status(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Stat
 fun visible(p: Person, events: List<Event>, zone: ZoneId) = if (p.everydaySince == null) events
     else events.filter { it.kind == Kind.MEET && it.date(zone).toEpochDay() >= p.everydaySince }
 
-/**
- * MAX: when the contact that lasts longest runs out.
- * AVERAGE: the day the average of the last few gaps would exceed the goal. A stretch of frequent
- * contact earns slack, a quiet stretch uses it up. Kept between half and double the goal, so it
- * never nags right after contact or goes quiet for too long.
- */
+/** When the contact that lasts longest runs out. */
 fun dueDate(p: Person, newestFirst: List<Event>, zone: ZoneId): LocalDate? {
     val seen = p.seenUntil?.let { LocalDate.ofEpochDay(it + p.goalDays) }
     return dueByContact(p, newestFirst, zone)?.let { if (seen == null) it else maxOf(it, seen) }
@@ -69,10 +57,7 @@ private fun dueByContact(p: Person, newestFirst: List<Event>, zone: ZoneId): Loc
     if (p.paused || p.everyday || p.goalMode == GoalMode.NONE) return null
     val goal = p.goalDays.toLong()
     if (newestFirst.isEmpty()) return LocalDate.ofEpochDay(p.created).plusDays(goal)
-    if (p.goalMode == GoalMode.MAX) return newestFirst.maxOf { it.date(zone).plusDays(lasts(it.kind, goal)) }
-    val window = newestFirst.map { it.date(zone) }.distinct().take(AVERAGE_GAPS)
-    val ideal = window.last().plusDays(goal * window.size)
-    return ideal.coerceIn(window.first().plusDays((goal + 1) / 2), window.first().plusDays(goal * 2))
+    return newestFirst.maxOf { it.date(zone).plusDays(lasts(it.kind, goal)) }
 }
 
 /**

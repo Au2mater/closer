@@ -127,7 +127,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 .ifEmpty { "Add the date to ${p.name} in Contacts" }, p.remindDates) { act.edit { copy(remindDates = it) } }
             if (!more) TextButton(onClick = { more = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("More options") }
             else {
-                if (!p.everyday && state.listed) Segments("Goal", listOf(GoalMode.MAX to "At most", GoalMode.AVERAGE to "Average", GoalMode.NONE to "None"), mode) { goal { copy(goalMode = it) } }
+                if (!p.everyday && state.listed) SwitchLine("Remind me to be in touch", null, mode != GoalMode.NONE) { goal { copy(goalMode = if (it) GoalMode.MAX else GoalMode.NONE) } }
                 if (!p.everyday && state.listed) Segments("What counts", listOf(Counts.ANY to "Anything", Counts.CALLS to "Calls", Counts.VISITS to "Visits"), p.counts) { goal { copy(counts = it) } }
                 if (!p.everyday && state.listed && p.counts == Counts.ANY && state.needed == 1) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
                 for (i in state.watched.identities.filter { it.origin == Origin.USER && it.kind == IdentityKind.NAME })

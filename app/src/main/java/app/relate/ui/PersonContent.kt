@@ -181,10 +181,7 @@ fun PersonContent(
                 }
             },
             confirmButton = { TextButton(onClick = { asking = false; onAnswer(p, present) }, enabled = present.isNotEmpty()) { Text("We met") } },
-            dismissButton = {
-                TextButton(onClick = { asking = false; onNotThem(p) }) { Text("Not about them") }
-                TextButton(onClick = { asking = false; onAnswer(p, null) }) { Text("No") }
-            },
+            dismissButton = { TextButton(onClick = { asking = false; onAnswer(p, null) }) { Text("No") } },
         )
     }
     state.plans.firstOrNull { it.entry.key == checking }?.let { n ->
@@ -193,7 +190,7 @@ fun PersonContent(
             title = { Text(n.entry.title.ifBlank { "Planned" }) },
             text = { Text("${shortDate(n.date, s.today)}, from your calendar. Until then Closer will not remind you, if it is soon enough for your goal.") },
             confirmButton = { TextButton(onClick = { checking = null }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { checking = null; onNotThem(n) }) { Text("Not about them") } },
+            dismissButton = { TextButton(onClick = { checking = null; onNotThem(n) }) { Text("Not with ${if (state.person.isGroup) "them" else state.person.name.substringBefore(' ')}") } },
         )
     }
     // Gone once its last entry is deleted, so it does not open by itself when there is a new one.

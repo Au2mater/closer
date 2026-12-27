@@ -160,7 +160,7 @@ class CalendarTest : LaunchTest() {
             activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
             waitFor(hasText("Event 2"))
             rule.onNodeWithText("Event 2").performClick()
-            rule.onNodeWithText("Not about them").performClick()
+            rule.onNodeWithText("Not with Sofie").performClick()
             rule.waitUntil(5000) { rule.onAllNodes(hasText("Event 2")).fetchSemanticsNodes().isEmpty() }
         }
     }

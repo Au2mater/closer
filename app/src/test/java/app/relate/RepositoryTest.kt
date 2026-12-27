@@ -891,6 +891,19 @@ class RepositoryTest {
         old.close()
     }
 
+    @Test fun updatingTurnsAverageGoalsIntoOrdinaryOnes() = runBlocking {
+        fun row(id: Int, mode: String) = "INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created) VALUES ($id, 0, '', 'x', '$mode', 21, 'ANY', 1, 0)"
+        val old = old(6, row(1, "AVERAGE"), row(2, "NONE"), row(3, "MAX"))
+        assertEquals(listOf(GoalMode.MAX, GoalMode.NONE, GoalMode.MAX), listOf(1L, 2L, 3L).map { old.dao().person(it)!!.goalMode })
+        assertEquals(21, old.dao().person(1)!!.goalDays)
+        old.close()
+    }
+
+    @Test fun anOldBackupWithAnAverageGoalCanBeRestored() = runBlocking {
+        repo.import("""{"version":3,"people":[{"id":1,"name":"Mum","goalMode":"AVERAGE","goalDays":21,"created":0},{"id":2,"name":"Bo","goalMode":"NONE","created":0}],"identities":[],"events":[],"memberships":[]}""")
+        assertEquals(listOf(GoalMode.MAX to 21, GoalMode.NONE to 14), listOf(1L, 2L).map { dao.person(it)!!.let { p -> p.goalMode to p.goalDays } })
+    }
+
     private suspend fun eventually(test: suspend () -> Boolean) {
         repeat(100) { if (test()) return; kotlinx.coroutines.delay(20) }
         fail("Did not happen within two seconds")

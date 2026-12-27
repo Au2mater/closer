@@ -23,7 +23,6 @@ fun every(days: Int) = if (days == 1) "every day" else "every $days days"
 
 fun Person.goalText() = if (everyday) (if (togetherDays > 0) "Make time ${every(togetherDays)}" else "You see each other anyway") else when (goalMode) {
     GoalMode.MAX -> every(goalDays)
-    GoalMode.AVERAGE -> every(goalDays) + " on average"
     GoalMode.NONE -> "no goal"
 }.replaceFirstChar { it.uppercase() }
 

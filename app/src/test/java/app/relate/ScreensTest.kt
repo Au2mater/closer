@@ -237,8 +237,11 @@ class ScreensTest {
         shot("goal-more")
         rule.onNodeWithText("Count messages I receive").performClick()
         assertEquals(null, saved().snoozeUntil)
-        rule.onNodeWithText("Average").performClick()
-        assertEquals(GoalMode.AVERAGE, saved().goalMode)
+        rule.onNodeWithText("Remind me to be in touch").performClick()
+        assertEquals(GoalMode.NONE, saved().goalMode)
+        shot("goal-no-reminders")
+        rule.onNodeWithText("Remind me to be in touch").performClick()
+        assertEquals(GoalMode.MAX, saved().goalMode)
         assertEquals(0, saved().reminders)
     }
 
@@ -313,6 +316,7 @@ class ScreensTest {
         show("person-did-you-meet") { page(mum.copy(toConfirm = plan("Lunch with Mum and Sofie", -1, 1, 3)), onAnswer = { _, who -> met = who }) }
         rule.onNodeWithText("Did you meet yesterday?").performClick()
         shot("did-you-meet")
+        rule.onNodeWithText("Not with", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Sofie").performClick()
         rule.onNodeWithText("We met").performClick()
         assertEquals(listOf(1L), met)
@@ -322,7 +326,7 @@ class ScreensTest {
         show("person-planned") { page(people[1].copy(plans = listOf(plan("Dinner with Jonas", 6, 2))), onNotThem = { wrong = it }) }
         rule.onNodeWithText("Dinner with Jonas").performClick()
         shot("planned")
-        rule.onNodeWithText("Not about them").performClick()
+        rule.onNodeWithText("Not with Jonas").performClick()
         assertEquals("Dinner with Jonas", wrong?.entry?.title)
     }
 

@@ -27,17 +27,6 @@ class DomainTest {
 
     @Test fun noGoalIsNeverDue() = assertFalse(check(person(GoalMode.NONE), event(900)).isDue)
 
-    @Test fun averageGoalRewardsFrequentContact() {
-        // Three quick contacts earn slack beyond ten days, up to double.
-        val busy = check(person(GoalMode.AVERAGE), event(12), event(13), event(14), event(15))
-        assertFalse(busy.isDue)
-        assertEquals(8, busy.daysUntilDue)
-        // A quiet stretch uses it up: due after half the goal.
-        val quiet = check(person(GoalMode.AVERAGE), event(5), event(40), event(80), event(120))
-        assertTrue(quiet.isDue)
-        assertFalse(check(person(GoalMode.AVERAGE), event(4), event(40), event(80), event(120)).isDue)
-    }
-
     @Test fun aMessageLastsHalfAsLongAsACall() {
         assertEquals(4, check(person(), event(1, Kind.TEXT)).daysUntilDue)
         assertEquals(9, check(person(), event(1, Kind.CALL)).daysUntilDue)
@@ -65,8 +54,6 @@ class DomainTest {
         assertFalse(shouldNotify(later, check(later, event(2, Kind.MEET)), zone))
         assertFalse(shouldNotify(later.copy(lastNotified = d), s, zone))
     }
-
-    @Test fun averageGap() = assertEquals(7.0, check(person(), event(1), event(8), event(15)).averageGap!!, 0.01)
 
     @Test fun onlyWhatCountsResetsTheClock() {
         val events = arrayOf(event(1, Kind.TEXT, Direction.IN), event(3, Kind.TEXT), event(5, Kind.CALL), event(20, Kind.MEET))

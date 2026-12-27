@@ -34,9 +34,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class, Membership::class],
-    version = 6,
+    version = 7,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
-        AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class), AutoMigration(from = 5, to = 6)],
+        AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class), AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7, spec = NoAverageGoals::class)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): RelateDao
@@ -46,6 +47,12 @@ abstract class Db : RoomDatabase() {
 class CirclesCountMoreThanVisits : AutoMigrationSpec {
     override suspend fun onPostMigrate(connection: SQLiteConnection) =
         connection.execSQL("UPDATE person SET counts = 'ANY' WHERE isGroup = 1 AND oneForAll = 0 AND counts = 'VISITS'")
+}
+
+/** Until version 0.22 a goal could also be an average over the last few times. */
+class NoAverageGoals : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) =
+        connection.execSQL("UPDATE person SET goalMode = 'MAX' WHERE goalMode = 'AVERAGE'")
 }
 
 @Dao
