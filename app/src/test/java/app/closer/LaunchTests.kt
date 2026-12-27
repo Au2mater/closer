@@ -80,6 +80,26 @@ class OpenedFromReminderTest : LaunchTest() {
 }
 
 @RunWith(RobolectricTestRunner::class)
+class SaidHelloTest : LaunchTest() {
+    @Test fun comingBackFromTheChatClosesTheRing() {
+        val dao = app.repository.dao
+        val day = app.repository.today().toEpochDay()
+        val id = runBlocking { dao.add(Person(name = "Mum", created = day - 30), listOf(identity(0, IdentityKind.PHONE, "12345678", Origin.CONTACTS))) }
+        ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, id)).use { activity ->
+            waitFor(hasContentDescription("Message"))
+            rule.onNodeWithContentDescription("Message").performClick()
+            eventually { org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.action == Intent.ACTION_SENDTO }
+            activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+            activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            waitFor(hasText("Did you say hello to Mum?"))
+            rule.onNodeWithText("Yes").performClick()
+            waitFor(hasText("In touch today"))
+        }
+        assertEquals(Kind.TEXT to Direction.OUT, runBlocking { dao.events(id).single().let { it.kind to it.direction } })
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
 class GroupingTest : LaunchTest() {
     @Test fun twoPeopleBecomeOneRowAndSeparateAgain() {
         val dao = app.repository.dao

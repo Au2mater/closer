@@ -49,6 +49,9 @@ fun Context.has(permission: String) = checkSelfPermission(permission) == Package
 data class Backup(val version: Int, val people: List<Person>, val identities: List<Identity>, val events: List<Event>,
     val memberships: List<Membership> = emptyList())
 
+/** A tap on Message, and when. */
+data class Hello(val id: Long, val at: Long)
+
 class Repository(
     private val context: Context,
     val dao: CloserDao,
@@ -119,6 +122,21 @@ class Repository(
             if (s.id == Event.BEEPER) dao.insertLatest(found) else dao.insertAll(found)
             dao.put(Setting(key, started))
         }
+    }
+
+    /** The user went off to write to this person. Where they write may be out of sight, so it is asked about afterwards. */
+    suspend fun messaging(id: Long) {
+        if (states().firstOrNull { it.person.id == id }?.person?.everyday == false) dao.put(Setting("$HELLO$id", clock.millis()))
+    }
+    suspend fun wentToWrite() = dao.settings("$HELLO%").isNotEmpty()
+
+    /** Whom to ask about, if nothing was seen since. Each is asked about once, and not after two days. */
+    suspend fun takeHello(): Hello? {
+        val all = dao.settings("$HELLO%").map { Hello(it.key.removePrefix(HELLO).toLong(), it.value) }
+        dao.pruneSettings("$HELLO%", Long.MAX_VALUE)
+        val last = all.maxByOrNull { it.at }?.takeIf { it.at > clock.millis() - 2 * DAY } ?: return null
+        val p = dao.person(last.id) ?: return null
+        return last.takeIf { !p.everyday && dao.events(p.id).none { it.time >= last.at } }
     }
 
     private suspend fun recorded() = dao.unrecorded().toSet().let { skip -> dao.people().filterNot { it.person.id in skip } }
@@ -274,7 +292,7 @@ class Repository(
         require(b.version in 1..3) { "Unknown backup version" }
         // Older ones set every circle to visits only, like the database did.
         val people = b.people.map { if (b.version < 3 && it.isGroup && !it.oneForAll) it.copy(counts = Counts.ANY) else it }
-        changing.withLock { dao.replaceAll(people, b.identities, b.events, b.memberships); dates.value = emptyMap(); agenda.update { it.copy(answers = emptyMap()) } }
+        changing.withLock { dao.pruneSettings("$HELLO%", Long.MAX_VALUE); dao.replaceAll(people, b.identities, b.events, b.memberships); dates.value = emptyMap(); agenda.update { it.copy(answers = emptyMap()) } }
     }
 
     private suspend fun attempt(what: String, block: suspend () -> Unit) = try { block() }
@@ -286,6 +304,7 @@ class Repository(
         const val DAY = 24 * 3600_000L
         const val YEAR = 365 * DAY
         const val GIVE_UP = DAY / 96
+        const val HELLO = "hello."
         const val NEW_FOR = "creating.for"
         const val NEW_AFTER = "creating.after"
         const val NEW_AT = "creating.at"

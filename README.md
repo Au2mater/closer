@@ -18,6 +18,8 @@ Why it exists: the [manifesto](MANIFESTO.md), and the [evidence behind it](docs/
 
 Chat apps keep their messages private, so muted chats and messages you send there go unseen. Tap **Caught up** for those, or allow *Beeper* under *Access* if you use it. Missed calls never count.
 
+**Message.** Opens the chat with that person in the app you last wrote in: WhatsApp, Signal, Telegram and Viber, if they added themselves to the contact card. Others open at their front page, and without a chat app it is an ordinary text. Come back within two days with nothing seen meanwhile, and Closer asks once: *Did you say hello?* *Yes* counts as a message from you.
+
 **Group chats.** What others write there never counts. What you write counts for everyone in it you follow, if the chat has at most ten people including you. This works for picture and group texts (MMS), and for chats through Beeper.
 
 **Access.** Everything Closer reads can be turned off and on under *Settings > Access*. Off, it is no longer read, and what came from it can be deleted as well. Android's own permission stays, so turning it on again asks nothing; it can be taken away in the phone's settings.
@@ -46,7 +48,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Order.** Whoever you can act on now is at the top: a birthday today, until you were in touch, then a *Did you meet?* to answer, then due and waiting for your reply, then latest compared to their goal. Below them, without the invitation, those you asked to be reminded of later and those whose reminders ran out, then the rest by when they are due.
 
-**Reminders.** One person a day at most; if more are due, the next one has their turn the day after. Two per goal, at least three days apart, then quiet until you are in touch or change the goal. The second offers *Less often*. *In 3 days* always brings one more.
+**Reminders.** One person a day at most; if more are due, the next one has their turn the day after. Two per goal, at least three days apart, then quiet until you are in touch or change the goal. A reminder offers *Message* first and *Call* next to it, unless the goal asks for calls or visits. The second one offers *Less often*. *In 3 days* shows where there is room for it, and always brings one more.
 
 **History.** The last twelve months, one row a day with what mattered most: meeting, then talking, then writing. Tap a day to see the rest, or to delete what you noted. Months without contact keep their heading, for the whole year. Nothing older is kept, read or can be added, so goals go up to 365 days. Someone new shows as *Nothing seen yet* until there is something. Someone without contact in that time shows as *More than a year ago*, or as *Nothing counted* if there is something in the history that does not count toward the goal.
 
@@ -69,6 +71,7 @@ Requires Android 12 or newer.
 JDK 21 and the Android SDK (`local.properties` with `sdk.dir`).
 
     ./gradlew :app:testDebugUnitTest    # tests; screenshots land in app/build/screens
+    ./gradlew :app:assembleDebug        # "Closer test", installs beside the real app with its own data
     ./gradlew :app:assembleRelease      # needs closer.jks in the project root
 
 The app ID in `app/build.gradle.kts` is older than the name Closer and has to stay: a new ID would install as a separate app without the history. The database file and the entry inside the key are called after it.

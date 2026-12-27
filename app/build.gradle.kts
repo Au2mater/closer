@@ -23,6 +23,7 @@ android {
         targetSdk = 36
         versionCode = 23
         versionName = "0.23"
+        manifestPlaceholders["appLabel"] = "Closer"
     }
     signingConfigs {
         create("personal") {
@@ -32,7 +33,14 @@ android {
             keyPassword = keyName
         }
     }
-    buildTypes { release { signingConfig = signingConfigs.getByName("personal") } }
+    buildTypes {
+        release { signingConfig = signingConfigs.getByName("personal") }
+        // Installs beside the real app, with data of its own.
+        debug {
+            applicationIdSuffix = ".test"
+            manifestPlaceholders["appLabel"] = "Closer test"
+        }
+    }
     buildFeatures { compose = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true

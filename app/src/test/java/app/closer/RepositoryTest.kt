@@ -21,6 +21,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import app.closer.notify.MessageActivity
+import app.closer.notify.chat
+import app.closer.notify.ways
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
@@ -518,7 +521,10 @@ class RepositoryTest {
     @Test fun doneAndSnoozeButtons() = runBlocking {
         calls = listOf(call("12345678", ago(20), 60, 2))
         val mum = add(1)
+        // Writing would not count, so there is room to be asked later.
+        dao.edit(mum) { copy(counts = Counts.CALLS) }
         dailyCheck()
+        assertEquals(listOf("Call", "Caught up", "In 3 days"), shown.single().actions.map { it.title })
         fun press(label: String) {
             shadowOf(shown.single().actions.first { it.title == label }.actionIntent).savedIntent
                 .let { ReminderActions().onReceive(app, Intent(it)) }
@@ -531,11 +537,57 @@ class RepositoryTest {
         eventually { events(mum).first().source == Event.MANUAL && shown.isEmpty() }
     }
 
+    @Test fun messageOpensTheChatItself() = runBlocking {
+        val type = "vnd.android.cursor.item/vnd.com.whatsapp.profile"
+        contacts = listOf(FakeContact(1, "Mum", listOf("+45 12 34 56 78"), chats = mapOf(type to 77)))
+        val mum = add(1)
+        fun ways() = runBlocking { state(mum).chat.ways(app) }
+        assertEquals(listOf("smsto:+45 12 34 56 78"), ways().map { it.data!!.schemeSpecificPart.let { s -> "smsto:$s" } })
+        repo.record(listOf(seen("Mum", ago(20), Channel.WHATSAPP)))
+        // Not installed (any more), so back to a text message.
+        assertEquals(1, ways().size)
+        val main = android.content.ComponentName("com.whatsapp", "Main")
+        shadowOf(app.packageManager).run { addActivityIfNotPresent(main)
+            addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }) }
+        assertEquals(listOf("content://com.android.contacts/data/77", "https://wa.me/4512345678", null), ways().take(3).map { it.dataString })
+        assertEquals(type, ways().first().type)
+        assertEquals(setOf("com.whatsapp"), ways().take(3).map { it.`package` ?: it.component?.packageName }.toSet())
+        // Without a country the link would go to someone else.
+        contacts = listOf(FakeContact(1, "Mum", listOf("12345678"))); repo.sync()
+        dao.people().single().identities.filter { it.value.startsWith("+") }.let { assertEquals(0, it.size) }
+        assertFalse(ways().any { it.dataString.orEmpty().startsWith("https") || it.type != null })
+    }
+
+    @Test fun asksOnceWhetherYouSaidHello() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        assertNull(repo.takeHello())
+        repo.messaging(mum)
+        assertEquals(mum, repo.takeHello()!!.id)
+        assertNull(repo.takeHello())
+        // Seen after all, too long ago, or nobody's business.
+        repo.messaging(mum); repo.log(mum, Kind.TEXT, repo.today()); assertNull(repo.takeHello())
+        dao.put(Setting("hello.$mum", ago(3))); assertNull(repo.takeHello())
+        repo.setEveryday(bo, true); repo.messaging(bo); assertFalse(repo.wentToWrite())
+        // After it, everything goes on as before.
+        repo.setEveryday(bo, false); dao.put(Setting("hello.$bo", ago(1))); assertEquals(bo, repo.takeHello()!!.id)
+    }
+
+    @Test fun messageOnAReminderIsRememberedAndTakesItDown() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1)
+        dailyCheck()
+        val tap = shadowOf(shown.single().actions.first().actionIntent).savedIntent
+        org.robolectric.Robolectric.buildActivity(MessageActivity::class.java, tap).create().get().let { assertTrue(it.isFinishing) }
+        assertEquals(Intent.ACTION_SENDTO, shadowOf(app).nextStartedActivity.action)
+        eventually { repo.wentToWrite() && shown.isEmpty() }
+        assertEquals(mum, repo.takeHello()!!.id)
+    }
+
     @Test fun lastReminderOffersLessOften() = runBlocking {
         calls = listOf(call("12345678", ago(20), 60, 2))
         val mum = add(1)
         dailyCheck()
-        assertEquals("In 3 days", shown.single().actions.last().title)
+        assertEquals(listOf("Message", "Call", "Caught up"), shown.single().actions.map { it.title })
         dao.setNotified(mum, repo.today().toEpochDay() - 3, 1)
         dailyCheck()
         assertEquals(2, dao.person(mum)!!.reminders)
@@ -781,8 +833,8 @@ class RepositoryTest {
         // One reminder for both, and "Caught up" goes to the one last spoken to.
         dailyCheck()
         assertEquals(setOf("Say hello to Bo & Mum"), shown.map { it.extras.getString(Notification.EXTRA_TITLE) }.toSet())
-        assertEquals("Call Bo", shown.single().actions.first().title)
-        ReminderActions().onReceive(app, Intent(shadowOf(shown.single().actions[1].actionIntent).savedIntent))
+        assertEquals("Call Bo", shown.single().actions[1].title)
+        ReminderActions().onReceive(app, Intent(shadowOf(shown.single().actions[2].actionIntent).savedIntent))
         eventually { events(bo).size == 2 && shown.isEmpty() }
         assertEquals(0, events(mum).size)
 

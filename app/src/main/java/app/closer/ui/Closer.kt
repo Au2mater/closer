@@ -29,6 +29,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.closer.domain.warmUp
+import app.closer.notify.openFirst
 import app.closer.notify.planIntent
 import kotlinx.serialization.Serializable
 
@@ -50,6 +51,7 @@ fun Closer(model: MainViewModel) {
     val opened by model.opened.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
     val off by model.off.collectAsStateWithLifecycle()
+    val hello by model.hello.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -91,7 +93,7 @@ fun Closer(model: MainViewModel) {
                 entry<Inbox> { InboxContent(senders, people.orEmpty().filterNot { it.person.isGroup }, model::link, model::ignore, onBack = ::back) }
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        PersonContent(p, warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
+                        PersonContent(p, onMessage = { model.messaging(it) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
                             onAnswer = { plan, who -> model.answer(plan, key.id, who) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
                             onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
@@ -122,6 +124,10 @@ fun Closer(model: MainViewModel) {
                     } ?: Gone(::back)
                 }
             })
+            // Goes away by itself if it turns up meanwhile.
+            hello?.let { h -> people?.firstOrNull { it.person.id == h.id }?.takeIf { p -> p.events.none { it.time >= h.at } }?.let { p ->
+                HelloDialog(p.person.name) { yes -> model.saidHello(h, yes) }
+            } }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     }

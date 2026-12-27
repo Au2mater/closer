@@ -74,7 +74,9 @@ import app.closer.domain.Plan
 import app.closer.domain.shortDate
 import app.closer.domain.every
 import app.closer.notify.callIntent
-import app.closer.notify.textIntent
+import app.closer.notify.ChatWith
+import app.closer.notify.chat
+import app.closer.notify.possible
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -84,7 +86,7 @@ private const val DAY = 86_400_000L
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonContent(
-    state: PersonState, warmUp: Person?, onOpen: (Long) -> Unit, onPause: (Boolean) -> Unit, onRelax: () -> Unit,
+    state: PersonState, onMessage: (ChatWith) -> Unit, warmUp: Person?, onOpen: (Long) -> Unit, onPause: (Boolean) -> Unit, onRelax: () -> Unit,
     onAnswer: (Plan, List<Long>?) -> Unit, onNotThem: (Plan) -> Unit, onPlan: () -> Unit, onFromCalendar: () -> Unit,
     onLog: (Kind, LocalDate, List<Long>) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit,
 ) {
@@ -95,7 +97,6 @@ fun PersonContent(
     var logging by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Event?>(null) }
     val lead = state.lead
-    val lastChat = lead.events.firstOrNull { it.kind == Kind.TEXT && it.channel != Channel.ANY }?.let { if (it.source == Event.BEEPER) Channel.BEEPER else it.channel }
     val phone = lead.phone
     val visits = state.person.counts == Counts.VISITS && !everyday
     val invite = s.isDue && !visits && state.planned == null
@@ -103,7 +104,9 @@ fun PersonContent(
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
     var checking by rememberSaveable { mutableStateOf<String?>(null) }
-    val message = lastChat?.let { chatApp(context, it) } ?: phone?.let(::textIntent)
+    val chat = state.chat.takeIf { it.possible(context) }
+    // A small hello is enough to begin, unless the goal asks for a call.
+    val write = chat != null && state.person.counts == Counts.ANY
 
     Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }, actions = {
         if (!paused) IconButton(onClick = { onPause(true) }) { Glyph(R.drawable.ic_pause, "Pause") }
@@ -125,9 +128,11 @@ fun PersonContent(
                     if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
                     else AssistChip(onGoal, { Text(state.goalText()) }, Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(if (phone != null && message != null && !paused) 16.dp else 24.dp)) {
-                        if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite) { open(context, callIntent(phone)) }
-                        if (message != null) Action(R.drawable.ic_chat, "Message", invite && phone == null) { open(context, message) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (phone != null && chat != null && !paused) 16.dp else 24.dp)) {
+                        val call = @Composable { if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { open(context, callIntent(phone)) } }
+                        if (!write) call()
+                        if (chat != null) Action(R.drawable.ic_chat, "Message", invite && (write || phone == null)) { onMessage(chat) }
+                        if (write) call()
                         if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
                         Action(R.drawable.ic_check, if (everyday) "Made time" else "Caught up") { logging = true }
                     }
@@ -245,8 +250,14 @@ private fun Action(icon: Int, label: String, strong: Boolean = false, onClick: (
     Text(label, Modifier.padding(top = 6.dp).clearAndSetSemantics {}, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
 }
 
-private fun chatApp(context: Context, channel: Channel): Intent? =
-    if (channel == Channel.SMS) null else channel.packages.firstNotNullOfOrNull { context.packageManager.getLaunchIntentForPackage(it) }
+/** Once, after going off to write: chat apps do not show Closer what was sent. */
+@Composable
+fun HelloDialog(name: String, onAnswer: (Boolean) -> Unit) = AlertDialog(
+    onDismissRequest = { onAnswer(false) },
+    title = { Text("Did you say hello to $name?") },
+    confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text("Yes") } },
+    dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text("Not yet") } },
+)
 
 fun open(context: Context, intent: Intent) = try { context.startActivity(intent) }
     catch (e: ActivityNotFoundException) { Toast.makeText(context, "No app on this phone can do that.", Toast.LENGTH_LONG).show() }

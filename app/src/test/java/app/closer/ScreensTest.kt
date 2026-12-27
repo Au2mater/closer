@@ -68,7 +68,7 @@ class ScreensTest {
     @Composable
     private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
         warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}, onAnswer: (Plan, List<Long>?) -> Unit = { _, _ -> }, onNotThem: (Plan) -> Unit = {}) =
-        PersonContent(state, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack)
+        PersonContent(state, {}, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack)
 
     private fun PersonState.with(change: Person.() -> Person): PersonState = watched.person.change().let { p ->
         copy(watched = watched.copy(person = p), events = visible(p, events, zone), status = status(p, events, today, zone)) }

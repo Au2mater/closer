@@ -160,12 +160,16 @@ class Reminders(private val context: Context) {
 
         val text = listOfNotNull(asked?.let { "It was planned for ${shortDate(it.date, s.today).replaceFirstChar(Char::lowercase)}." } ?: s.daysSince?.takeIf { !p.everyday }?.let { "It's been ${plural(it, "day")}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
         val b = builder(if (asked != null) "Did you meet ${p.name}?" else p.reminderTitle(), p.id).setContentText(text)
+        // A small hello is enough, so writing comes first where it counts.
+        val chat = state.chat.takeIf { !p.everyday && asked == null && p.counts == Counts.ANY && it.possible(context) }
+        chat?.let { b.addAction(0, "Message", PendingIntent.getActivity(context, id, MessageActivity.intent(context, p.id, it), IMMUTABLE)) }
         if (!p.everyday && asked == null) lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
         if (asked != null) {
             // If others seem to have been there too, the page shows who before anything is noted.
             if (asked.with.map { it.id }.toSet() == state.members.map { it.person.id }.ifEmpty { listOf(p.id) }.toSet()) b.addAction(0, "We met", action(MET))
-        } else b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
-        if (last) b.addAction(0, "Less often", action(RELAX)) else b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
+        // There is room for three, and opening the reminder offers the rest.
+        } else if (!last || chat == null || lead.phone == null) b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
+        if (last) b.addAction(0, "Less often", action(RELAX)) else if (chat == null || lead.phone == null) b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
         return post(null, p.id, b)
     }
 }

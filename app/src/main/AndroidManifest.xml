@@ -34,7 +34,7 @@
         android:name=".CloserApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Closer"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
         <activity android:name=".MainActivity" android:exported="true"
@@ -50,6 +50,8 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <activity android:name=".notify.MessageActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" />
         <receiver android:name=".notify.ReminderActions" android:exported="false" />
         <!-- WorkManager starts on demand, configured in CloserApp. -->
         <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup"

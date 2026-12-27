@@ -33,7 +33,9 @@ fun fakeCalendar(id: Long = 1, name: String = "Mine", access: Int = 700, visible
 
 data class FakeContact(val id: Long, val name: String, val phones: List<String> = emptyList(), val rawNames: List<String> = listOf(name), val emails: List<String> = emptyList(),
     /** As written on the card, its type and label. */
-    val dates: List<Triple<String?, Int, String?>> = emptyList())
+    val dates: List<Triple<String?, Int, String?>> = emptyList(),
+    /** Entries of chat apps, by type. */
+    val chats: Map<String, Long> = emptyMap())
 
 fun fakeContacts(contacts: () -> List<FakeContact>) = fake("com.android.contacts") { uri, _, args ->
     val path = uri.pathSegments
@@ -41,6 +43,8 @@ fun fakeContacts(contacts: () -> List<FakeContact>) = fake("com.android.contacts
     when {
         path[0] == "contacts" -> contacts().filter { "k${it.id}" in path || "${it.id}" == path.last() }
             .map { mapOf("_id" to it.id, "lookup" to "k${it.id}", "display_name" to it.name, "photo_thumb_uri" to null) }
+        path == listOf("data") && args!![1] in byArg?.chats.orEmpty() -> listOf(mapOf("_id" to byArg!!.chats[args[1]]))
+        path == listOf("data") && !args!![1].endsWith("contact_event") -> emptyList()
         path == listOf("data") -> byArg?.dates.orEmpty().map { (date, type, label) -> mapOf("data1" to date, "data2" to type, "data3" to label) }
         path[0] == "raw_contacts" -> byArg?.rawNames.orEmpty().map { mapOf("display_name" to it) }
         path.contains("phones") -> byArg?.phones.orEmpty().map { mapOf("data1" to it) }

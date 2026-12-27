@@ -1,11 +1,13 @@
 package app.closer.ui
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.closer.app
+import app.closer.data.Hello
 import app.closer.domain.Access
 import app.closer.domain.Direction
 import app.closer.domain.Entry
@@ -19,7 +21,9 @@ import app.closer.domain.byAction
 import app.closer.domain.states
 import app.closer.domain.withPlans
 import app.closer.domain.withOccasions
+import app.closer.notify.ChatWith
 import app.closer.notify.Reminders
+import app.closer.notify.ways
 import app.closer.work.DailyCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +38,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -58,7 +63,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() {
         today.value = repository.today()
-        run { sync() }
+        val reading = run { sync() }
+        // Not long after coming back, or it would interrupt something else.
+        run { if (repository.wentToWrite()) { withTimeoutOrNull(2000) { reading.join() }; hello.value = repository.takeHello() } }
+    }
+
+    /** Whom to ask about: "Did you say hello?" */
+    val hello = MutableStateFlow<Hello?>(null)
+    fun messaging(to: ChatWith, then: (List<Intent>) -> Unit) = run {
+        repository.messaging(to.id)
+        then(withContext(Dispatchers.IO) { to.ways(app) })
+    }
+    fun saidHello(h: Hello, yes: Boolean) {
+        hello.value = null
+        if (yes) log(listOf(h.id), Kind.TEXT, java.time.Instant.ofEpochMilli(h.at).atZone(app.clock.zone).toLocalDate())
     }
 
     /** Only while the user asked for it by pulling down; the app also updates by itself, quietly. */
@@ -152,12 +170,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun sync() { repository.sync(); clearAnswered() }
     private suspend fun clearAnswered() = Reminders(app).clearAnswered(repository, app.clock.zone)
 
-    private fun run(block: suspend () -> Unit) {
-        viewModelScope.launch {
-            try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                Log.e("Closer", "Action failed", e)
-                message.value = "Something went wrong. Please try again."
-            }
+    private fun run(block: suspend () -> Unit) = viewModelScope.launch {
+        try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            Log.e("Closer", "Action failed", e)
+            message.value = "Something went wrong. Please try again."
         }
     }
 }
