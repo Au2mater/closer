@@ -554,12 +554,14 @@ class RepositoryTest {
 
     private var instances = listOf<Map<String, Any?>>()
     private var guests = listOf<Map<String, Any?>>()
-    private fun instance(id: Long, title: String?, days: Int, allDay: Int = 0, status: Int? = 1, mine: Int = 0, visible: Int = 1, access: Int = 700, series: Long? = null) = mapOf("event_id" to id, "begin" to ago(-days),
-        "end" to ago(-days) + 3_600_000, "title" to title, "allDay" to allDay, "eventStatus" to status, "selfAttendeeStatus" to mine, "visible" to visible, "calendar_access_level" to access, "original_id" to series)
+    private fun instance(id: Long, title: String?, days: Int, allDay: Int = 0, status: Int? = 1, mine: Int = 0, calendar: Long = 1, series: Long? = null) = mapOf("event_id" to id, "begin" to ago(-days),
+        "end" to ago(-days) + 3_600_000, "title" to title, "allDay" to allDay, "eventStatus" to status, "selfAttendeeStatus" to mine, "calendar_id" to calendar, "original_id" to series)
+    private var calendars = listOf(fakeCalendar())
     private fun calendar() {
         shadowOf(app).grantPermissions(READ_CALENDAR)
         fake("com.android.calendar") { uri, _, _ -> when (uri.pathSegments[0]) {
             "attendees" -> guests
+            "calendars" -> calendars
             "events" -> instances.sortedByDescending { it["event_id"] as Long }.map { mapOf("_id" to it["event_id"]) }
             else -> instances
         } }
@@ -568,8 +570,9 @@ class RepositoryTest {
     @Test fun readsOnlyEntriesThatCouldBeTimeTogether() = runBlocking {
         contacts = listOf(FakeContact(1, "Mum", emails = listOf("mum@example.com")))
         instances = listOf(instance(1, "Mum all day", 1, allDay = 1), instance(2, "Mum called off", 1, status = 2), instance(3, "Mum declined", 1, mine = 2),
-            instance(4, "Mum hidden", 1, visible = 0), instance(5, "Mum, a colleague's", 1, access = 200), instance(6, null, 2), instance(7, "Mum", 3, status = null), instance(8, "Party", 1))
+            instance(4, "Mum hidden", 1, calendar = 2), instance(5, "Mum, a colleague's", 1, calendar = 3), instance(6, null, 2), instance(7, "Mum", 3, status = null), instance(8, "Party", 1))
         guests = listOf(mapOf("event_id" to 6L, "attendeeEmail" to "Mum@example.com", "attendeeStatus" to 1)) + (1..11).map { mapOf("event_id" to 8L, "attendeeEmail" to "mum@example.com", "attendeeStatus" to 1) }
+        calendars = listOf(fakeCalendar(), fakeCalendar(2, visible = 0), fakeCalendar(3, access = 200))
         val mum = add(1)
         repo.sync()
         assertEquals(0, repo.agenda.value.entries.size)
@@ -580,6 +583,41 @@ class RepositoryTest {
         assertEquals(0, dao.allEvents().size)
         repo.setAbout(state(mum).plans.first().entry, mum, false); repo.sync()
         assertEquals(7L, state(mum).plans.first().entry.id)
+    }
+
+    @Test fun readsASharedCalendarOnceChosen() = runBlocking {
+        contacts = listOf(FakeContact(1, "Mum"), FakeContact(2, "Sofie", emails = listOf("sofie@example.com")))
+        calendars = listOf(fakeCalendar(2, "Family", access = 200, owner = "Sofie@example.com"), fakeCalendar(3, "Holidays", access = 200), fakeCalendar())
+        instances = listOf(instance(1, "Dentist", 1), instance(2, "Mum visits", 2, calendar = 2), instance(3, "Dentist", 1, calendar = 2), instance(4, "Christmas", 3, calendar = 3))
+        guests = listOf(2L, 3L).map { mapOf("event_id" to it, "attendeeEmail" to "sofie@example.com", "attendeeStatus" to 1) }
+        val mum = add(1); val sofie = add(2)
+        calendar(); repo.sync()
+        assertEquals(listOf("Mine" to true, "Family" to false, "Holidays" to false), repo.agenda.value.calendars.map { it.name to it.on })
+        assertEquals(listOf(1L), repo.agenda.value.entries.map { it.id })
+
+        repo.useCalendar(2, true)
+        // What is on both shows once, and whoever shares it is not taken to be a guest.
+        assertEquals(listOf(1L, 2L), repo.agenda.value.entries.map { it.id })
+        assertEquals(2L, state(mum).plans.single().entry.id)
+        assertEquals(0, state(sofie).plans.size)
+
+        // The choice outlives a sync, a restored backup, and turning the calendar off and on.
+        repo.import(repo.export()); repo.use(Access.CALENDAR, false, delete = true); repo.use(Access.CALENDAR, true); repo.sync()
+        assertEquals(listOf(1L, 2L), repo.agenda.value.entries.map { it.id })
+        repo.useCalendar(2, false); repo.useCalendar(1, false)
+        assertEquals(0, repo.agenda.value.entries.size)
+    }
+
+    @Test fun whatSomeoneElseAddsIsNotTheNewEvent() = runBlocking {
+        calendars = listOf(fakeCalendar(), fakeCalendar(2, access = 200))
+        instances = listOf(instance(1, "Old", 1))
+        val mum = add(1)
+        calendar(); repo.sync(); repo.useCalendar(2, true)
+        repo.creatingFor(mum)
+        instances = instances + instance(2, "Theirs", 2, calendar = 2); repo.sync()
+        assertEquals(0, state(mum).plans.size)
+        instances = instances + instance(3, "Coffee", 3); repo.sync()
+        assertEquals(3L, state(mum).plans.single().entry.id)
     }
 
     @Test fun aPlanQuietsTheReminderAndIsAskedAboutAfterwards() = runBlocking {

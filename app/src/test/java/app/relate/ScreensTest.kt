@@ -128,7 +128,7 @@ class ScreensTest {
     }
     @Test fun setupPartlyAllowedCanBeTurnedOff() {
         var used: Access? = null
-        show("setup-partly") { SetupContent(SetupState(true, true, true, partly = true), emptySet(), true, { a, _, _ -> used = a }, {}, {}) }
+        show("setup-partly") { SetupContent(SetupState(true, true, true, partly = true), emptySet(), true, { a, _, _ -> used = a }, {}, {}, {}) }
         rule.onNodeWithText("Allow the rest").assertExists()
         rule.onNodeWithText("Calls and texts").performClick()
         rule.onNodeWithText("Turn off").performClick()
@@ -332,7 +332,7 @@ class ScreensTest {
     @Test fun calendarPlan() {
         var picked: Entry? = null
         var dropped: Entry? = null
-        show("calendar-plan") { CalendarContent(mum.copy(plans = listOf(Plan(agenda[0], emptyList(), today))), agenda, false, now, true, {}, { e, _ -> picked = e }, { dropped = it }, {}, {}) }
+        show("calendar-plan") { CalendarContent(mum.copy(plans = listOf(Plan(agenda[0], emptyList(), today))), agenda, false, now, true, {}, { e, _ -> picked = e }, { dropped = it }, {}, {}, {}) }
         rule.onNodeWithText("Summer house").performClick()
         assertEquals("Summer house", picked?.title)
         rule.onNodeWithText("Dinner").performClick()
@@ -341,7 +341,7 @@ class ScreensTest {
     @Test fun calendarPast() {
         var who = emptyList<Long>()
         val g = grouped(setOf(3, 5, 6), false).first { it.person.isGroup }
-        show("calendar-past") { CalendarContent(g, agenda, true, now, true, {}, { _, w -> who = w }, {}, {}, {}) }
+        show("calendar-past") { CalendarContent(g, agenda, true, now, true, {}, { _, w -> who = w }, {}, {}, {}, {}) }
         rule.onNodeWithText("Dinner").assertDoesNotExist()
         rule.onNodeWithText("Concert").performClick()
         shot("calendar-who")
@@ -351,16 +351,24 @@ class ScreensTest {
     }
     @Test fun calendarNotAllowed() {
         var asked = false
-        show("calendar-not-allowed") { CalendarContent(mum, emptyList(), false, now, false, {}, { _, _ -> }, {}, { asked = true }, {}) }
+        show("calendar-not-allowed") { CalendarContent(mum, emptyList(), false, now, false, {}, { _, _ -> }, {}, { asked = true }, {}, {}) }
         rule.onNodeWithText("Allow access to your calendar").performClick()
         assertEquals(true, asked)
     }
 
-    @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false, beeper = false), emptySet(), false, { _, _, _ -> }, {}, {}) }
+    @Test fun calendars() {
+        var used: Pair<Long, Boolean>? = null
+        show("calendars") { CalendarsContent(listOf(CalendarChoice(1, "me@example.com", "me@example.com", own = true, on = true), CalendarChoice(2, "Family", "me@example.com", own = false, on = false),
+            CalendarChoice(3, "Holidays in Denmark", "me@example.com", own = false, on = false, synced = false)), { id, on -> used = id to on }, {}) }
+        rule.onNodeWithText("Family").performClick()
+        assertEquals(2L to true, used)
+    }
+
+    @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false, beeper = false), emptySet(), false, { _, _, _ -> }, {}, {}, {}) }
     @Test fun setupTurnsThingsOffAndOn() {
         val used = mutableListOf<Triple<Access, Boolean, Boolean>>()
         var off by mutableStateOf(emptySet<Access>())
-        show("setup-beeper") { SetupContent(SetupState(true, true, true, calendar = true, beeper = true), off, false, { a, on, delete -> used += Triple(a, on, delete); off = if (on) off - a else off + a }, {}, {}) }
+        show("setup-beeper") { SetupContent(SetupState(true, true, true, calendar = true, beeper = true), off, false, { a, on, delete -> used += Triple(a, on, delete); off = if (on) off - a else off + a }, {}, {}, {}) }
         rule.onNodeWithText("Nothing could be read yet. Is Beeper signed in?").assertExists()
         rule.onNodeWithText("Beeper").performClick()
         rule.onNodeWithText("Also delete what came from it").performClick()

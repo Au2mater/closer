@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.relate.R
+import app.relate.domain.CalendarChoice
 import app.relate.domain.Entry
 import app.relate.domain.Kind
 import app.relate.domain.PersonState
@@ -32,7 +34,7 @@ import java.time.LocalDate
 @Composable
 fun CalendarContent(
     state: PersonState, entries: List<Entry>?, past: Boolean, now: Long, allowed: Boolean,
-    onNew: () -> Unit, onPick: (Entry, List<Long>) -> Unit, onUnpick: (Entry) -> Unit, onAllow: () -> Unit, onBack: () -> Unit,
+    onNew: () -> Unit, onPick: (Entry, List<Long>) -> Unit, onUnpick: (Entry) -> Unit, onAllow: () -> Unit, onCalendars: () -> Unit, onBack: () -> Unit,
 ) {
     val today = state.status.today
     var search by rememberSaveable { mutableStateOf("") }
@@ -44,7 +46,8 @@ fun CalendarContent(
         else entries.filter { it.end > now }.sortedBy { it.begin }.distinctBy { it.series }
     }
     val chosen = if (past) state.events.map { it.sourceKey }.toSet() else state.plans.map { it.entry.key }.toSet()
-    Scaffold(topBar = { TopAppBar(title = { Text(if (past) "When did you meet?" else "Plan") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
+    Scaffold(topBar = { TopAppBar(title = { Text(if (past) "When did you meet?" else "Plan") }, navigationIcon = { BackButton(onBack) },
+        actions = { if (allowed) TextButton(onClick = onCalendars) { Text("Calendars") } }) }) { inner ->
         LazyColumn(Modifier.padding(inner).consumeWindowInsets(inner).imePadding()) {
             if (!past) item { Line("New event", "Opens your calendar", onClick = onNew) { Glyph(R.drawable.ic_add, null) } }
             if (!allowed) item { Line("Allow access to your calendar", "To choose an event, and to remember whom a new one is with", onClick = onAllow) }
@@ -63,5 +66,23 @@ fun CalendarContent(
     }
     picked?.let { e ->
         LogDialog(today, listOf(Kind.MEET to "We met"), state.members.map { it.person }, state.needed, null, e, null, onDismiss = { picked = null }) { _, _, who -> picked = null; onPick(e, who) }
+    }
+}
+
+/** Which of the phone's calendars to read. Those that others share start out off. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CalendarsContent(calendars: List<CalendarChoice>?, onUse: (Long, Boolean) -> Unit, onBack: () -> Unit) {
+    Scaffold(topBar = { TopAppBar(title = { Text("Calendars") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
+        LazyColumn(Modifier.padding(inner)) {
+            items(calendars.orEmpty(), key = { it.id }) { c ->
+                val sub = listOfNotNull(c.account.takeIf { it != c.name && it.isNotBlank() }, "View only".takeIf { !c.own }, "Not synced to this phone".takeIf { !c.own && !c.synced })
+                SwitchLine(c.name, sub.joinToString(" · ").ifEmpty { null }, c.on) { onUse(c.id, it) }
+            }
+            if (calendars != null) item {
+                Text("Is one missing? Closer can only show calendars that are on this phone, so turn it on in your calendar app first.", Modifier.padding(24.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }

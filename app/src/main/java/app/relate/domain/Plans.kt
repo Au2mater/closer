@@ -10,6 +10,8 @@ data class Entry(
     val id: Long, val begin: Long, val end: Long, val title: String, val emails: Set<String> = emptySet(), val allDay: Boolean = false,
     /** The repeating entry this is one date of; a date moved on its own gets another id. */
     val series: Long = id,
+    /** Whether the user could have written it. Not so on a calendar someone only lets them read. */
+    val own: Boolean = true,
 ) {
     val key get() = "calendar-$id-$begin"
     /** Whole days are given as days in UTC. */
@@ -19,8 +21,17 @@ data class Entry(
         else Instant.ofEpochMilli(end - 1).atZone(ZoneOffset.UTC).toLocalDate().atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
 }
 
+/** One of the calendars on the phone, and whether Closer reads it. */
+data class CalendarChoice(val id: Long, val name: String, val account: String, val own: Boolean, val on: Boolean, val synced: Boolean = true) {
+    companion object {
+        const val CHOSEN = "reads.calendar."
+        fun key(id: Long) = "$CHOSEN$id"
+    }
+}
+
 /** The calendar as last read, with what the user said about it. The answers are stored; they hold ids and no titles. */
-data class Agenda(val entries: List<Entry> = emptyList(), val answers: Map<String, Long> = emptyMap(), val loaded: Boolean = false) {
+data class Agenda(val entries: List<Entry> = emptyList(), val answers: Map<String, Long> = emptyMap(), val loaded: Boolean = false,
+    val calendars: List<CalendarChoice> = emptyList()) {
     /** Whether the user said an entry, on all its dates, is with this person or group. Null if they never said. */
     fun about(e: Entry, id: Long) = answers[aboutKey(e.series, id)]?.let { it == 1L }
     /** A no also settles the earlier dates of a repeating entry. */

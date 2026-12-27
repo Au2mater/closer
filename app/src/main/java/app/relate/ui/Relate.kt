@@ -38,6 +38,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object Inbox : NavKey
 @Serializable data class PersonScreen(val id: Long) : NavKey
 @Serializable data class CalendarScreen(val id: Long, val past: Boolean) : NavKey
+@Serializable data object CalendarsScreen : NavKey
 @Serializable data class GoalScreen(val id: Long, val isNew: Boolean) : NavKey
 
 @Composable
@@ -83,7 +84,7 @@ fun Relate(model: MainViewModel) {
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) },
                         updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update)
                 }
-                entry<Setup> { SetupContent(rememberSetup(), off, model.beeperRead.collectAsStateWithLifecycle(true).value, onUse = model::use, onChanged = model::refresh, onBack = ::back) }
+                entry<Setup> { SetupContent(rememberSetup(), off, model.beeperRead.collectAsStateWithLifecycle(true).value, onUse = model::use, onChanged = model::refresh, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back) }
                 entry<Settings> {
                     SettingsContent(hour, model::setHour, model::export, model::import, onSetup = { stack.add(Setup) }, onBack = ::back)
                 }
@@ -103,8 +104,12 @@ fun Relate(model: MainViewModel) {
                         CalendarContent(p, agenda.entries.takeIf { agenda.loaded }, key.past, model.now, rememberSetup().calendar && Access.CALENDAR !in off,
                             onNew = { back(); model.creatingFor(key.id) { open(context, planIntent(p.person.name)) } },
                             onPick = { e, who -> back(); if (key.past) model.met(e, who) else model.setAbout(e, key.id, true) }, onUnpick = { model.setAbout(it, key.id, false) },
-                            onAllow = { stack.add(Setup) }, onBack = ::back)
+                            onAllow = { stack.add(Setup) }, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back)
                     } ?: Gone(::back)
+                }
+                entry<CalendarsScreen> {
+                    val agenda by model.agenda.collectAsStateWithLifecycle()
+                    CalendarsContent(agenda.calendars.takeIf { agenda.loaded }, model::useCalendar, onBack = ::back)
                 }
                 entry<GoalScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
