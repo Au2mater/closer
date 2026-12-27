@@ -116,6 +116,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         for (s in all) if (s.person.id in asked || who != null && s.members.any { it.person.id in asked }) Reminders(app).cancel(s.person.id)
     }
     fun setAbout(e: Entry, id: Long, with: Boolean) = run { repository.setAbout(e, id, with); clearAnswered() }
+    fun useCalendar(id: Long, on: Boolean) = run { repository.useCalendar(id, on); clearAnswered() }
     fun creatingFor(id: Long, then: () -> Unit) = run { repository.creatingFor(id); then() }
     fun deleteEvent(e: Event, forAll: Boolean) = run { if (forAll) dao.deleteForAll(e.sourceKey) else dao.deleteEvent(e.id) }
 

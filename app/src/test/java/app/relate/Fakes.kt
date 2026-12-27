@@ -27,6 +27,10 @@ fun fake(authority: String, answer: (Uri, String?, Array<String>?) -> List<Map<S
     Robolectric.buildContentProvider(FakeProvider::class.java).create(authority).get().answer = answer
 }
 
+/** A row in the phone's list of calendars. */
+fun fakeCalendar(id: Long = 1, name: String = "Mine", access: Int = 700, visible: Int = 1, owner: String = "me@example.com", synced: Int = 1) = mapOf("_id" to id,
+    "calendar_displayName" to name, "account_name" to "me@example.com", "calendar_access_level" to access, "visible" to visible, "sync_events" to synced, "ownerAccount" to owner)
+
 data class FakeContact(val id: Long, val name: String, val phones: List<String> = emptyList(), val rawNames: List<String> = listOf(name), val emails: List<String> = emptyList(),
     /** As written on the card, its type and label. */
     val dates: List<Triple<String?, Int, String?>> = emptyList())
