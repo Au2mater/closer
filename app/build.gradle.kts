@@ -41,6 +41,8 @@ android {
             it.maxParallelForks = 3
             it.setForkEvery(1)
             it.maxHeapSize = "2g"
+            // Each class gets its own short-lived JVM, so starting fast matters more than running fast.
+            it.jvmArgs("-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC")
         }
     }
 }

@@ -1,5 +1,6 @@
 # Tests, signs and publishes the app. Runs when the version in app/build.gradle.kts is raised
-# on main, or by hand under Actions. A version that is already published is left alone.
+# on main. Run by hand under Actions it does the same, and on another branch all but publishing.
+# A version that is already published is left alone.
 name: Release
 
 on:
@@ -9,71 +10,102 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
-concurrency: release
+concurrency: release-${{ github.ref }}
 
 jobs:
-  release:
-    if: github.ref == 'refs/heads/main'
+  # Testing and building share little work, so they run side by side. Nothing is published unless both succeed.
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      GH_TOKEN: ${{ github.token }}
-      # The certificate of closer.jks. Anything else would not install over the app people have.
-      CERTIFICATE: 1698a0bfb778835db4d171881c898d7f10c00f9ad206db216b065149700a0c9d
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Is there something to release?
-        id: version
-        env:
-          HAS_KEY: ${{ secrets.CLOSER_JKS != '' }}
-        run: |
-          version=$(sed -n 's/^ *versionName = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
-          [ -n "$version" ] || { echo "::error::No versionName in app/build.gradle.kts"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
-          if grep -qxF "v$version" <<< "$published"; then
-            echo "::notice::Version $version is already published. Raise versionCode and versionName for a new one."
-            exit 0
-          fi
-          [ "$HAS_KEY" = true ] || { echo "::error::Add the secret CLOSER_JKS first, see README.md"; exit 1; }
-          echo "build=true" >> "$GITHUB_OUTPUT"
-
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        if: steps.version.outputs.build
         with:
           distribution: temurin
           java-version: 21
+      # What was downloaded and prepared last time. Made anew when a library or Gradle changes.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &downloads |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
+          key: test-${{ hashFiles('gradle/**', 'settings.gradle.kts', 'build.gradle.kts') }}
+          restore-keys: test-
+      - run: ./gradlew :app:testDebugUnitTest --max-workers=2 --console=plain
 
-      - name: Test
-        if: steps.version.outputs.build
-        run: ./gradlew :app:testDebugUnitTest --max-workers=2 --console=plain
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *downloads
+          key: build-${{ hashFiles('gradle/**', 'settings.gradle.kts', 'build.gradle.kts') }}
+          restore-keys: build-
 
       - name: Build and sign
-        if: steps.version.outputs.build
         env:
           CLOSER_JKS: ${{ secrets.CLOSER_JKS }}
         run: |
+          [ -n "$CLOSER_JKS" ] || { echo "::error::Add the secret CLOSER_JKS first, see README.md"; exit 1; }
           base64 -di <<< "$CLOSER_JKS" > closer.jks
           unset CLOSER_JKS
           ./gradlew :app:assembleRelease --max-workers=2 --console=plain
           rm closer.jks
 
       - name: Check the signature
-        if: steps.version.outputs.build
+        env:
+          # The certificate of closer.jks. Anything else would not install over the app people have.
+          CERTIFICATE: 1698a0bfb778835db4d171881c898d7f10c00f9ad206db216b065149700a0c9d
         run: |
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee certificate.txt
           grep -q "SHA-256 digest: $CERTIFICATE" certificate.txt || { echo "::error::Signed with another key than the app people have"; exit 1; }
 
-      - name: Publish
-        if: steps.version.outputs.build
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          cp app/build/outputs/apk/release/app-release.apk "closer-$VERSION.apk"
-          gh release create "v$VERSION" "closer-$VERSION.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Closer $VERSION" --generate-notes
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    needs: [test, build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: apk
+      - run: |
+          version=$(sed -n 's/^ *versionName = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          [ -n "$version" ] || { echo "::error::No versionName in app/build.gradle.kts"; exit 1; }
+          published=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$published"; then
+            echo "::notice::Version $version is already published. Raise versionCode and versionName for a new one."
+            exit 0
+          fi
+          mv app-release.apk "closer-$version.apk"
+          gh release create "v$version" "closer-$version.apk" --target "$GITHUB_SHA" --title "Closer $version" --generate-notes
