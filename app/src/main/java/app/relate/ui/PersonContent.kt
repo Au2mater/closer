@@ -63,6 +63,7 @@ import app.relate.domain.describe
 import app.relate.domain.goalText
 import app.relate.domain.goalTooTight
 import app.relate.domain.history
+import app.relate.domain.historyStart
 import app.relate.domain.monthName
 import app.relate.domain.plural
 import app.relate.domain.relaxedDays
@@ -271,13 +272,15 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
     )
     if (picking) {
         // The date picker speaks UTC midnights.
-        val past = remember(today) {
+        val first = maxOf(historyStart(today), earliest ?: LocalDate.MIN)
+        val past = remember(today, first) {
             object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long) =
-                    Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().let { !it.isAfter(today) && (earliest == null || !it.isBefore(earliest)) }
+                    Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().let { it in first..today }
+                override fun isSelectableYear(year: Int) = year in first.year..today.year
             }
         }
-        val picker = rememberDatePickerState(initialSelectedDateMillis = day * DAY, selectableDates = past)
+        val picker = rememberDatePickerState(initialSelectedDateMillis = day * DAY, yearRange = first.year..today.year, selectableDates = past)
         DatePickerDialog(
             onDismissRequest = { picking = false },
             confirmButton = { TextButton(onClick = { picker.selectedDateMillis?.let { day = it / DAY }; picking = false }) { Text("OK") } },

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import app.relate.domain.*
 import app.relate.ui.*
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -142,6 +143,22 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Delete Met up").performClick()
         rule.onNodeWithText("Delete").performClick()
         assertEquals(Kind.MEET, deleted?.kind)
+    }
+
+    @Test fun caughtUpGoesBackAYearAtMost() {
+        val logged = mutableListOf<LocalDate>()
+        rule.setContent { RelateTheme { page(mum, { _, d, _ -> logged += d }) } }
+        fun log(typed: String) {
+            rule.onNodeWithContentDescription("Caught up").performClick()
+            rule.onNodeWithText("Today ▾").performClick()
+            rule.onNodeWithContentDescription("Switch to text input mode").performClick()
+            rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement(typed)
+            rule.onNodeWithText("OK").performClick()
+            rule.onNodeWithText("We met").performClick()
+        }
+        log("12202025"); log("12192025")
+        // A day further back is not taken, so it stays at today.
+        assertEquals(listOf(LocalDate.of(2025, 12, 20), today), logged)
     }
 
     @Test fun personDark() = show("person-dark", true) { page(mum) }
