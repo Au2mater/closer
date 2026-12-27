@@ -14,13 +14,13 @@ Why it exists: the [manifesto](MANIFESTO.md), and the [evidence behind it](docs/
 |---|---|---|---|
 | Phone calls, SMS, MMS | yes | yes | yes |
 | WhatsApp, Messenger, Signal, Telegram, Beeper and others, RCS chats | yes, from notifications | only replies typed in the notification | no |
-| The same, if you use them through Beeper | as above | yes, if allowed | what you sent, as far as Beeper has it |
+| The same, if you use them through Beeper | as above | yes, if allowed | what you sent in the last 30 days |
 
 Chat apps keep their messages private, so muted chats and messages you send there go unseen. Tap **Caught up** for those, or allow *Beeper* under *Access* if you use it. Missed calls never count.
 
 **Group chats.** What others write there never counts. What you write counts for everyone in it you follow, if the chat has at most ten people including you. This works for picture and group texts (MMS), and for chats through Beeper.
 
-**Beeper.** Optional, and only offered if it is installed. Closer reads when you wrote and to whom, not the text, and not what others send: that already comes in as notifications. Chats and members are matched by name; people you do not follow are ignored. Beeper calls this interface experimental. If it changes, everything else keeps working.
+**Beeper.** Optional, and only offered if it is installed. Closer reads when you wrote and to whom, not the text, and not what others send: that already comes in as notifications. Kept is one entry a day for each chat: who, when and in which app. It looks at most 30 days back, and only at the newest 50 messages of chats that were active since the last look. Chats and members are matched by name; people you do not follow are ignored. Beeper calls this interface experimental. If it changes, everything else keeps working.
 
 **One person, many names.** Phone numbers and names linked in the phone's Contacts are used automatically. A chat name that matches nobody shows up under *Match chat names*; matching it also credits messages already seen.
 

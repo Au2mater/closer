@@ -193,6 +193,11 @@ abstract class RelateDao {
     abstract suspend fun deleteEventsBefore(time: Long)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(e: Event): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertAll(e: List<Event>)
+    /** For what is kept once a day: the latest takes the place of the one before. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertLatest(e: List<Event>)
+    /** Version 0.14 kept up to one an hour, for a year back. */
+    @Query("DELETE FROM event WHERE source = 'beeper' AND sourceKey GLOB '[A-Z]*'")
+    abstract suspend fun dropHourlyBeeper(): Int
     @Query("DELETE FROM event WHERE id = :id")
     abstract suspend fun deleteEvent(id: Long)
     @Query("DELETE FROM event WHERE identityId = :identityId")

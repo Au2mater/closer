@@ -23,6 +23,7 @@ import app.relate.domain.states
 import app.relate.domain.withPlans
 import app.relate.domain.Seen
 import app.relate.domain.Setting
+import app.relate.domain.Watched
 import app.relate.domain.relax
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,10 @@ class Repository(
     private val clock: Clock,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val syncing = Mutex()
+    /** One sync at a time. */
+    private val reading = Mutex()
+    /** Only ever held briefly: the user may be waiting. */
+    private val changing = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Around now, as last read. Titles stay in memory only. */
@@ -60,32 +64,49 @@ class Repository(
 
     fun today(): LocalDate = LocalDate.now(clock)
 
-    /** Updates contacts, then reads what is new from every source we may read. */
+    /**
+     * Updates contacts, then reads what is new from every source we may read. Calls, texts and Beeper can take long, so
+     * they are read without holding up whatever the user does meanwhile.
+     */
     suspend fun sync() = withContext(io) {
-        syncing.withLock {
-            if (context.has(READ_CONTACTS)) for (w in dao.people()) attempt("a contact") {
-                addressBook.find(w.person)?.let { c ->
-                    dao.refresh(w.person.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identities)
+        reading.withLock {
+            changing.withLock {
+                if (context.has(READ_CONTACTS)) for (w in dao.people()) attempt("a contact") {
+                    addressBook.find(w.person)?.let { c ->
+                        dao.refresh(w.person.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identities)
+                    }
                 }
+                dao.mergeLinked()
+                if (dao.dropHourlyBeeper() > 0) dao.forgetSync()
+                // Before calls and texts, which can take a while the first time.
+                readCalendar()
             }
-            dao.mergeLinked()
-            // Before calls and texts, which can take a while the first time.
-            readCalendar()
-            val people = dao.unrecorded().toSet().let { skip -> dao.people().filterNot { it.person.id in skip } }
-            for (s in sources) if (context.has(s.permission)) attempt(s.id) {
-                val key = "sync.${s.id}"
-                val started = clock.millis()
-                val since = ((dao.setting(key) ?: 0) - OVERLAP).coerceAtLeast(yearAgo())
-                dao.insertAll(s.read(people, since))
-                dao.put(Setting(key, started))
+            for (s in sources) if (context.has(s.permission)) attempt(s.id) { read(s) }
+            changing.withLock {
+                dao.dropDuplicateTexts()
+                forgetOld()
+                dao.pruneSenders(clock.millis() - KEEP_UNKNOWN)
+                dao.pruneSightings(clock.millis() - KEEP_SIGHTINGS)
             }
-            dao.dropDuplicateTexts()
-            forgetOld()
-            val old = clock.millis() - KEEP_UNKNOWN
-            dao.pruneSenders(old)
-            dao.pruneSightings(clock.millis() - KEEP_SIGHTINGS)
         }
     }
+
+    private suspend fun read(s: ContactSource) {
+        val key = "sync.${s.id}"
+        val last = dao.setting(key)
+        val people = recorded()
+        val started = clock.millis()
+        val found = s.read(people, ((last ?: 0) - OVERLAP).coerceAtLeast(yearAgo()))
+        changing.withLock {
+            // Someone was added, removed or matched meanwhile, so this may miss or misplace something. The next sync reads it again.
+            fun who(w: List<Watched>) = w.associate { it.person.id to it.identities.toSet() }
+            if (dao.setting(key) != last || who(recorded()) != who(people)) return
+            if (s.id == Event.BEEPER) dao.insertLatest(found) else dao.insertAll(found)
+            dao.put(Setting(key, started))
+        }
+    }
+
+    private suspend fun recorded() = dao.unrecorded().toSet().let { skip -> dao.people().filterNot { it.person.id in skip } }
 
     private fun yearAgo() = historyStart(today()).atStartOfDay(clock.zone).toInstant().toEpochMilli()
 
@@ -142,7 +163,7 @@ class Repository(
     /** Adds the picked contact, or finds it if already watched. Returns the person and whether they are new. */
     suspend fun add(picked: Uri): Pair<Long, Boolean>? = withContext(io) {
         val card = addressBook.read(picked) ?: return@withContext null
-        syncing.withLock {
+        changing.withLock {
             dao.people().firstOrNull { card.lookupKey.isNotEmpty() && it.person.lookupKey == card.lookupKey }?.let { return@withLock it.person.id to false }
             dao.add(Person(contactId = card.contactId, lookupKey = card.lookupKey, name = card.name, photoUri = card.photoUri,
                 created = today().toEpochDay()), card.identities) to true
@@ -154,10 +175,10 @@ class Repository(
     /** Everyone and every group, the way the app shows them. */
     suspend fun states() = withPlans(states(dao.people(), dao.memberships(), dao.allEvents(), today(), clock.zone), agenda.value, clock.millis())
 
-    suspend fun group(first: Long, second: Long) = syncing.withLock { dao.group(first, second, today().toEpochDay()) }
-    suspend fun addMember(groupId: Long, personId: Long) = syncing.withLock { dao.addMember(groupId, personId, today().toEpochDay()) }
-    suspend fun leave(groupId: Long, personId: Long) = syncing.withLock { dao.leave(groupId, personId, today().toEpochDay()) }
-    suspend fun remove(id: Long) = syncing.withLock { dao.remove(id, today().toEpochDay()) }
+    suspend fun group(first: Long, second: Long) = changing.withLock { dao.group(first, second, today().toEpochDay()) }
+    suspend fun addMember(groupId: Long, personId: Long) = changing.withLock { dao.addMember(groupId, personId, today().toEpochDay()) }
+    suspend fun leave(groupId: Long, personId: Long) = changing.withLock { dao.leave(groupId, personId, today().toEpochDay()) }
+    suspend fun remove(id: Long) = changing.withLock { dao.remove(id, today().toEpochDay()) }
 
     /** One moment, kept with everyone who was part of it. */
     suspend fun log(personId: Long, kind: Kind, date: LocalDate, direction: Direction = Direction.UNKNOWN) = log(listOf(personId), kind, date, direction)
@@ -174,7 +195,7 @@ class Repository(
      * From now on nothing about this person is stored, and what there is stays out of sight.
      * Switched off again, the next sync fills in what the phone itself remembers.
      */
-    suspend fun setEveryday(personId: Long, on: Boolean) = syncing.withLock { dao.setEveryday(personId, on, today().toEpochDay()) }
+    suspend fun setEveryday(personId: Long, on: Boolean) = changing.withLock { dao.setEveryday(personId, on, today().toEpochDay()) }
 
     /** The invitation counts from the day it is switched on. */
     suspend fun setTogether(personId: Long, days: Int) = dao.edit(personId) {
@@ -204,7 +225,7 @@ class Repository(
         require(b.version in 1..3) { "Unknown backup version" }
         // Older ones set every circle to visits only, like the database did.
         val people = b.people.map { if (b.version < 3 && it.isGroup && !it.oneForAll) it.copy(counts = Counts.ANY) else it }
-        syncing.withLock { dao.replaceAll(people, b.identities, b.events, b.memberships); agenda.update { it.copy(answers = emptyMap()) } }
+        changing.withLock { dao.replaceAll(people, b.identities, b.events, b.memberships); agenda.update { it.copy(answers = emptyMap()) } }
     }
 
     private suspend fun attempt(what: String, block: suspend () -> Unit) = try { block() }

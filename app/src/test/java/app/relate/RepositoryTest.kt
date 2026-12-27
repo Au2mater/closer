@@ -17,6 +17,10 @@ import app.relate.notify.ReminderActions
 import app.relate.notify.Reminders
 import app.relate.notify.parseNotification
 import app.relate.work.DailyCheck
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
@@ -232,20 +236,65 @@ class RepositoryTest {
         assertEquals(4, state(g).status.daysSince)
     }
 
-    @Test fun readsLongBeeperChatsInEitherOrder() = runBlocking {
-        chats = listOf(chat("a", "Mum"))
-        messages = mapOf("a" to (0..900).map { ago(0) - it * 12 * 3_600_000L to (it % 2 == 0) })
-        val mum = add(1)
+    @Test fun readsLittleFromBeeperInEitherOrder() = runBlocking {
+        chats = listOf(chat("a", "Mum"), chat("b", "Bo"), chat("old", "Mum", "signal") + ("timestamp" to ago(40)))
+        // Hundreds in a row, a few old ones, and a chat without anything lately.
+        messages = mapOf("a" to (0..400).map { ago(0) - it * 3_600_000L to true }, "b" to listOf(ago(29) to true, ago(31) to true), "old" to listOf(ago(1) to true))
+        val mum = add(1); val bo = add(2)
         for (newestFirst in listOf(true, false)) {
             beeper(newestFirst); dao.forgetSync(); repo.sync()
-            // One a day for the past year.
-            assertTrue("${events(mum).size}", events(mum).size in 365..367)
-            events(mum).forEach { dao.deleteEvent(it.id) }
+            // Fifty messages an hour apart, one entry a day.
+            assertTrue("${events(mum).size}", events(mum).size in 3..4)
+            assertEquals(ago(0), events(mum).first().time)
+            assertEquals(listOf(ago(29)), events(bo).map { it.time })
+            (events(mum) + events(bo)).forEach { dao.deleteEvent(it.id) }
         }
     }
 
+    @Test(timeout = 20_000) fun addingSomeoneDoesNotWaitForASlowRead() = runBlocking {
+        val asked = java.util.concurrent.CountDownLatch(1); val answer = java.util.concurrent.CountDownLatch(1)
+        calls = listOf(call("87654321", ago(5), 60, 1))
+        add(1)
+        shadowOf(app).grantPermissions(READ_BEEPER)
+        fake("com.beeper.api") { _, _, _ -> asked.countDown(); answer.await(); emptyList() }
+        val sync = launch(Dispatchers.IO) { repo.sync() }
+        withContext(Dispatchers.IO) { asked.await() }
+        val bo = try { withTimeoutOrNull(3000) { add(2) } } finally { answer.countDown() }
+        assertNotNull("Waited for the sync", bo)
+        sync.join(); repo.sync()
+        // Added halfway through a sync, and still nothing is missed.
+        assertEquals(1, events(bo!!).size)
+    }
+
+    @Test(timeout = 20_000) fun endsWhenBeeperKeepsGivingTheSamePage() = runBlocking {
+        val mum = add(1)
+        shadowOf(app).grantPermissions(READ_BEEPER)
+        var asked = 0
+        fake("com.beeper.api") { uri, _, _ ->
+            check(++asked < 50) { "Still asking" }
+            if (uri.path == "/chats") listOf(chat("a", "Mum")) else listOf(mapOf("timestamp" to ago(3), "isSentByMe" to 1))
+        }
+        repo.sync()
+        assertEquals(1, events(mum).size)
+    }
+
+    @Test fun keepsOneEntryADayFromBeeper() = runBlocking {
+        val day = 86_400_000L
+        val noon = repo.today().minusDays(1).atTime(12, 0).atZone(app.clock.zone).toInstant().toEpochMilli()
+        chats = listOf(chat("a", "Mum")); messages = mapOf("a" to listOf(noon to true, noon + 1000 to true, noon - day to true))
+        val mum = add(1)
+        // Left by version 0.14.
+        dao.insertAll(listOf(Event(personId = mum, kind = Kind.TEXT, channel = Channel.WHATSAPP, direction = Direction.OUT, time = ago(200), source = "beeper", sourceKey = "WHATSAPP-1")))
+        beeper(); repo.sync()
+        assertEquals(listOf(noon + 1000, noon - day), events(mum).map { it.time })
+        messages = mapOf("a" to listOf(noon + 5000 to true)); repo.sync()
+        assertEquals(listOf(noon + 5000, noon - day), events(mum).map { it.time })
+        // Nothing of what the chat is called or holds.
+        assertFalse(events(mum).any { "secret" in it.toString() || "Mum" in it.toString() })
+    }
+
     @Test fun beeperSignedOutIsReadLater() = runBlocking {
-        messages = mapOf("a" to listOf(ago(30) to true))
+        messages = mapOf("a" to listOf(ago(20) to true))
         val mum = add(1)
         beeper(); repo.sync()
         chats = listOf(chat("a", "Mum")); repo.sync()
