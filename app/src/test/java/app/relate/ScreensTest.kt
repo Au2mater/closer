@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import app.relate.domain.*
@@ -133,6 +134,22 @@ class ScreensTest {
         rule.onNodeWithText("Turn off").performClick()
         assertEquals(Access.PHONE, used)
         assertEquals(true, SetupState(false, false, true).essentialsDone(setOf(Access.PHONE, Access.CHATS)))
+    }
+    private fun dated(states: List<PersonState>) = withOccasions(states, mapOf(3L to listOf(YearlyDate("Birthday", java.time.MonthDay.from(today))),
+        5L to listOf(YearlyDate("Birthday", java.time.MonthDay.from(today.plusDays(4))), YearlyDate("Moved in together", java.time.MonthDay.from(today.plusDays(90)), named = true))), today).sortedWith(byAction)
+    @Test fun homeBirthdays() = show("home-birthdays", content = home(dated(people)))
+    @Test fun homeBirthdaysGroup() {
+        val group = Watched(Person(id = 50, name = "", isGroup = true, created = today.toEpochDay()), emptyList())
+        val all = states(people.map { it.watched } + group, listOf(Membership(50, 3, 0), Membership(50, 5, 0)), people.flatMap { it.events }, today, ZoneOffset.UTC)
+        show("home-birthdays-group", content = home(dated(all).filter { it.listed }))
+        rule.onNodeWithText("Sofie's birthday · Today").assertExists()
+    }
+    @Test fun personBirthday() = show("person-birthday") { page(dated(people).first { it.person.id == 5L }) }
+    @Test fun goalBirthday() {
+        val saved = goalScreen("goal-birthday", dated(people).first { it.person.id == 5L }, true)
+        rule.onNodeWithText("Birthday reminder").performScrollTo().performClick()
+        assertEquals(false, saved().remindDates)
+        shot("goal-birthday-off")
     }
     @Test fun homePulledDown() {
         var updating by mutableStateOf(false)

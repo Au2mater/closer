@@ -21,6 +21,8 @@ data class PersonState(
     val plans: List<Plan> = emptyList(),
     /** Was in the calendar and is over; only the user knows whether it happened. */
     val toConfirm: Plan? = null,
+    /** Birthdays and other dates on the contact card, soonest first; for a group, those of everyone in it. */
+    val occasions: List<Occasion> = emptyList(),
     /** For a group: who was part of each moment. */
     private val present: Map<Pair<String, String>, Set<Long>> = emptyMap(),
 ) {

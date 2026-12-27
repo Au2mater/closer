@@ -36,8 +36,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.relate.R
 import app.relate.domain.Counts
+import app.relate.domain.Occasion
 import app.relate.domain.PersonState
+import app.relate.domain.near
 import app.relate.domain.nudge
+import app.relate.domain.on
 import app.relate.domain.plural
 import app.relate.domain.shortDate
 
@@ -91,6 +94,8 @@ private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: (
 
 fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing counted" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "No visit" }; 0 -> "Today"; else -> plural(d, "day") }
 
+private fun PersonState.nearText(o: Occasion) = "${if (person.isGroup) o.title(o.person.name.substringBefore(' ')) else o.label} · ${o.on(status.today)}"
+
 @Composable
 private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
     val due = state.status.isDue
@@ -100,11 +105,14 @@ private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f)) {
             Text(state.person.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val near = state.near
             val planned = state.planned?.takeIf { due }
             if (state.toConfirm != null) Text("Did you meet?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
+            else if (near?.date == state.status.today) Text(state.nearText(near), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
             else if (planned != null) Text("Planned: ${shortDate(planned.date, state.status.today)}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             else if (due || state.waiting) Text(if (state.waiting) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (due) FontWeight.Medium else null, color = if (due) c.primary else c.onSurfaceVariant)
+            else if (near != null) Text(state.nearText(near), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
         Text(state.since(), style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant)

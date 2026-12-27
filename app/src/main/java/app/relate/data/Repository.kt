@@ -22,6 +22,8 @@ import app.relate.domain.Membership
 import app.relate.domain.Person
 import app.relate.domain.states
 import app.relate.domain.withPlans
+import app.relate.domain.withOccasions
+import app.relate.domain.YearlyDate
 import app.relate.domain.Seen
 import app.relate.domain.Sender
 import app.relate.domain.Setting
@@ -64,6 +66,9 @@ class Repository(
     /** Around now, as last read. Titles stay in memory only. */
     val agenda = MutableStateFlow(Agenda())
 
+    /** Birthdays and other dates by person, as last read from the contact cards. Not stored: they are kept there. */
+    val dates = MutableStateFlow(emptyMap<Long, List<YearlyDate>>())
+
     fun today(): LocalDate = LocalDate.now(clock)
 
     /**
@@ -73,11 +78,18 @@ class Repository(
     suspend fun sync() = withContext(io) {
         reading.withLock {
             changing.withLock {
-                if (context.has(READ_CONTACTS)) for (w in dao.people()) attempt("a contact") {
-                    addressBook.find(w.person)?.let { c ->
-                        dao.refresh(w.person.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identities)
+                val found = mutableMapOf<Long, List<YearlyDate>>()
+                if (context.has(READ_CONTACTS)) for (w in dao.people()) {
+                    dates.value[w.person.id]?.let { found[w.person.id] = it }
+                    attempt("a contact") {
+                        val card = addressBook.find(w.person)
+                        found[w.person.id] = card?.dates.orEmpty()
+                        card?.let { c ->
+                            dao.refresh(w.person.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identities)
+                        }
                     }
                 }
+                dates.value = found
                 dao.mergeLinked()
                 if (dao.dropHourlyBeeper() > 0) dao.forgetSync()
                 // Before calls and texts, which can take a while the first time.
@@ -169,8 +181,10 @@ class Repository(
         val card = addressBook.read(picked) ?: return@withContext null
         changing.withLock {
             dao.people().firstOrNull { card.lookupKey.isNotEmpty() && it.person.lookupKey == card.lookupKey }?.let { return@withLock it.person.id to false }
-            dao.add(Person(contactId = card.contactId, lookupKey = card.lookupKey, name = card.name, photoUri = card.photoUri,
-                created = today().toEpochDay()), card.identities) to true
+            val id = dao.add(Person(contactId = card.contactId, lookupKey = card.lookupKey, name = card.name, photoUri = card.photoUri,
+                created = today().toEpochDay()), card.identities)
+            dates.update { it + (id to card.dates) }
+            id to true
         }
     }
 
@@ -195,7 +209,7 @@ class Repository(
     }
 
     /** Everyone and every group, the way the app shows them. */
-    suspend fun states() = withPlans(states(dao.people(), dao.memberships(), dao.allEvents(), today(), clock.zone), agenda.value, clock.millis())
+    suspend fun states() = withOccasions(withPlans(states(dao.people(), dao.memberships(), dao.allEvents(), today(), clock.zone), agenda.value, clock.millis()), dates.value, today())
 
     suspend fun group(first: Long, second: Long) = changing.withLock { dao.group(first, second, today().toEpochDay()) }
     suspend fun addMember(groupId: Long, personId: Long) = changing.withLock { dao.addMember(groupId, personId, today().toEpochDay()) }
@@ -248,7 +262,7 @@ class Repository(
         require(b.version in 1..3) { "Unknown backup version" }
         // Older ones set every circle to visits only, like the database did.
         val people = b.people.map { if (b.version < 3 && it.isGroup && !it.oneForAll) it.copy(counts = Counts.ANY) else it }
-        changing.withLock { dao.replaceAll(people, b.identities, b.events, b.memberships); agenda.update { it.copy(answers = emptyMap()) } }
+        changing.withLock { dao.replaceAll(people, b.identities, b.events, b.memberships); dates.value = emptyMap(); agenda.update { it.copy(answers = emptyMap()) } }
     }
 
     private suspend fun attempt(what: String, block: suspend () -> Unit) = try { block() }

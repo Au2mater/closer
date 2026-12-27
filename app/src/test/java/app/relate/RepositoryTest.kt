@@ -433,6 +433,48 @@ class RepositoryTest {
         assertEquals(0, shown.size)
     }
 
+    @Test fun remindsOfABirthdayOnTheDay() = runBlocking {
+        fun on(days: Long, type: Int, label: String? = null) = Triple("1980" + repo.today().plusDays(days).toString().drop(4).replace("-02-29", "-02-28"), type, label)
+        // Twice, as linked accounts do.
+        contacts = listOf(FakeContact(1, "Mum", listOf("12345678"), dates = listOf(on(0, 3), on(0, 3), on(5, 0, "Moved in"), Triple(null, 1, null))), FakeContact(2, "Bo", dates = listOf(on(0, 3))))
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1); val bo = add(2)
+        assertEquals(listOf("Birthday", "Moved in"), state(mum).occasions.map { it.label })
+        dao.edit(bo) { copy(remindDates = false) }
+        repo.setEveryday(mum, true)
+        dailyCheck()
+        assertEquals("It's Mum's birthday", shown.single().extras.getString(Notification.EXTRA_TITLE))
+        // Once is enough, also when the check runs again.
+        app.getSystemService(NotificationManager::class.java).cancelAll()
+        dailyCheck()
+        assertEquals(0, shown.size)
+        // Instead of a goal reminder that day, and only for whoever it is wanted for.
+        repo.setEveryday(mum, false); dao.edit(mum) { copy(seenUntil = null, created = 0) }; dao.deleteSetting("occasion.$mum.Birthday"); repo.sync()
+        assertTrue(state(mum).status.isDue)
+        dailyCheck()
+        assertEquals("It's Mum's birthday", shown.single().extras.getString(Notification.EXTRA_TITLE))
+        clearAnswered()
+        assertEquals(1, shown.size)
+        // Before contacts were read again, nothing is known, and it stays.
+        repo.dates.value = emptyMap(); clearAnswered()
+        assertEquals(1, shown.size)
+        repo.sync(); dao.edit(mum) { copy(remindDates = false) }; clearAnswered()
+        assertEquals(0, shown.size)
+        // Taken off the contact card.
+        contacts = contacts.map { it.copy(dates = emptyList()) }; repo.sync()
+        assertEquals(0, state(mum).occasions.size)
+    }
+
+    @Test fun aPausedGroupSilencesItsBirthdays() = runBlocking {
+        contacts = contacts.map { it.copy(dates = listOf(Triple("--" + repo.today().toString().drop(5), 3, null))) }
+        val mum = add(1); val bo = add(2); val g = repo.group(mum, bo)!!
+        assertEquals(listOf("Bo", "Mum"), state(g).occasions.map { it.person.name }.sorted())
+        dao.setPaused(g, true); dailyCheck()
+        assertEquals(0, shown.size)
+        dao.setPaused(g, false); dailyCheck()
+        assertEquals(2, shown.size)
+    }
+
     @Test fun doneAndSnoozeButtons() = runBlocking {
         calls = listOf(call("12345678", ago(20), 60, 2))
         val mum = add(1)

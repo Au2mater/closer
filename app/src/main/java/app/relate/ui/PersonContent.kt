@@ -66,6 +66,7 @@ import app.relate.domain.goalTooTight
 import app.relate.domain.history
 import app.relate.domain.historyStart
 import app.relate.domain.monthName
+import app.relate.domain.on
 import app.relate.domain.plural
 import app.relate.domain.relaxedDays
 import app.relate.domain.Entry
@@ -141,6 +142,12 @@ fun PersonContent(
             items(state.plans.take(5), key = { it.entry.key }) { n ->
                 Line(n.entry.title.ifBlank { "Planned" }, "Planned".takeIf { n.entry.title.isNotBlank() }, onClick = { checking = n.entry.key }) {
                     Text(shortDate(n.date, s.today), color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            // For a group only whoever is next, so a large one stays short.
+            items(if (state.person.isGroup) state.occasions.take(1) else state.occasions, key = { "o${it.person.id}${it.label}${it.date}" }) { o ->
+                Line(if (state.person.isGroup) o.title() else o.label) {
+                    Text(o.on(s.today), color = if (o.date == s.today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             items(state.members, key = { "m${it.person.id}" }) { m ->

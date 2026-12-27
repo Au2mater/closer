@@ -34,9 +34,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class, Membership::class],
-    version = 5,
+    version = 6,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
-        AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class)],
+        AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class), AutoMigration(from = 5, to = 6)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): RelateDao

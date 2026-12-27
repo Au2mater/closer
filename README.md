@@ -41,7 +41,9 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 - Entries that name someone, or have them as a guest, are found by themselves. All-day entries and those with more than ten guests are not guessed at.
 - Titles are read when needed and never stored. Only your answers are, by event number, and they are not part of a backup.
 
-**Order.** Whoever you can act on now is at the top: a *Did you meet?* to answer, then due and waiting for your reply, then latest compared to their goal. Below them those you asked to be reminded of later, then the rest by when they are due.
+**Birthdays.** Birthdays, anniversaries and other dates on someone's contact card show on their page, and in the list from a week before. On the day there is one reminder, at the usual hour and instead of any other about them, also for people you see every day. *Birthday reminder* turns this off for one person: right after adding them, or later under *Edit*. Closer only reads these dates; add or change them in the phone's Contacts.
+
+**Order.** Whoever you can act on now is at the top: a birthday today, until you were in touch, then a *Did you meet?* to answer, then due and waiting for your reply, then latest compared to their goal. Below them those you asked to be reminded of later, then the rest by when they are due.
 
 **Reminders.** Two per goal, three days apart, then quiet until you are in touch or change the goal. The second offers *Less often*. *In 3 days* always brings one more.
 

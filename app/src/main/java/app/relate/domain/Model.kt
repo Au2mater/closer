@@ -75,6 +75,8 @@ data class Person(
     @ColumnInfo(defaultValue = "1") val oneForAll: Boolean = true,
     /** For someone in a group: also has a row and a goal alone. */
     @ColumnInfo(defaultValue = "0") val solo: Boolean = false,
+    /** Whether to remind of their birthday and other dates on the contact card, on the day. */
+    @ColumnInfo(defaultValue = "1") val remindDates: Boolean = true,
 ) {
     val everyday get() = everydaySince != null
 }

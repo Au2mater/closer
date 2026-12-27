@@ -18,6 +18,7 @@ import app.relate.domain.Sender
 import app.relate.domain.byAction
 import app.relate.domain.states
 import app.relate.domain.withPlans
+import app.relate.domain.withOccasions
 import app.relate.notify.Reminders
 import app.relate.work.DailyCheck
 import kotlinx.coroutines.CancellationException
@@ -46,8 +47,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val message = MutableStateFlow<String?>(null)
 
     /** Null while loading. Whoever you can do something about now comes first. */
-    val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today, repository.agenda) { people, memberships, events, today, agenda ->
-        withPlans(states(people, memberships, events, today, app.clock.zone), agenda, app.clock.millis()).sortedWith(byAction)
+    val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today,
+        combine(repository.agenda, repository.dates, ::Pair)) { people, memberships, events, today, (agenda, dates) ->
+        withOccasions(withPlans(states(people, memberships, events, today, app.clock.zone), agenda, app.clock.millis()), dates, today).sortedWith(byAction)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val senders = dao.watchSenders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

@@ -4,15 +4,18 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.Event
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Contacts
 import app.relate.domain.Identity
 import app.relate.domain.IdentityKind
 import app.relate.domain.Origin
 import app.relate.domain.Person
+import app.relate.domain.YearlyDate
 import app.relate.domain.identity
+import app.relate.domain.yearlyDay
 
-data class ContactCard(val contactId: Long, val lookupKey: String, val name: String, val photoUri: String?, val identities: List<Identity>)
+data class ContactCard(val contactId: Long, val lookupKey: String, val name: String, val photoUri: String?, val identities: List<Identity>, val dates: List<YearlyDate> = emptyList())
 
 /**
  * Reads one address book contact with everything linked into it: Android joins the entries
@@ -30,7 +33,18 @@ class AddressBook(private val cr: ContentResolver) {
             "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0", args, null).map { getString(0) }
         fun rows(kind: IdentityKind, values: List<String?>) = values.filterNot { it.isNullOrBlank() }.map { identity(0, kind, it!!, Origin.CONTACTS) }
         val all = rows(IdentityKind.PHONE, phones) + rows(IdentityKind.EMAIL, emails) + rows(IdentityKind.NAME, names + head.name)
-        return head.copy(identities = all.filter { it.normalized.isNotEmpty() }.distinctBy { it.kind to it.normalized })
+        // Linked accounts often repeat the same date.
+        val dates = cr.query(ContactsContract.Data.CONTENT_URI, arrayOf(Event.START_DATE, Event.TYPE, Event.LABEL),
+            "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?", args + Event.CONTENT_ITEM_TYPE, null).map {
+            val label = when (getInt(1)) {
+                Event.TYPE_BIRTHDAY -> "Birthday"
+                Event.TYPE_ANNIVERSARY -> "Anniversary"
+                Event.TYPE_CUSTOM -> getString(2)?.trim()?.ifEmpty { null }
+                else -> null
+            }
+            getString(0)?.let(::yearlyDay)?.let { YearlyDate(label ?: "Special day", it, named = getInt(1) == Event.TYPE_CUSTOM && label != null) }
+        }.filterNotNull().distinctBy { it.label.lowercase() to it.day }
+        return head.copy(identities = all.filter { it.normalized.isNotEmpty() }.distinctBy { it.kind to it.normalized }, dates = dates)
     }
 
     /** Follows a contact through renames and merges. Null if it is gone from the address book. */

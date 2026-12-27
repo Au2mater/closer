@@ -49,6 +49,7 @@ import app.relate.domain.Origin
 import app.relate.domain.Person
 import app.relate.domain.Sender
 import app.relate.domain.nameLikeness
+import app.relate.domain.on
 import app.relate.domain.plural
 
 /** A gentle default for making time with someone seen every day. Our judgement. */
@@ -129,6 +130,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 if (!state.listed && p.everyday && !state.everydayViaGroup) SwitchLine("Everyday", "Nothing about ${p.name} is counted or stored", true) { act.everyday(it) }
                 SwitchLine("Also on their own", "A separate goal for ${p.name}", p.solo) { act.edit { copy(solo = it) } }
             }
+            if (!p.isGroup) SwitchLine("Birthday reminder", state.occasions.joinToString { "${it.label} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
+                .ifEmpty { "Add the date to ${p.name} in Contacts" }, p.remindDates) { act.edit { copy(remindDates = it) } }
             if (!more) TextButton(onClick = { more = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("More options") }
             else {
                 if (!p.everyday && state.listed) Segments("Goal", listOf(GoalMode.MAX to "At most", GoalMode.AVERAGE to "Average", GoalMode.NONE to "None"), mode) { goal { copy(goalMode = it) } }

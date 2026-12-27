@@ -180,6 +180,30 @@ class DomainTest {
         assertEquals(order.map { it.person.name }, order.reversed().sortedWith(byAction).map { it.person.name })
     }
 
+    // Birthdays
+
+    @Test fun readsDatesAsContactCardsHoldThem() {
+        val march = java.time.MonthDay.of(3, 14)
+        for (t in listOf("1980-03-14", "--03-14", "19800314", "--0314", "1980-03-14T00:00:00.000Z")) assertEquals(t, march, yearlyDay(t))
+        for (t in listOf("", "14/03/1980", "1980-13-14", "1980-02-31", "March")) assertEquals(t, null, yearlyDay(t))
+        fun next(m: Int, d: Int, on: String) = YearlyDate("", java.time.MonthDay.of(m, d)).next(LocalDate.parse(on)).toString()
+        assertEquals("2026-03-14", next(3, 14, "2026-03-14"))
+        assertEquals("2027-03-14", next(3, 14, "2026-03-15"))
+        assertEquals("2027-02-28", next(2, 29, "2026-12-27"))
+        assertEquals("2028-02-29", next(2, 29, "2028-02-28"))
+    }
+
+    @Test fun aBirthdayTodayComesFirstUntilYouWereInTouch() {
+        val dates = mapOf(1L to listOf(YearlyDate("Birthday", java.time.MonthDay.from(today))))
+        fun first(vararg events: Event, change: Person.() -> Person = { this }) =
+            withOccasions(listOf(row(2, "Due", event(60)), row(1, "Sofie", *events, change = change)), dates, today).sortedWith(byAction).first().person.name
+        assertEquals("Sofie", first(event(1)))
+        assertEquals("Due", first(event(0)))
+        assertEquals("Due", first(event(1)) { copy(remindDates = false) })
+        assertEquals("Due", first(event(1)) { copy(paused = true) })
+        assertEquals("Sofie", first { copy(everydaySince = 0) })
+    }
+
     // Calendar
 
     private fun entry(title: String, inDays: Long, vararg emails: String, id: Long = 1): Entry {

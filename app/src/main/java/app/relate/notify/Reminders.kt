@@ -21,7 +21,10 @@ import app.relate.domain.Counts
 import app.relate.domain.Kind
 import app.relate.domain.MAX_REMINDERS
 import app.relate.domain.REPEAT_REMINDER_DAYS
+import app.relate.domain.Occasion
 import app.relate.domain.PersonState
+import app.relate.domain.Setting
+import app.relate.domain.near
 import app.relate.domain.callLabel
 import app.relate.domain.keepReminder
 import app.relate.domain.nextReminder
@@ -37,6 +40,8 @@ private const val SNOOZE = "app.relate.SNOOZE"
 private const val RELAX = "app.relate.RELAX"
 private const val DONE = "app.relate.DONE"
 private const val MET = "app.relate.MET"
+/** Marks the dates already mentioned today. */
+private const val SHOWN = "occasion."
 private const val EXTRA_KEY = "key"
 private const val EXTRA_TIME = "time"
 private const val EXTRA_WITH = "with"
@@ -49,11 +54,19 @@ class Reminders(private val context: Context) {
     suspend fun update(repository: Repository, zone: ZoneId) {
         clearAnswered(repository, zone)
         val today = repository.today().toEpochDay()
-        for (state in repository.states()) {
+        val states = repository.states()
+        for (o in states.filter { !it.person.isGroup }.flatMap { it.occasions }) if (o.remind && o.date.toEpochDay() == today) {
+            val key = "$SHOWN${o.person.id}.${o.label}"
+            if (repository.dao.setting(key) != today && show(o, states.first { it.person.id == o.person.id }, zone)) repository.dao.put(Setting(key, today))
+        }
+        repository.dao.pruneSettings("$SHOWN%", today)
+        for (state in states) {
             val p = state.person
             if (!keep(state, zone)) continue
             // A plan that came and went since the last reminder is something new to ask about.
             val news = state.toConfirm != null && state.toConfirm.date.toEpochDay() > (p.lastNotified ?: 0) && (p.snoozeUntil ?: 0) <= today
+            // One reminder about someone is enough for a day.
+            if (!news && state.near?.date?.toEpochDay() == today) continue
             if (news || shouldNotify(p, state.status, zone)) {
                 val number = if (news) 1 else nextReminder(p, state.status)
                 if (show(state, last = !p.everyday && number >= MAX_REMINDERS)) repository.dao.setNotified(p.id, today, number)
@@ -68,40 +81,66 @@ class Reminders(private val context: Context) {
 
     /** Takes down reminders that contact has answered since, without posting new ones. */
     suspend fun clearAnswered(repository: Repository, zone: ZoneId) {
-        val shown = manager.activeNotifications.map { it.id.toLong() }.ifEmpty { return }
+        val shown = manager.activeNotifications.ifEmpty { return }
         val states = repository.states().associateBy { it.person.id }
-        for (id in shown) if (states[id]?.let { keep(it, zone) } != true) cancel(id)
+        for (n in shown) {
+            val state = states[n.id.toLong()]
+            val stays = when {
+                state == null -> false
+                n.tag == null -> keep(state, zone)
+                // Not read yet since the app started, so there is nothing to compare with.
+                state.person.id !in repository.dates.value -> true
+                else -> state.occasions.any { it.label == n.tag && it.remind && it.date == repository.today() }
+            }
+            if (!stays) manager.cancel(n.tag, n.id)
+        }
     }
 
-    private fun show(state: PersonState, last: Boolean): Boolean {
+    private fun builder(title: String, id: Long) = NotificationCompat.Builder(context, "reminders")
+        .setSmallIcon(R.drawable.ic_people)
+        .setContentTitle(title)
+        .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        .setContentIntent(PendingIntent.getActivity(context, id.toInt(), Intent(context, MainActivity::class.java).putExtra(EXTRA_PERSON, id), IMMUTABLE))
+        .setAutoCancel(true)
+
+    private fun post(tag: String?, id: Long, b: NotificationCompat.Builder) = try { manager.notify(tag, id.toInt(), b.build()); true } catch (e: SecurityException) { false }
+
+    /** A birthday or other date, on the day and gone after it. */
+    private fun show(o: Occasion, state: PersonState, zone: ZoneId): Boolean {
+        if (!ready()) return false
+        val midnight = o.date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val b = builder(if (o.named) o.title() else "It's ${o.title()}", o.person.id).setTimeoutAfter((midnight - context.app.clock.millis()).coerceAtLeast(1))
+        state.phone?.let { b.addAction(0, "Call", PendingIntent.getActivity(context, o.person.id.toInt(), callIntent(it), IMMUTABLE)) }
+        return post(o.label, o.person.id, b)
+    }
+
+    private fun ready(): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && !context.has(POST_NOTIFICATIONS) || !manager.areNotificationsEnabled()) return false
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
+        return true
+    }
+
+    private fun show(state: PersonState, last: Boolean): Boolean {
+        if (!ready()) return false
         val p = state.person
         val s = state.status
         val lead = state.lead
         val id = p.id.toInt()
-        val open = Intent(context, MainActivity::class.java).putExtra(EXTRA_PERSON, p.id)
         val asked = state.toConfirm
         fun action(name: String) = PendingIntent.getBroadcast(context, id, Intent(context, ReminderActions::class.java).setAction(name).putExtra(EXTRA_PERSON, p.id).apply {
             if (asked != null) putExtra(EXTRA_KEY, asked.entry.key).putExtra(EXTRA_TIME, asked.entry.metAt(state.zone)).putExtra(EXTRA_WITH, asked.with.map { it.id }.toLongArray())
         }, IMMUTABLE)
 
         val text = listOfNotNull(asked?.let { "It was planned for ${shortDate(it.date, s.today).replaceFirstChar(Char::lowercase)}." } ?: s.daysSince?.takeIf { !p.everyday }?.let { "It's been ${plural(it, "day")}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
-        val b = NotificationCompat.Builder(context, "reminders")
-            .setSmallIcon(R.drawable.ic_people)
-            .setContentTitle(if (asked != null) "Did you meet ${p.name}?" else p.reminderTitle())
-            .setContentText(text)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setContentIntent(PendingIntent.getActivity(context, id, open, IMMUTABLE))
-            .setAutoCancel(true)
+        val b = builder(if (asked != null) "Did you meet ${p.name}?" else p.reminderTitle(), p.id).setContentText(text)
         if (!p.everyday && asked == null) lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
         if (asked != null) {
             // If others seem to have been there too, the page shows who before anything is noted.
             if (asked.with.map { it.id }.toSet() == state.members.map { it.person.id }.ifEmpty { listOf(p.id) }.toSet()) b.addAction(0, "We met", action(MET))
         } else b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
         if (last) b.addAction(0, "Less often", action(RELAX)) else b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
-        return try { manager.notify(id, b.build()); true } catch (e: SecurityException) { false }
+        return post(null, p.id, b)
     }
 }
 
