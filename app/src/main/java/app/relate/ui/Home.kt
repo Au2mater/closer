@@ -107,8 +107,8 @@ private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
             Text(state.person.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val near = state.near
             val planned = state.planned?.takeIf { due }
-            if (state.toConfirm != null) Text("Did you meet?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
-            else if (near?.date == state.status.today) Text(state.nearText(near), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
+            if (near?.date == state.status.today) Text(state.nearText(near), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
+            else if (state.toConfirm != null) Text("Did you meet?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
             else if (planned != null) Text("Planned: ${shortDate(planned.date, state.status.today)}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             else if (due || state.waiting) Text(if (state.waiting) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (due) FontWeight.Medium else null, color = if (due) c.primary else c.onSurfaceVariant)

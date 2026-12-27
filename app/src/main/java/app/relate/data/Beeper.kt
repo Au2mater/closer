@@ -81,7 +81,7 @@ class BeeperSource(private val cr: ContentResolver) : ContactSource {
         var page = page(0) // Kept either way: it may be the newest ones, oldest first.
         if (page.size == NEWEST && page.first().first < page.last().first)
             page = page + page(query("messages/count", room, 0) { getInt(column("count")) }.first() - NEWEST)
-        return page.sortedByDescending { it.first }.take(NEWEST).filter { (time, mine) -> mine && time >= since }.map { it.first }
+        return page.distinct().sortedByDescending { it.first }.take(NEWEST).filter { (time, mine) -> mine && time >= since }.map { it.first }
     }
 
     private fun <T> query(path: String, room: String?, offset: Int, limit: Int = PAGE, row: Cursor.() -> T): List<T> {

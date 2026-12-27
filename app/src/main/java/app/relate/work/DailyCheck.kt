@@ -21,7 +21,7 @@ class DailyCheck(context: Context, params: WorkerParameters) : CoroutineWorker(c
         app.repository.sync()
         Reminders(app).update(app.repository, app.clock.zone)
         // In case the morning was missed, or the date was only added since.
-        if (ZonedDateTime.now(app.clock).hour >= MorningCheck.HOUR) Reminders(app).occasions(app.repository, app.clock.zone)
+        MorningCheck.remind(app)
         schedule<DailyCheck>(app, NAME, hour(app), ExistingPeriodicWorkPolicy.UPDATE)
         return Result.success()
     }
@@ -65,7 +65,7 @@ class MorningCheck(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val app = applicationContext.app
         app.repository.sync()
-        Reminders(app).occasions(app.repository, app.clock.zone)
+        remind(app)
         DailyCheck.schedule<MorningCheck>(app, NAME, HOUR, ExistingPeriodicWorkPolicy.UPDATE)
         return Result.success()
     }
@@ -73,5 +73,11 @@ class MorningCheck(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         const val NAME = "morning-check"
         const val HOUR = 9
+
+        /** Not before the hour: after a flight west the check can come at night, and is then set for the morning again. */
+        suspend fun remind(context: Context) {
+            val app = context.app
+            if (ZonedDateTime.now(app.clock).hour >= HOUR) Reminders(app).occasions(app.repository, app.clock.zone)
+        }
     }
 }

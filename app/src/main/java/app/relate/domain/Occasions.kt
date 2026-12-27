@@ -30,10 +30,17 @@ fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>,
     val people = states.filter { !it.person.isGroup }.associate { s ->
         val p = s.person
         val remind = p.remindDates && p.id !in paused && (s.listed || s.groups.any { it.id !in paused })
-        p.id to dates[p.id].orEmpty().map { Occasion(p, it.label, it.named, it.next(today), remind) }.sortedBy { it.date }
+        p.id to dates[p.id].orEmpty().map { Occasion(p, it.label, it.named, it.next(today), remind) }
+            // The 28th and 29th of February can be the same day.
+            .distinctBy { it.label.lowercase() to it.date }.sortedBy { it.date }
     }
     return states.map { s -> s.copy(occasions = people[s.person.id] ?: s.members.flatMap { people[it.person.id].orEmpty() }.sortedBy { it.date }) }
 }
+
+/** Someone's day is today, and you have not been in touch with them yet. */
+val PersonState.toCongratulate get() = near?.takeIf { it.date == status.today }?.let { o ->
+    (members.firstOrNull { it.person.id == o.person.id } ?: this).events.none { it.date(zone) == status.today }
+} ?: false
 
 /** Close enough to mention in the list. */
 val PersonState.near get() = occasions.firstOrNull { it.remind && !person.paused && it.date <= status.today.plusDays(NEAR_DAYS) }

@@ -206,10 +206,15 @@ class Repository(
         else {
             dao.put(Setting(a.off, 1))
             if (delete) {
-                val known = states().filter { it.status.last != null }.map { it.person.id }
+                val before = states().associate { it.person.id to it.status }
                 dao.deleteAll(a)
                 // Knowing nothing any more is no reason to remind of everyone at once.
-                for (s in states()) if (s.person.id in known && s.status.last == null) dao.edit(s.person.id) { copy(created = today().toEpochDay()) }
+                val today = today().toEpochDay()
+                for (s in states()) {
+                    val was = before[s.person.id] ?: continue
+                    if (was.last != null && s.status.last == null) dao.edit(s.person.id) { copy(created = today) }
+                    else if (!was.isDue && s.status.isDue) dao.edit(s.person.id) { copy(lastNotified = today, reminders = 0, snoozeUntil = today + goalDays) }
+                }
             }
             if (a == Access.CALENDAR) agenda.value = Agenda()
         }

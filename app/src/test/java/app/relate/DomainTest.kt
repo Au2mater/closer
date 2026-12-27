@@ -204,6 +204,18 @@ class DomainTest {
         assertEquals("Sofie", first { copy(everydaySince = 0) })
     }
 
+    @Test fun aGroupStaysOnTopUntilYouReachedWhoeverHasTheirBirthday() {
+        val dates = mapOf(1L to listOf(YearlyDate("Birthday", java.time.MonthDay.from(today))))
+        fun open(vararg called: Long, all: Boolean) = withOccasions(states(listOf(row(1, "Anna"), row(2, "Ben")).map { it.watched } + Watched(named(9, "Gang").copy(isGroup = true, oneForAll = all), emptyList()),
+            listOf(Membership(9, 1, 0), Membership(9, 2, 0)), called.map { event(0).copy(personId = it, sourceKey = "$it") }, today, zone), dates, today).first { it.person.isGroup }.toCongratulate
+        assertEquals(listOf(true, true, false, false), listOf(open(all = true), open(2, all = true), open(1, all = true), open(1, all = false)))
+    }
+
+    @Test fun theSameBirthdayOnTheLastOfFebruaryShowsOnce() {
+        val feb = listOf(28, 29).map { YearlyDate("Birthday", java.time.MonthDay.of(2, it)) }
+        assertEquals(1, withOccasions(listOf(row(1, "Leap")), mapOf(1L to feb), LocalDate.parse("2026-12-27")).single().occasions.size)
+    }
+
     // Calendar
 
     private fun entry(title: String, inDays: Long, vararg emails: String, id: Long = 1): Entry {

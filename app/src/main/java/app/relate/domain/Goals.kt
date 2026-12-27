@@ -152,7 +152,7 @@ fun warmUp(p: Person, all: List<Pair<Person, Status>>): Person? {
 val byAction: Comparator<PersonState> = compareBy<PersonState> {
     val s = it.status
     when {
-        it.near?.date == s.today && s.daysSince != 0 -> -2
+        it.toCongratulate -> -2
         it.toConfirm != null -> -1
         s.due == null -> if (it.person.paused) 5 else if (it.person.everyday) 4 else 3
         !s.isDue -> 2

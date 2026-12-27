@@ -17,7 +17,6 @@ import app.relate.notify.ReminderActions
 import app.relate.notify.Reminders
 import app.relate.notify.parseNotification
 import app.relate.work.DailyCheck
-import app.relate.work.MorningCheck
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -321,6 +320,12 @@ class RepositoryTest {
         repo.use(Access.PHONE, false, delete = true); repo.sync()
         assertEquals(0, events(mum).size)
         assertFalse(state(mum).status.isDue)
+        // Nor when something old is left.
+        repo.use(Access.PHONE, true); repo.log(mum, Kind.MEET, repo.today().minusDays(200)); repo.sync()
+        assertFalse(state(mum).status.isDue)
+        repo.use(Access.PHONE, false, delete = true); dailyCheck()
+        assertEquals(200, state(mum).status.daysSince)
+        assertEquals(0, shown.size)
     }
 
     @Test fun turningTheCalendarOffForgetsPlans() = runBlocking {
@@ -434,7 +439,8 @@ class RepositoryTest {
         assertEquals(0, shown.size)
     }
 
-    private suspend fun morningCheck() = assertEquals(ListenableWorker.Result.success(), TestListenableWorkerBuilder<MorningCheck>(app).build().doWork())
+    /** What the check at nine does, at whatever hour the tests run. */
+    private suspend fun morningCheck() { repo.sync(); Reminders(app).occasions(repo, app.clock.zone) }
 
     @Test fun remindsOfABirthdayOnTheDay() = runBlocking {
         fun on(days: Long, type: Int, label: String? = null) = Triple("1980" + repo.today().plusDays(days).toString().drop(4).replace("-02-29", "-02-28"), type, label)
@@ -454,6 +460,10 @@ class RepositoryTest {
         // Instead of a goal reminder that day, and only for whoever it is wanted for.
         repo.setEveryday(mum, false); dao.edit(mum) { copy(seenUntil = null, created = 0) }; dao.deleteSetting("occasion.$mum.Birthday"); repo.sync()
         assertTrue(state(mum).status.isDue)
+        // One from the day before makes way.
+        dao.edit(mum) { copy(remindDates = false) }; dailyCheck()
+        assertEquals("Say hello to Mum", shown.single().extras.getString(Notification.EXTRA_TITLE))
+        dao.edit(mum) { copy(remindDates = true) }
         morningCheck(); dailyCheck()
         assertEquals("It's Mum's birthday", shown.single().extras.getString(Notification.EXTRA_TITLE))
         clearAnswered()
@@ -606,6 +616,20 @@ class RepositoryTest {
         assertEquals(listOf(1L, 2L), repo.agenda.value.entries.map { it.id })
         repo.useCalendar(2, false); repo.useCalendar(1, false)
         assertEquals(0, repo.agenda.value.entries.size)
+    }
+
+    @Test fun aCalendarSharedForEditingIsStillTheirs() = runBlocking {
+        contacts = listOf(FakeContact(1, "Bo"), FakeContact(2, "Sofie", emails = listOf("sofie@example.com")))
+        calendars = listOf(fakeCalendar(2, "Sofie", access = 600, owner = "sofie@example.com"), fakeCalendar())
+        // Her own lunch; a dinner on both; and one with Bo that you said no to.
+        instances = listOf(instance(1, "Team lunch", 1, calendar = 2), instance(2, "Dinner", 2, calendar = 2), instance(3, "Dinner", 2),
+            instance(4, "Drinks with Bo", 3, calendar = 2), instance(5, "Drinks with Bo", 3, mine = 2))
+        guests = listOf(1L, 2L, 3L).map { mapOf("event_id" to it, "attendeeEmail" to "sofie@example.com", "attendeeStatus" to 1) }
+        val bo = add(1); val sofie = add(2)
+        calendar(); repo.sync()
+        assertEquals(listOf(1L, 3L), repo.agenda.value.entries.map { it.id }.sorted())
+        assertEquals(listOf(3L), state(sofie).plans.map { it.entry.id })
+        assertEquals(0, state(bo).plans.size)
     }
 
     @Test fun whatSomeoneElseAddsIsNotTheNewEvent() = runBlocking {

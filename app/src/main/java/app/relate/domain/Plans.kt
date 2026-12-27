@@ -21,8 +21,9 @@ data class Entry(
         else Instant.ofEpochMilli(end - 1).atZone(ZoneOffset.UTC).toLocalDate().atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
 }
 
-/** One of the calendars on the phone, and whether Closer reads it. */
-data class CalendarChoice(val id: Long, val name: String, val account: String, val own: Boolean, val on: Boolean, val synced: Boolean = true) {
+/** One of the calendars on the phone, and whether Closer reads it. [own] means the user can add to it, which others can also allow on theirs. */
+data class CalendarChoice(val id: Long, val name: String, val account: String, val own: Boolean, val on: Boolean, val synced: Boolean = true, val owner: String? = null) {
+    val mine get() = own && (owner == null || owner.equals(account, ignoreCase = true))
     companion object {
         const val CHOSEN = "reads.calendar."
         fun key(id: Long) = "$CHOSEN$id"
@@ -56,17 +57,18 @@ private fun List<String>.has(phrase: List<String>) = phrase.any { it.length > 1 
  * Who an entry is about: guests by email address, or people named in the title. A first name is enough,
  * unless it fits more than one person here. This may be wrong, so it only ever leads to a question.
  */
-private fun whoIsIn(e: Entry, people: List<PersonState>, groups: List<PersonState>): Set<Long> {
-    val title = words(e.title)
-    val guests = people.filter { p -> p.watched.identities.any { it.kind == IdentityKind.EMAIL && it.normalized in e.emails } }
-    val named = people.filter { p ->
-        val names = p.watched.identities.filter { it.kind == IdentityKind.NAME && it.channel == Channel.ANY }.map { it.value } + p.person.name
-        names.any { title.has(words(it)) }
+private class Names(private val people: List<PersonState>, groups: List<PersonState>) {
+    private val names = people.map { p -> p to (p.watched.identities.filter { it.kind == IdentityKind.NAME && it.channel == Channel.ANY }.map { it.value } + p.person.name).map(::words) }
+    private val firstNames = people.groupBy { words(it.person.name).firstOrNull() }.filter { (name, who) -> name != null && who.size == 1 }.map { (name, who) -> listOf(name!!) to who }
+    private val groupNames = groups.filter { it.named }.map { g -> words(g.person.name) to g.members.filter { it in people } }
+
+    fun whoIsIn(e: Entry): Set<Long> {
+        val title = words(e.title)
+        val guests = if (e.emails.isEmpty()) emptyList() else people.filter { p -> p.watched.identities.any { it.kind == IdentityKind.EMAIL && it.normalized in e.emails } }
+        val named = names.filter { (_, all) -> all.any(title::has) }.map { it.first }
+        val others = (firstNames + groupNames).filter { (name, _) -> title.has(name) }.flatMap { it.second }
+        return (guests + named + others).map { it.person.id }.toSet()
     }
-    val firstNames = people.groupBy { words(it.person.name).firstOrNull() }
-    val byFirstName = firstNames.filter { (name, who) -> name != null && who.size == 1 && title.has(listOf(name)) }.values.flatten()
-    val together = groups.filter { it.named && title.has(words(it.person.name)) }.flatMap { it.members }.filter { it in people }
-    return (guests + named + byFirstName + together).map { it.person.id }.toSet()
 }
 
 /** How long after a plan it still makes sense to ask whether it happened. */
@@ -77,13 +79,14 @@ fun withPlans(states: List<PersonState>, agenda: Agenda, now: Long): List<Person
     if (agenda.entries.isEmpty()) return states
     val people = states.filter { !it.person.isGroup && !it.person.everyday }
     val groups = states.filter { it.person.isGroup && !it.person.everyday }
+    val names = Names(people, groups)
     val byId = states.associateBy { it.person.id }
     fun ids(s: PersonState) = s.members.map { it.person.id }.ifEmpty { listOf(s.person.id) }
 
     class Read(val entry: Entry, val chosen: Set<Long>, val who: Set<Long>)
     val all = agenda.entries.filter { it.end > now - ASK_ABOUT }.sortedBy { it.begin }.map { e ->
         val chosen = states.filter { agenda.about(e, it.person.id) == true }.map { it.person.id }.toSet()
-        val guessed = if (e.allDay) emptySet() else whoIsIn(e, people, groups)
+        val guessed = if (e.allDay) emptySet() else names.whoIsIn(e)
         Read(e, chosen, (chosen.flatMap { ids(byId.getValue(it)) } + guessed).filter { agenda.about(e, it) != false && !agenda.notMet(e, it) }.toSet())
     }.filter { it.who.isNotEmpty() }
     return states.map { s ->

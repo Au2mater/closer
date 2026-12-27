@@ -56,7 +56,12 @@ class Reminders(private val context: Context) {
         val states = repository.states()
         for (o in states.filter { !it.person.isGroup }.flatMap { it.occasions }) if (o.remind && o.date.toEpochDay() == today) {
             val key = "$SHOWN${o.person.id}.${o.label}"
-            if (repository.dao.setting(key) != today && show(o, states.first { it.person.id == o.person.id }, zone)) repository.dao.put(Setting(key, today))
+            val state = states.first { it.person.id == o.person.id }
+            if (repository.dao.setting(key) != today && show(o, state, zone)) {
+                repository.dao.put(Setting(key, today))
+                // Instead of one still showing from before.
+                cancel(o.person.id); state.groups.forEach { cancel(it.id) }
+            }
         }
         repository.dao.pruneSettings("$SHOWN%", today)
     }
