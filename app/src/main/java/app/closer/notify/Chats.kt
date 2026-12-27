@@ -8,6 +8,7 @@ import android.content.Intent
 import android.Manifest.permission.READ_CONTACTS
 import android.net.Uri
 import android.os.Bundle
+import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
 import android.widget.Toast
 import app.closer.app
@@ -27,15 +28,16 @@ private val chatEntry = mapOf(
     "com.whatsapp.w4b" to "vnd.android.cursor.item/vnd.com.whatsapp.w4b.profile",
     "org.thoughtcrime.securesms" to "vnd.android.cursor.item/vnd.org.thoughtcrime.securesms.contact",
     "org.telegram.messenger" to "vnd.android.cursor.item/vnd.org.telegram.messenger.android.profile",
+    "org.telegram.messenger.web" to "vnd.android.cursor.item/vnd.org.telegram.messenger.android.profile",
     "com.viber.voip" to "vnd.android.cursor.item/vnd.com.viber.voip.viber_number_message",
 )
 
 /** Where to write to someone. */
-data class ChatWith(val id: Long, val contactId: Long, val phone: String?, val channel: Channel?)
+data class ChatWith(val id: Long, val contactId: Long, val lookupKey: String, val phone: String?, val channel: Channel?)
 
 /** For a group, whoever of them was in touch last. The app is the one last written in. */
 val PersonState.chat get() = lead.let { l ->
-    ChatWith(l.person.id, l.person.contactId, l.phone, l.events.firstOrNull { it.kind == Kind.TEXT && it.channel != Channel.ANY }?.let { if (it.source == Event.BEEPER) Channel.BEEPER else it.channel })
+    ChatWith(l.person.id, l.person.contactId, l.person.lookupKey, l.phone, l.events.firstOrNull { it.kind == Kind.TEXT && it.channel != Channel.ANY }?.let { if (it.source == Event.BEEPER) Channel.BEEPER else it.channel })
 }
 
 private fun ChatWith.installed(c: Context) = channel?.takeIf { it != Channel.SMS }?.packages.orEmpty().mapNotNull { pkg -> c.packageManager.getLaunchIntentForPackage(pkg)?.let { pkg to it } }
@@ -48,9 +50,11 @@ fun ChatWith.ways(c: Context): List<Intent> = installed(c).let { apps ->
         apps.map { it.second } + listOfNotNull(phone?.let(::textIntent))
 }
 
+/** The number of a card can change, and then belong to someone else, so the card is looked up again first. */
 private fun ChatWith.entry(c: Context, type: String): Intent? = try {
-    if (!c.has(READ_CONTACTS) || contactId == 0L) null
-    else c.contentResolver.query(Data.CONTENT_URI, arrayOf(Data._ID), "${Data.CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf("$contactId", type), null)?.use {
+    val card = if (!c.has(READ_CONTACTS) || lookupKey.isEmpty()) null else Contacts.lookupContact(c.contentResolver, Contacts.getLookupUri(contactId, lookupKey))?.let(ContentUris::parseId)
+    if (card == null) null
+    else c.contentResolver.query(Data.CONTENT_URI, arrayOf(Data._ID), "${Data.CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf("$card", type), null)?.use {
         if (it.moveToFirst()) Intent(Intent.ACTION_VIEW).setDataAndType(ContentUris.withAppendedId(Data.CONTENT_URI, it.getLong(0)), type) else null
     }
 } catch (e: RuntimeException) { null }
@@ -61,10 +65,11 @@ private fun whatsAppLink(phone: String?): Intent? {
     return if (digits.length < 8) null else Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))
 }
 
-/** The first of these that works. */
-fun openFirst(c: Context, ways: List<Intent>) {
-    for (i in ways) try { c.startActivity(i); return } catch (e: ActivityNotFoundException) {} catch (e: SecurityException) {}
+/** The first of these that works, in a window of its own, so that coming back to Closer is coming back to Closer. */
+fun openFirst(c: Context, ways: List<Intent>): Boolean {
+    for (i in ways) try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true } catch (e: ActivityNotFoundException) {} catch (e: SecurityException) {}
     Toast.makeText(c, "No app on this phone can do that.", Toast.LENGTH_LONG).show()
+    return false
 }
 
 /** Behind "Message" on a reminder: remembers it, so Closer can ask about it later, and opens the chat. Never seen itself. */
@@ -72,19 +77,19 @@ class MessageActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = app
-        val to = ChatWith(intent.getLongExtra(ID, 0), intent.getLongExtra(CONTACT, 0), intent.getStringExtra(PHONE), intent.getStringExtra(CHANNEL)?.let(Channel::valueOf))
-        app.scope.launch { app.repository.messaging(to.id) }
+        val to = ChatWith(intent.getLongExtra(ID, 0), intent.getLongExtra(CONTACT, 0), intent.getStringExtra(LOOKUP).orEmpty(), intent.getStringExtra(PHONE), intent.getStringExtra(CHANNEL)?.let(Channel::valueOf))
         Reminders(app).cancel(intent.getLongExtra(EXTRA_PERSON, 0))
-        openFirst(this, to.ways(this))
+        if (openFirst(this, to.ways(this))) app.scope.launch { app.repository.messaging(to.id) }
         finish()
     }
 
     companion object {
         private const val ID = "id"
         private const val CONTACT = "contact"
+        private const val LOOKUP = "lookup"
         private const val PHONE = "phone"
         private const val CHANNEL = "channel"
         fun intent(c: Context, reminderOf: Long, to: ChatWith) = Intent(c, MessageActivity::class.java).putExtra(EXTRA_PERSON, reminderOf)
-            .putExtra(ID, to.id).putExtra(CONTACT, to.contactId).putExtra(PHONE, to.phone).putExtra(CHANNEL, to.channel?.name)
+            .putExtra(ID, to.id).putExtra(CONTACT, to.contactId).putExtra(LOOKUP, to.lookupKey).putExtra(PHONE, to.phone).putExtra(CHANNEL, to.channel?.name)
     }
 }

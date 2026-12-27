@@ -6,6 +6,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -102,6 +104,13 @@ private val type = Typography().run {
     )
 }
 
+/** Where the one invitation stands. Dark in both themes, so the honey of the ring is light enough on it. */
+class FieldColors(val ground: Color, val ink: Color, val strong: Color, val onStrong: Color, val ring: Color)
+val LocalField = staticCompositionLocalOf { FieldColors(Color(0xFF663A5F), Color(0xFFFFFFFF), Color(0xFFF8DDF1), Color(0xFF3C1B38), Color(0xFFFFB95C)) }
+private val darkField = FieldColors(Color(0xFF46293F), Color(0xFFF8EDF5), Color(0xFFE3BBDA), Color(0xFF3C1B38), Color(0xFFFFB95C))
+
 @Composable
 fun CloserTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (dark) app.closer.ui.dark else light, typography = type, content = content)
+    MaterialTheme(colorScheme = if (dark) app.closer.ui.dark else light, typography = type) {
+        if (dark) CompositionLocalProvider(LocalField provides darkField, content = content) else content()
+    }

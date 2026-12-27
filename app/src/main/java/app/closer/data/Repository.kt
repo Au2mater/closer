@@ -28,6 +28,10 @@ import app.closer.domain.YearlyDate
 import app.closer.domain.Seen
 import app.closer.domain.Sender
 import app.closer.domain.Setting
+import app.closer.domain.Stage
+import app.closer.domain.PersonState
+import app.closer.domain.chooseStage
+import app.closer.domain.notToday
 import app.closer.domain.Watched
 import app.closer.domain.relax
 import kotlinx.coroutines.CoroutineDispatcher
@@ -65,6 +69,7 @@ class Repository(
     private val reading = Mutex()
     /** Only ever held briefly: the user may be waiting. */
     private val changing = Mutex()
+    private val staging = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Around now, as last read. Titles stay in memory only. */
@@ -133,11 +138,15 @@ class Repository(
     /** Whom to ask about, if nothing was seen since. Each is asked about once, and not after two days. */
     suspend fun takeHello(): Hello? {
         val all = dao.settings("$HELLO%").map { Hello(it.key.removePrefix(HELLO).toLong(), it.value) }
-        dao.pruneSettings("$HELLO%", Long.MAX_VALUE)
-        val last = all.maxByOrNull { it.at }?.takeIf { it.at > clock.millis() - 2 * DAY } ?: return null
-        val p = dao.person(last.id) ?: return null
-        return last.takeIf { !p.everyday && dao.events(p.id).none { it.time >= last.at } }
+        val skip = dao.unrecorded().toSet()
+        val open = all.filter { it.at > clock.millis() - 2 * DAY && it.id !in skip && !answered(it) }
+        val next = open.maxByOrNull { it.at }
+        // The others wait for the next time.
+        for (h in all) if (h == next || h !in open) dao.deleteSetting("$HELLO${h.id}")
+        return next
     }
+    /** Something was seen after all, or there is nobody left to ask about. */
+    suspend fun answered(h: Hello) = dao.person(h.id) == null || dao.events(h.id).any { it.time >= h.at }
 
     private suspend fun recorded() = dao.unrecorded().toSet().let { skip -> dao.people().filterNot { it.person.id in skip } }
 
@@ -241,6 +250,16 @@ class Repository(
     /** Everyone and every group, the way the app shows them. */
     suspend fun states() = withOccasions(withPlans(states(dao.people(), dao.memberships(), dao.allEvents(), today(), clock.zone), agenda.value, clock.millis()), dates.value, today())
 
+    /** Whom to invite the user to say hello to today, kept so that it stays the same all day. */
+    suspend fun stage(states: List<PersonState>): Stage = staging.withLock {
+        val was = Stage.of(dao.settings("${Stage.KEY}%"))
+        chooseStage(was, states).also { if (it != was) dao.setStage(it) }
+    }
+    suspend fun notToday(id: Long) = changeStage { if (it.id == id) it.notToday(today().toEpochDay()) else it }
+    /** The ring was seen to close. */
+    suspend fun closed(id: Long) = changeStage { if (it.closing == id) it.copy(closing = null) else it }
+    private suspend fun changeStage(change: (Stage) -> Stage) = staging.withLock { dao.setStage(change(Stage.of(dao.settings("${Stage.KEY}%")))) }
+
     suspend fun group(first: Long, second: Long) = changing.withLock { dao.group(first, second, today().toEpochDay()) }
     suspend fun addMember(groupId: Long, personId: Long) = changing.withLock { dao.addMember(groupId, personId, today().toEpochDay()) }
     suspend fun leave(groupId: Long, personId: Long) = changing.withLock { dao.leave(groupId, personId, today().toEpochDay()) }
@@ -261,7 +280,10 @@ class Repository(
      * From now on nothing about this person is stored, and what there is stays out of sight.
      * Switched off again, the next sync fills in what the phone itself remembers.
      */
-    suspend fun setEveryday(personId: Long, on: Boolean) = changing.withLock { dao.setEveryday(personId, on, today().toEpochDay()) }
+    suspend fun setEveryday(personId: Long, on: Boolean) = changing.withLock {
+        dao.setEveryday(personId, on, today().toEpochDay())
+        for (id in dao.unrecorded()) dao.deleteSetting("$HELLO$id")
+    }
 
     /** The invitation counts from the day it is switched on. */
     suspend fun setTogether(personId: Long, days: Int) = dao.edit(personId) {
@@ -292,7 +314,7 @@ class Repository(
         require(b.version in 1..3) { "Unknown backup version" }
         // Older ones set every circle to visits only, like the database did.
         val people = b.people.map { if (b.version < 3 && it.isGroup && !it.oneForAll) it.copy(counts = Counts.ANY) else it }
-        changing.withLock { dao.pruneSettings("$HELLO%", Long.MAX_VALUE); dao.replaceAll(people, b.identities, b.events, b.memberships); dates.value = emptyMap(); agenda.update { it.copy(answers = emptyMap()) } }
+        changing.withLock { dao.replaceAll(people, b.identities, b.events, b.memberships); dates.value = emptyMap(); agenda.update { it.copy(answers = emptyMap()) } }
     }
 
     private suspend fun attempt(what: String, block: suspend () -> Unit) = try { block() }

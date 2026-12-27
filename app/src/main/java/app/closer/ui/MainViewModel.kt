@@ -17,7 +17,11 @@ import app.closer.domain.Kind
 import app.closer.domain.Person
 import app.closer.domain.Plan
 import app.closer.domain.Sender
-import app.closer.domain.byAction
+import app.closer.domain.byName
+import app.closer.domain.Card
+import app.closer.domain.Stage
+import app.closer.domain.card
+import app.closer.domain.chooseStage
 import app.closer.domain.states
 import app.closer.domain.withPlans
 import app.closer.domain.withOccasions
@@ -27,6 +31,7 @@ import app.closer.notify.ways
 import app.closer.work.DailyCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,28 +56,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val opened = MutableStateFlow<Long?>(null)
     val message = MutableStateFlow<String?>(null)
 
-    /** Null while loading. Whoever you can do something about now comes first. */
+    /** Null while loading. */
     val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today,
         combine(repository.agenda, repository.dates, ::Pair)) { people, memberships, events, today, (agenda, dates) ->
-        withOccasions(withPlans(states(people, memberships, events, today, app.clock.zone), agenda, app.clock.millis()), dates, today).sortedWith(byAction)
+        withOccasions(withPlans(states(people, memberships, events, today, app.clock.zone), agenda, app.clock.millis()), dates, today).sortedWith(byName)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** False while the first look at a new day is still going on, or it would invite to someone you just saw. Not for long: nobody should wait. */
+    private val settled = MutableStateFlow(false)
+    val card = combine(people, dao.watchSettings("${Stage.KEY}%"), settled) { people, rows, settled ->
+        if (people == null || !settled) null
+        else {
+            val was = Stage.of(rows)
+            card(if (chooseStage(was, people) == was) was else repository.stage(people), people)
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    fun notToday(id: Long) = run { repository.notToday(id); Reminders(app).cancel(id) }
+    fun closed(id: Long) = run { repository.closed(id) }
 
     val senders = dao.watchSenders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val hour = dao.watchSetting(DailyCheck.HOUR).map { (it ?: DailyCheck.DEFAULT_HOUR).toInt() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyCheck.DEFAULT_HOUR.toInt())
 
     fun refresh() {
-        today.value = repository.today()
+        val day = repository.today()
+        if (day != today.value) settled.value = false
+        today.value = day
         val reading = run { sync() }
+        run { withTimeoutOrNull(1500) { reading.join() }; settled.value = true }
         // Not long after coming back, or it would interrupt something else.
-        run { if (repository.wentToWrite()) { withTimeoutOrNull(2000) { reading.join() }; hello.value = repository.takeHello() } }
+        run { if (repository.wentToWrite()) { withTimeoutOrNull(2000) { reading.join() }; hello.value.let { if (it == null || repository.answered(it)) hello.value = repository.takeHello() } } }
     }
 
     /** Whom to ask about: "Did you say hello?" */
     val hello = MutableStateFlow<Hello?>(null)
-    fun messaging(to: ChatWith, then: (List<Intent>) -> Unit) = run {
-        repository.messaging(to.id)
-        then(withContext(Dispatchers.IO) { to.ways(app) })
+    private var writing: Job? = null
+    /** Opens the chat, if there is a way to. */
+    fun messaging(to: ChatWith, open: (List<Intent>) -> Boolean) {
+        if (writing?.isActive != true) writing = run { if (open(withContext(Dispatchers.IO) { to.ways(app) })) repository.messaging(to.id) }
     }
     fun saidHello(h: Hello, yes: Boolean) {
         hello.value = null

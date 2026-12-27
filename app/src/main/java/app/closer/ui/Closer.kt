@@ -29,6 +29,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.closer.domain.warmUp
+import app.closer.notify.callIntent
 import app.closer.notify.openFirst
 import app.closer.notify.planIntent
 import kotlinx.serialization.Serializable
@@ -82,9 +83,11 @@ fun Closer(model: MainViewModel) {
             NavDisplay(stack, onBack = ::back, entryProvider = entryProvider {
                 entry<Home> {
                     val setup = rememberSetup()
-                    HomeContent(people?.filter { it.listed }, senders.size, setup.essentialsDone(off), setup.contacts, onAdd = ::pickContact, onOpen = { stack.add(PersonScreen(it)) },
+                    HomeContent(people?.filter { it.listed }, model.card.collectAsStateWithLifecycle().value, senders.size, setup.essentialsDone(off), setup.contacts, onAdd = ::pickContact, onOpen = { stack.add(PersonScreen(it)) },
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) },
-                        updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update)
+                        updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update,
+                        act = HomeActions(message = { model.messaging(it) { ways -> openFirst(context, ways) } }, call = { open(context, callIntent(it)) },
+                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, closed = { model.closed(it) }))
                 }
                 entry<Setup> { SetupContent(rememberSetup(), off, model.beeperRead.collectAsStateWithLifecycle(true).value, onUse = model::use, onChanged = model::refresh, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back) }
                 entry<Settings> {

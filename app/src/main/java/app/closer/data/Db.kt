@@ -25,6 +25,7 @@ import app.closer.domain.Person
 import app.closer.domain.Seen
 import app.closer.domain.Sender
 import app.closer.domain.Setting
+import app.closer.domain.Stage
 import app.closer.domain.Sighting
 import app.closer.domain.Watched
 import app.closer.domain.cleanName
@@ -77,6 +78,13 @@ abstract class CloserDao {
     abstract suspend fun setSnooze(id: Long, day: Long?)
     @Query("DELETE FROM person WHERE id = :id")
     abstract suspend fun deletePerson(id: Long)
+
+    /** All of it at once, so nobody sees half an invitation. */
+    @Transaction
+    open suspend fun setStage(s: Stage) {
+        pruneSettings("${Stage.KEY}%", Long.MAX_VALUE)
+        for ((key, value) in s.rows()) put(Setting(key, value))
+    }
 
     // Groups
     @Query("SELECT * FROM membership")
@@ -255,6 +263,8 @@ abstract class CloserDao {
     abstract fun watchSetting(key: String): Flow<Long?>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun put(s: Setting)
     @Query("SELECT * FROM setting WHERE `key` LIKE :like")
+    abstract fun watchSettings(like: String): Flow<List<Setting>>
+    @Query("SELECT * FROM setting WHERE `key` LIKE :like")
     abstract suspend fun settings(like: String): List<Setting>
     @Query("DELETE FROM setting WHERE `key` LIKE :like AND value < :before")
     abstract suspend fun pruneSettings(like: String, before: Long)
@@ -411,6 +421,8 @@ abstract class CloserDao {
         // Said about other people, whose ids may now belong to someone else.
         pruneSettings("calendar.%", Long.MAX_VALUE)
         pruneSettings("creating.%", Long.MAX_VALUE)
+        pruneSettings("hello.%", Long.MAX_VALUE)
+        pruneSettings("stage.%", Long.MAX_VALUE)
         claimSenders()
         forgetSync()
     }

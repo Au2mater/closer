@@ -41,6 +41,7 @@ fun Person.reminderTitle() = if (everyday) "Make time for $name?" else when (cou
 
 /** For a group it says whom the button reaches. */
 fun PersonState.callLabel() = if (person.isGroup) "Call ${lead.person.name.substringBefore(' ')}" else "Call"
+fun PersonState.chatLabel() = if (person.isGroup) "Message ${lead.person.name.substringBefore(' ')}" else "Message"
 
 fun PersonState.goalText() = if (listed) person.goalText() else "Together with ${groups.first().label}"
 

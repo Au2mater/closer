@@ -38,25 +38,27 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Calendar.** Closer reads the calendar store that Samsung Calendar, Google Calendar and others share on the phone, so it needs no sign-in. It never writes to it.
 - *Plan* on someone's page makes a new event in your calendar app, or picks one coming up. Either way Closer remembers whom it is with; the title does not matter. A plan within one round of the goal takes the place of reminders.
-- When it is over, Closer asks *Did you meet?* in the app, and as a reminder if they are due. Nothing counts until you say so. *No* is also the answer if the entry was not about them.
+- When it is over, Closer asks *Did you meet?* on the home screen, and as a reminder if they are due. Nothing counts until you say so. *No* is also the answer if the entry was not about them.
 - *Caught up → From calendar* turns an event from the past year into a meeting.
 - *Calendars*, there and under *Access*, chooses which ones are read. Your own are on from the start; those you can only view, such as one your partner shares or public holidays, are off until you turn them on. Whoever shares a calendar is not taken to be a guest in it.
 - Entries that name someone, or have them as a guest, are found by themselves. If one is wrong, tap it on their page while it is still ahead and choose *Not with* and their name; that covers every time it repeats. All-day entries and those with more than ten guests are not guessed at.
 - Titles are read when needed and never stored. Only your answers are, by event number, and they are not part of a backup.
 
-**Birthdays.** Birthdays, anniversaries and other dates on someone's contact card show on their page, and in the list from a week before. On the day there is one reminder, at 9:00 and instead of any other about them, also for people you see every day. *Birthday reminder* turns this off for one person: right after adding them, or later under *Edit*. Closer only reads these dates; add or change them in the phone's Contacts.
+**Birthdays.** Birthdays, anniversaries and other dates on someone's contact card show on their page, and under their face from a week before. On the day there is one reminder, at 9:00 and instead of any other about them, also for people you see every day. *Birthday reminder* turns this off for one person: right after adding them, or later under *Edit*. Closer only reads these dates; add or change them in the phone's Contacts.
 
-**Order.** Whoever you can act on now is at the top: a birthday today, until you were in touch, then a *Did you meet?* to answer, then due and waiting for your reply, then latest compared to their goal. Below them, without the invitation, those you asked to be reminded of later and those whose reminders ran out, then the rest by when they are due.
+**One invitation.** The home screen opens with one person at most: a birthday today, until you were in touch, then a *Did you meet?* to answer, then someone who is due. That is whoever you asked to be reminded of today, then someone waiting for your reply, and usually whoever you were in touch with most recently, since that is the easiest hello. The day after a hello it is the turn of whoever has waited longest; after that an easy one again. When you said hello, their ring closes in front of you, once, and that was it for the day: nobody else moves up. *Not today* is an answer too: the day stays quiet, and that person steps back for a week. So does someone whose invitation went unanswered for three days. When there is nobody to invite, it says *All quiet*.
 
-**Reminders.** One person a day at most; if more are due, the next one has their turn the day after. Two per goal, at least three days apart, then quiet until you are in touch or change the goal. A reminder offers *Message* first and *Call* next to it, unless the goal asks for calls or visits. The second one offers *Less often*. *In 3 days* shows where there is room for it, and always brings one more.
+**Everyone else** is below, by name and always in the same place, as a face in a ring. How many days it has been is only on their own page. A screen reader says what the ring shows.
+
+**Reminders.** One person a day at most, the same one the home screen invites you to say hello to. Two per goal, at least three days apart, then quiet until you are in touch or change the goal. A reminder offers *Message* first and *Call* next to it, unless the goal asks for calls or visits. The second one offers *Less often*. *In 3 days* shows where there is room for it, and always brings one more.
 
 **History.** The last twelve months, one row a day with what mattered most: meeting, then talking, then writing. Tap a day to see the rest, or to delete what you noted. Months without contact keep their heading, for the whole year. Nothing older is kept, read or can be added, so goals go up to 365 days. Someone new shows as *Nothing seen yet* until there is something. Someone without contact in that time shows as *More than a year ago*, or as *Nothing counted* if there is something in the history that does not count toward the goal.
 
-**Updating.** Closer updates when opened and before reminders, at 9:00 and at your own hour. Pull down on the list to do it now.
+**Updating.** Closer updates when opened and before reminders, at 9:00 and at your own hour. Pull down on the home screen to do it now.
 
 **Pause.** Hides the days and stops reminders until you resume. History is kept.
 
-**"They wrote last"** shows in the list only for ordinary texts, where your replies are visible to the app.
+**"They wrote last"** shows only for ordinary texts, where your replies are visible to the app.
 
 ## Install
 

@@ -153,19 +153,70 @@ class DomainTest {
         assertTrue(s[1]!!.everydayViaGroup)
     }
 
-    @Test fun whoYouCanActOnComesFirst() {
-        val now = today.toEpochDay()
-        fun row(name: String, vararg events: Event, change: Person.() -> Person = { this }) = person().copy(name = name).change().let {
-            PersonState(Watched(it, emptyList()), events.toList(), status(it, events.toList(), today, zone), zone) }
-        val order = listOf(
-            row("Reply", event(8, Kind.TEXT, Direction.IN).copy(source = Event.SMS)),
-            row("Weekly", event(14)) { copy(goalDays = 7) },
-            row("Yearly", event(364)) { copy(goalDays = 360) },
-            row("Resting", event(60)) { copy(snoozeUntil = now + 3) }, row("Ran out", event(20)) { copy(reminders = 2, lastNotified = now - 1) },
-            row("Soon", event(8)), row("Later", event(1)),
-            row("No goal") { copy(goalMode = GoalMode.NONE) }, row("Everyday") { copy(everydaySince = now) }, row("Paused") { copy(paused = true) })
-        assertEquals(order.map { it.person.name }, order.reversed().sortedWith(byAction).map { it.person.name })
+    // One invitation
+
+    private fun due(id: Long, name: String, vararg events: Event, on: LocalDate = today, change: Person.() -> Person = { this }) = named(id, name).change().let { p ->
+        PersonState(Watched(p, emptyList()), events.toList().sortedByDescending { it.time }, status(p, events.toList(), on, zone), zone) }
+    private fun hello(daysAgo: Long) = event(daysAgo, Kind.CALL)
+    /** As the app does, and checks that asking again changes nothing. */
+    private fun choose(was: Stage, vararg s: PersonState) = chooseStage(was, s.toList()).also { once -> assertEquals(once, chooseStage(once, s.toList())); assertEquals(once, Stage.of(once.rows().map { Setting(it.key, it.value) })) }
+
+    @Test fun invitesWhoeverIsEasiestAndAfterAHelloWhoeverWaitedLongest() {
+        val day = today.toEpochDay()
+        val jonas = due(1, "Jonas", hello(200)); val sofie = due(2, "Sofie", hello(20)); val emil = due(3, "Emil", hello(60))
+        val first = choose(Stage(), jonas, sofie, emil)
+        assertEquals(2L, first.id)
+        // Reached: enough for today, whoever else is due. Their ring closes once.
+        val reached = choose(first, jonas, due(2, "Sofie", hello(20), hello(0)), emil)
+        assertTrue(reached.quiet)
+        assertEquals(Card.Closing::class, card(reached, listOf(jonas, due(2, "Sofie", hello(0)), emil))::class)
+        assertEquals(Card.Quiet, card(reached.copy(closing = null), listOf(jonas, due(2, "Sofie", hello(0)), emil)))
+        // The day after, the hard one; after that an easy one again.
+        fun at(later: Long, id: Long, name: String, vararg e: Event) = due(id, name, *e, on = today.plusDays(later))
+        val second = choose(reached, at(1, 1, "Jonas", hello(200)), at(1, 2, "Sofie", hello(0)), at(1, 3, "Emil", hello(60)))
+        assertEquals(1L to true, second.id to second.hard)
+        val third = choose(choose(second, at(1, 1, "Jonas", hello(-1)), at(1, 3, "Emil", hello(60))), at(2, 1, "Jonas", hello(-1)), at(2, 3, "Emil", hello(60)), at(2, 4, "Ida", hello(90)))
+        assertEquals(3L to false, third.id to third.hard)
+        assertEquals(day + 2, third.day)
     }
+
+    @Test fun notTodayIsCalmAndLastsAWeek() {
+        val s = arrayOf(due(1, "Mum", hello(20)), due(2, "Jonas", hello(40)))
+        val day = today.toEpochDay()
+        val no = choose(choose(Stage(), *s).notToday(day), *s)
+        assertEquals(Card.Quiet, card(no, s.toList()))
+        fun on(later: Long, was: Stage) = choose(was, due(1, "Mum", hello(20), on = today.plusDays(later)), due(2, "Jonas", hello(40), on = today.plusDays(later)))
+        val next = on(1, no)
+        assertEquals(2L to false, next.id to next.hard)
+        // Nobody took it up for three days, so someone else gets their turn. By then only the first is left.
+        assertEquals(2L, on(3, on(2, next)).id)
+        assertEquals(null, on(4, on(3, next)).id)
+        assertEquals(1L, on(7, on(4, next)).id)
+    }
+
+    @Test fun aMessageReceivedClosesTheRingWithoutCeremony() {
+        val mum = due(1, "Mum", hello(20)); val jonas = due(2, "Jonas", hello(40))
+        val got = choose(choose(Stage(), mum, jonas), due(1, "Mum", hello(20), event(0, Kind.TEXT, Direction.IN)), jonas)
+        assertEquals(Triple(true, false, null), Triple(got.quiet, got.hello, got.closing))
+        // Still owed an answer: that is the easiest of all, also when it came in today.
+        val owed = due(3, "Ida", hello(50), event(8, Kind.TEXT, Direction.IN).copy(source = Event.SMS))
+        assertEquals(3L, choose(Stage(), mum, jonas, owed).id)
+    }
+
+    @Test fun askedForComesFirstAndPlannedNotAtAll() {
+        val day = today.toEpochDay()
+        val mum = due(1, "Mum", hello(20))
+        assertEquals(2L, choose(Stage(), mum, due(2, "Jonas", hello(40)) { copy(snoozeUntil = day, lastNotified = day - 3, reminders = 1) }).id)
+        assertEquals(null, choose(Stage(), due(1, "Mum", hello(20)) { copy(paused = true) }, due(2, "Jonas", hello(2))).id)
+        // A call was wanted and a text sent: a hello for today, but the ring stays open.
+        val calls = due(1, "Mum", hello(20)) { copy(counts = Counts.CALLS) }
+        val sent = choose(choose(Stage(), calls), due(1, "Mum", hello(20), event(0, Kind.TEXT, Direction.OUT)) { copy(counts = Counts.CALLS) })
+        assertEquals(true to null, sent.quiet to sent.closing)
+        assertEquals("Mum, Time to say hello", mum.spoken())
+    }
+
+    @Test fun everyoneKeepsTheirPlace() =
+        assertEquals(listOf("Anna", "Bo", "Aage"), listOf(due(1, "Aage") { copy(paused = true) }, due(2, "Bo", hello(90)), due(3, "Anna", hello(1))).sortedWith(byName).map { it.person.name })
 
     @Test fun restsAfterTheLastReminderUntilThereIsNews() {
         val now = today.toEpochDay()
@@ -197,9 +248,9 @@ class DomainTest {
     @Test fun aBirthdayTodayComesFirstUntilYouWereInTouch() {
         val dates = mapOf(1L to listOf(YearlyDate("Birthday", java.time.MonthDay.from(today))))
         fun first(vararg events: Event, change: Person.() -> Person = { this }) =
-            withOccasions(listOf(row(2, "Due", event(60)), row(1, "Sofie", *events, change = change)), dates, today).sortedWith(byAction).first().person.name
+            withOccasions(listOf(row(2, "Due", event(60)), row(1, "Sofie", *events, change = change)), dates, today).let { card(chooseStage(Stage(), it), it) }.state?.person?.name
         assertEquals("Sofie", first(event(1)))
-        assertEquals("Due", first(event(0)))
+        assertEquals(null, first(event(0)))
         assertEquals("Due", first(event(1)) { copy(remindDates = false) })
         assertEquals("Due", first(event(1)) { copy(paused = true) })
         assertEquals("Sofie", first { copy(everydaySince = 0) })

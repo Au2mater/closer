@@ -89,6 +89,7 @@ class SaidHelloTest : LaunchTest() {
             waitFor(hasContentDescription("Message"))
             rule.onNodeWithContentDescription("Message").performClick()
             eventually { org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.action == Intent.ACTION_SENDTO }
+            eventually { runBlocking { app.repository.wentToWrite() } }
             activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
             activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
             waitFor(hasText("Did you say hello to Mum?"))
@@ -119,15 +120,15 @@ class GroupingTest : LaunchTest() {
             waitFor(hasText("In touch today"))
             rule.onNodeWithContentDescription("Back").performClick()
             waitFor(hasContentDescription("Settings"))
-            assertEquals(1, rule.onAllNodes(hasText("Jonas & Sofie")).fetchSemanticsNodes().size)
-            assertEquals(0, rule.onAllNodes(hasText("Jonas")).fetchSemanticsNodes().size)
-            rule.onNodeWithText("Jonas & Sofie").performClick()
+            assertEquals(1, rule.onAllNodes(hasContentDescription("Jonas & Sofie", substring = true)).fetchSemanticsNodes().size)
+            assertEquals(0, rule.onAllNodes(hasContentDescription("Jonas")).fetchSemanticsNodes().size)
+            rule.onNodeWithContentDescription("Jonas & Sofie", substring = true).performClick()
             waitFor(hasText("Every 14 days"))
             rule.onNodeWithText("Every 14 days").performClick()
             waitFor(hasText("Separate them"))
             rule.onNodeWithText("Separate them").performScrollTo().performClick()
             rule.onNodeWithText("Separate").performClick()
-            waitFor(hasText("Jonas"))
+            waitFor(hasContentDescription("Jonas, In touch"))
         }
         assertEquals(listOf("Jonas" to 30, "Sofie" to 14), runBlocking { dao.people() }.map { it.person.name to it.person.goalDays }.sortedBy { it.first })
         assertEquals(1, runBlocking { dao.events(sofie) }.size)
@@ -248,12 +249,12 @@ class PullDownTest : LaunchTest() {
         runBlocking { app.repository.dao.add(Person(name = "Sofie", created = app.repository.today().toEpochDay()),
             listOf(identity(0, IdentityKind.PHONE, "12345678", Origin.CONTACTS))) }
         ActivityScenario.launch(MainActivity::class.java).use {
-            waitFor(hasText("Sofie"))
+            waitFor(hasContentDescription("Sofie"))
             eventually { runBlocking { app.repository.dao.setting("sync.calls") != null } }
             calls = listOf(mapOf("number" to "12345678", "date" to System.currentTimeMillis() - 60_000, "duration" to 60, "type" to 2))
-            rule.onNodeWithText("Sofie").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
+            rule.onNodeWithContentDescription("Sofie").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
             eventually { runBlocking { app.repository.dao.allEvents().size == 1 } }
-            waitFor(hasText("Today") or hasText("1 day"))
+            waitFor(hasContentDescription("Sofie, In touch"))
         }
     }
 }

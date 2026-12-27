@@ -446,6 +446,7 @@ class RepositoryTest {
     private suspend fun nextDay() {
         for (w in dao.people()) dao.edit(w.person.id) { copy(lastNotified = lastNotified?.minus(1), snoozeUntil = snoozeUntil?.minus(1)) }
         for (s in dao.settings("reminded.%")) dao.put(s.copy(value = s.value - 1))
+        for (s in dao.settings("stage.%")) if (s.key in setOf("stage.day", "stage.since") || "aside" in s.key) dao.put(s.copy(value = s.value - 1))
         app.getSystemService(NotificationManager::class.java).cancelAll()
     }
 
@@ -453,20 +454,21 @@ class RepositoryTest {
         calls = listOf(call("12345678", ago(20), 60, 2), call("87654321", ago(30), 60, 2))
         val mum = add(1); val bo = add(2)
         suspend fun reminded(): List<String?> { dailyCheck(); dailyCheck(); return shown.map { it.extras.getString(Notification.EXTRA_TITLE) } }
-        // Latest first, and nobody else that day, however often it runs.
-        assertEquals(listOf("Say hello to Bo"), reminded())
-        nextDay()
-        // The other has waited, and has their turn.
+        // The one on the home screen, and nobody else that day, however often it runs.
         assertEquals(listOf("Say hello to Mum"), reminded())
-        dao.setSnooze(mum, repo.today().toEpochDay() + 3)
+        assertEquals(mum, repo.stage(repo.states()).id)
+        // Asked once and still invited to, for three days. Then the other has their turn.
         nextDay(); assertEquals(emptyList<String>(), reminded())
-        // Both are up for it on the same day, and the user asked for this one.
-        nextDay(); dao.setNotified(bo, repo.today().toEpochDay() - 3, 1); dao.setSnooze(mum, repo.today().toEpochDay())
+        nextDay(); assertEquals(emptyList<String>(), reminded())
+        nextDay(); assertEquals(listOf("Say hello to Bo"), reminded())
+        // The user asked for this one, today.
+        nextDay(); dao.setSnooze(mum, repo.today().toEpochDay()); repo.notToday(bo)
+        nextDay(); dao.setSnooze(mum, repo.today().toEpochDay())
         assertEquals(listOf("Say hello to Mum"), reminded())
-        nextDay()
-        assertEquals(listOf("Say hello to Bo"), reminded())
-        nextDay()
-        assertEquals(emptyList<String>(), reminded())
+        // After a hello nobody else moves up, and "Not today" is no for the reminder too.
+        repo.log(mum, Kind.CALL, repo.today()); assertEquals(emptyList<String>(), reminded())
+        repo.closed(mum)
+        assertEquals(null, repo.stage(repo.states()).closing)
     }
 
     /** What the check at nine does, at whatever hour the tests run. */
@@ -568,6 +570,9 @@ class RepositoryTest {
         repo.messaging(mum); repo.log(mum, Kind.TEXT, repo.today()); assertNull(repo.takeHello())
         dao.put(Setting("hello.$mum", ago(3))); assertNull(repo.takeHello())
         repo.setEveryday(bo, true); repo.messaging(bo); assertFalse(repo.wentToWrite())
+        // One after the other, the newest first, and someone since heard from is no reason to forget the other.
+        repo.setEveryday(bo, false); dao.put(Setting("hello.$mum", ago(1))); dao.put(Setting("hello.$bo", app.clock.millis())); repo.log(bo, Kind.TEXT, repo.today())
+        dao.deleteEventsBefore(Long.MAX_VALUE); assertEquals(bo, repo.takeHello()!!.id); assertEquals(mum, repo.takeHello()!!.id); assertNull(repo.takeHello())
         // After it, everything goes on as before.
         repo.setEveryday(bo, false); dao.put(Setting("hello.$bo", ago(1))); assertEquals(bo, repo.takeHello()!!.id)
     }
@@ -591,7 +596,7 @@ class RepositoryTest {
         dao.setNotified(mum, repo.today().toEpochDay() - 3, 1)
         dailyCheck()
         assertEquals(2, dao.person(mum)!!.reminders)
-        assertEquals("It's been 20 days. Last reminder for now.", shown.single().extras.getString(Notification.EXTRA_TEXT))
+        assertEquals("Last reminder for now.", shown.single().extras.getString(Notification.EXTRA_TEXT))
         val less = shown.single().actions.last()
         assertEquals("Less often", less.title)
         ReminderActions().onReceive(app, Intent(shadowOf(less.actionIntent).savedIntent))

@@ -65,8 +65,11 @@ fun Status.progress(created: Long): Float {
  * days pass, and rests as a cradle underneath when it is time again. Logging contact closes it.
  */
 @Composable
-fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier) {
+fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier, onField: Boolean = false, closed: () -> Float = { 1f }) {
     val c = MaterialTheme.colorScheme
+    val field = LocalField.current
+    val track = if (onField) field.ink.copy(alpha = 0.18f) else c.surfaceContainerHighest
+    val honey = if (onField) field.ring else c.tertiary
     val s = state.status
     val whole = state.person.everyday && !state.person.paused
     val held = whole || s.due != null && (s.daysSince != null || s.isDue)
@@ -74,17 +77,19 @@ fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier) {
     val stroke = if (size > 100.dp) 7.dp else 3.5.dp
     Box(modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
+            // From the cradle to where it is.
+            val sweep = 60f + (sweep - 60f) * closed()
             val w = stroke.toPx()
             val at = Offset(w / 2, w / 2)
             val box = Size(this.size.width - w, this.size.height - w)
-            drawArc(c.surfaceContainerHighest, 0f, 360f, false, at, box, style = Stroke(w))
-            if (held) drawArc(c.tertiary, 90f - sweep / 2, sweep, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
+            drawArc(track, 0f, 360f, false, at, box, style = Stroke(w))
+            if (held) drawArc(honey, 90f - sweep / 2, sweep, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
         }
         if (state.members.size < 2) Face(state, size * 0.76f)
         else {
             // Two faces side by side inside one ring; the one in front keeps a thin gap.
             Face(state.members[1], size * 0.42f, Modifier.offset(size * 0.15f, size * 0.08f))
-            Box(Modifier.offset(size * -0.13f, size * -0.08f).background(c.surface, CircleShape).padding(size * 0.02f)) { Face(state.members[0], size * 0.42f) }
+            Box(Modifier.offset(size * -0.13f, size * -0.08f).background(if (onField) field.ground else c.surface, CircleShape).padding(size * 0.02f)) { Face(state.members[0], size * 0.42f) }
         }
     }
 }

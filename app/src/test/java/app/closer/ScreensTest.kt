@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
@@ -63,7 +64,7 @@ class ScreensTest {
     }
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("build/screens/$name.png") }
     private fun home(people: List<PersonState>, ready: Boolean = true, canAdd: Boolean = ready, open: (Long) -> Unit = {}): @Composable () -> Unit =
-        { HomeContent(people, senders.size, ready, canAdd, {}, open, {}, {}, {}, false, {}) }
+        { HomeContent(people, card(chooseStage(Stage(), people), people), senders.size, ready, canAdd, {}, open, {}, {}, {}, false, {}) }
 
     @Composable
     private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
@@ -80,8 +81,10 @@ class ScreensTest {
     @Test fun homeHints() {
         show("home-hints", content = home(listOf(texted(1, "Mum", 16), state(2, "Jonas Berg", listOf(120)), texted(3, "Sofie", 2),
             texted(4, "Emil Holm", 3, source = Event.NOTIFICATION), state(5, "Granddad", listOf(40)).with { copy(paused = true) }, state(6, "Anna", listOf(4)).with { copy(everydaySince = 1) })))
-        assertEquals(2, rule.onAllNodes(androidx.compose.ui.test.hasText("They wrote last")).fetchSemanticsNodes().size)
-        rule.onNodeWithText("Paused").assertExists()
+        rule.onNodeWithText("Say hello to Mum?").assertExists()
+        rule.onNodeWithText("They wrote last").assertExists()
+        rule.onNodeWithContentDescription("Sofie, They wrote last").assertExists()
+        rule.onNodeWithContentDescription("Granddad, Paused").assertExists()
     }
     @Test fun personLongSilence() {
         var opened = 0L
@@ -112,10 +115,9 @@ class ScreensTest {
     @Test fun home() {
         var opened = 0L
         show("home", content = home(people) { opened = it })
-        rule.onNodeWithText("No visit").assertExists()
-        // Just added and nothing seen yet, which says nothing about how long it has been.
-        rule.onNodeWithText("Over a year").assertDoesNotExist()
-        rule.onNodeWithText("Sofie").performClick()
+        // Days are a prompt, not a measure.
+        rule.onAllNodes(androidx.compose.ui.test.hasText("days", substring = true)).assertCountEquals(0)
+        rule.onNodeWithContentDescription("Sofie", substring = true).performClick()
         assertEquals(3L, opened)
     }
     @Test fun homeIsQuietOnceTheRemindersAre() {
@@ -123,9 +125,25 @@ class ScreensTest {
         show("home-resting", content = home(listOf(mum.with { copy(reminders = 2, lastNotified = day - 1) },
             state(2, "Jonas Berg", listOf(41), 30).with { copy(snoozeUntil = day + 2, lastNotified = day - 1, reminders = 1) },
             texted(3, "Sofie", 16).with { copy(reminders = 2, lastNotified = day - 1) }, state(4, "Freja", emptyList()).with { copy(created = day - 400) })))
-        assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasText("Say hello")).fetchSemanticsNodes().size)
-        rule.onNodeWithText("They wrote last").assertExists()
-        rule.onNodeWithText("Over a year").assertExists()
+        rule.onNodeWithText("Say hello to Freja?").assertExists()
+        rule.onNodeWithContentDescription("Sofie, They wrote last").assertExists()
+    }
+    @Test fun homeAllQuiet() {
+        show("home-quiet", content = home(listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))))
+        rule.onNodeWithText("All quiet").assertExists()
+        rule.onNodeWithText("Not today").assertDoesNotExist()
+    }
+    @Test fun theRingClosesOnceAfterAHello() {
+        var closed: Long? = null
+        rule.mainClock.autoAdvance = false
+        rule.setContent { CloserTheme { HomeContent(people, Card.Closing(state(1, "Mum", listOf(0))), 0, true, true, {}, {}, {}, {}, {}, false, {}, HomeActions(closed = { closed = it })) } }
+        rule.mainClock.advanceTimeBy(1100)
+        captureScreenRoboImage("build/screens/home-closing.png")
+        assertEquals(null, closed)
+        rule.mainClock.advanceTimeBy(1200)
+        captureScreenRoboImage("build/screens/home-closed.png")
+        rule.mainClock.advanceTimeBy(1500)
+        assertEquals(1L, closed)
     }
     @Test fun personNothingSeenYet() {
         show("person-new") { page(state(6, "Freja", emptyList(), counts = Counts.VISITS)) }
@@ -135,10 +153,10 @@ class ScreensTest {
         val many = (1L..20).map { state(it, "Person $it", listOf(20)) }
         var shown by mutableStateOf(many)
         rule.setContent { CloserTheme { home(shown)() } }
-        rule.onNodeWithText("Person 1").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Person 2", substring = true).assertIsDisplayed()
         shown = many.drop(1) + many.first()
         rule.waitForIdle()
-        rule.onNodeWithText("Person 2").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Person 3", substring = true).assertIsDisplayed()
     }
     @Test fun setupPartlyAllowedCanBeTurnedOff() {
         var used: Access? = null
@@ -150,13 +168,13 @@ class ScreensTest {
         assertEquals(true, SetupState(false, false, true).essentialsDone(setOf(Access.PHONE, Access.CHATS)))
     }
     private fun dated(states: List<PersonState>) = withOccasions(states, mapOf(3L to listOf(YearlyDate("Birthday", java.time.MonthDay.from(today))),
-        5L to listOf(YearlyDate("Birthday", java.time.MonthDay.from(today.plusDays(4))), YearlyDate("Moved in together", java.time.MonthDay.from(today.plusDays(90)), named = true))), today).sortedWith(byAction)
+        5L to listOf(YearlyDate("Birthday", java.time.MonthDay.from(today.plusDays(4))), YearlyDate("Moved in together", java.time.MonthDay.from(today.plusDays(90)), named = true))), today).sortedWith(byName)
     @Test fun homeBirthdays() = show("home-birthdays", content = home(dated(people)))
     @Test fun homeBirthdaysGroup() {
         val group = Watched(Person(id = 50, name = "", isGroup = true, created = today.toEpochDay()), emptyList())
         val all = states(people.map { it.watched } + group, listOf(Membership(50, 3, 0), Membership(50, 5, 0)), people.flatMap { it.events }, today, ZoneOffset.UTC)
         show("home-birthdays-group", content = home(dated(all).filter { it.listed }))
-        rule.onNodeWithText("Sofie's birthday · Today").assertExists()
+        rule.onNodeWithText("It's Sofie's birthday").assertExists()
     }
     @Test fun personBirthday() = show("person-birthday") { page(dated(people).first { it.person.id == 5L }) }
     @Test fun goalBirthday() {
@@ -167,8 +185,8 @@ class ScreensTest {
     }
     @Test fun homePulledDown() {
         var updating by mutableStateOf(false)
-        rule.setContent { CloserTheme { HomeContent(people, 0, true, true, {}, {}, {}, {}, {}, updating) { updating = true } } }
-        rule.onNodeWithText("Mum").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
+        rule.setContent { CloserTheme { HomeContent(people, null, 0, true, true, {}, {}, {}, {}, {}, updating, { updating = true }) } }
+        rule.onNodeWithContentDescription("Mum", substring = true).performTouchInput { swipeDown(startY = 0f, endY = 700f) }
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(500)
         captureScreenRoboImage("build/screens/home-updating.png")
@@ -280,7 +298,7 @@ class ScreensTest {
     private fun grouped(ids: Set<Long>, oneForAll: Boolean, name: String = ""): List<PersonState> {
         val g = Person(id = 50, name = name, isGroup = true, oneForAll = oneForAll, created = today.toEpochDay())
         return states(people.map { it.watched } + Watched(g, emptyList()), ids.map { Membership(50, it, 0) }, people.flatMap { it.events }, today, ZoneOffset.UTC).filter { it.listed }
-            .sortedWith(byAction)
+            .sortedWith(byName)
     }
     @Test fun homeGroups() = show("home-groups", content = home(grouped(setOf(3, 5), true)))
     @Test fun personGroup() {
@@ -321,9 +339,9 @@ class ScreensTest {
     private fun plan(title: String, inDays: Long, vararg with: Long) = today.plusDays(inDays).let { d ->
         Plan(Entry(1, d.atTime(18, 0).toInstant(ZoneOffset.UTC).toEpochMilli(), 0, title), people.filter { it.person.id in with }.map { it.person }, d) }
     @Test fun homePlans() {
-        show("home-plans", content = home(listOf(people[2].copy(toConfirm = plan("Lunch", -1, 3)), mum.copy(plans = listOf(plan("Dinner with Mum", 6, 1))), people[1], people[3], people[4]).sortedWith(byAction)))
-        rule.onNodeWithText("Did you meet?").assertExists()
-        rule.onNodeWithText("Planned: 26 Dec").assertExists()
+        show("home-plans", content = home(listOf(people[2].copy(toConfirm = plan("Lunch", -1, 3)), mum.copy(plans = listOf(plan("Dinner with Mum", 6, 1))), people[1], people[3], people[4]).sortedWith(byName)))
+        rule.onNodeWithText("Did you meet Sofie?").assertExists()
+        rule.onNodeWithContentDescription("Mum, Planned: 26 Dec").assertExists()
     }
     @Test fun personAsksIfYouMet() {
         var met: List<Long>? = null

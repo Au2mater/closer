@@ -33,8 +33,12 @@ data class PersonState(
     val waiting get() = status.theyWroteLast && status.last?.source == Event.SMS && !person.paused && !person.everyday
     /** Seeing each other within one round of the goal, so there is no need to ask for more. */
     val planned get() = plans.firstOrNull()?.takeIf { it.date <= status.today.plusDays((if (person.everyday) person.togetherDays else person.goalDays).toLong()) }
+    /** The people behind it: one, or everyone in the group. */
+    val own get() = members.map { it.person.id }.ifEmpty { listOf(person.id) }.toSet()
     /** How many of a group have to take part before it counts. */
     val needed get() = if (person.isGroup && !person.oneForAll && !person.everyday) 2 else 1
+    /** A small hello is enough to begin, unless the goal asks for a call or a visit, or for more than one of them. */
+    val writeFirst get() = person.counts == Counts.ANY && needed == 1
     /** Nothing was seen, and the app has not looked for a year yet: they may well be in touch in a way it cannot see. */
     val unknown get() = events.isEmpty() && status.daysSince == null && person.created > historyStart(status.today).toEpochDay()
     val phone get() = watched.phones.firstOrNull()

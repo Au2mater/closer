@@ -136,21 +136,3 @@ fun warmUp(p: Person, all: List<Pair<Person, Status>>): Person? {
     if (others.any { (_, s) -> s.daysSince == 0 && !s.theyWroteLast }) return null
     return others.filter { (_, s) -> s.daysSince!! <= CURRENT_DAYS }.minByOrNull { (_, s) -> s.daysSince!! }?.first
 }
-
-/**
- * For the list: who you can do something about now comes first. A birthday today; a question to answer; due, starting with those waiting for
- * a reply and then whoever is latest for their goal; due but planned or left in peace; not due yet, soonest first; and last those without a date.
- */
-val byAction: Comparator<PersonState> = compareBy<PersonState> {
-    val s = it.status
-    when {
-        it.toCongratulate -> -2
-        it.toConfirm != null -> -1
-        s.due == null -> if (it.person.paused) 5 else if (it.person.everyday) 4 else 3
-        !s.isDue -> 2
-        it.planned != null || resting(it.person, s) -> 1
-        else -> 0
-    }
-}.thenBy { !(it.status.isDue && it.waiting) }
-    .thenBy { s -> s.status.daysUntilDue?.let { if (it > 0) it.toDouble() else it.toDouble() / s.person.goalDays } }
-    .thenBy { it.person.name.lowercase() }

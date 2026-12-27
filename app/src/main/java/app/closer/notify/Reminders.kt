@@ -24,12 +24,13 @@ import app.closer.domain.REPEAT_REMINDER_DAYS
 import app.closer.domain.Occasion
 import app.closer.domain.PersonState
 import app.closer.domain.Setting
-import app.closer.domain.byAction
+import app.closer.domain.Card
+import app.closer.domain.card
 import app.closer.domain.near
 import app.closer.domain.callLabel
+import app.closer.domain.chatLabel
 import app.closer.domain.keepReminder
 import app.closer.domain.nextReminder
-import app.closer.domain.plural
 import app.closer.domain.reminderTitle
 import app.closer.domain.shouldNotify
 import app.closer.domain.shortDate
@@ -70,15 +71,19 @@ class Reminders(private val context: Context) {
     }
 
     /**
-     * Reminds of one person a day, and clears reminders that no longer apply. Whoever the user asked to hear about today
-     * comes first, then the order of the list. The others get their turn on the days after.
+     * Reminds of one person a day, and clears reminders that no longer apply. First whether a plan happened, then the
+     * one person the home screen invites the user to say hello to, then time with someone seen every day.
      */
     suspend fun update(repository: Repository, zone: ZoneId) {
         clearAnswered(repository, zone)
         val today = repository.today().toEpochDay()
         repository.dao.pruneSettings("$REMINDED%", today)
         val reminded = repository.dao.settings("$REMINDED%").map { it.key }
-        for (state in repository.states().sortedWith(compareBy<PersonState> { !it.asked(today) }.then(byAction))) {
+        val states = repository.states()
+        val invited = (card(repository.stage(states).copy(closing = null), states.filter { it.toConfirm == null }) as? Card.Invite)?.state
+        // Someone else's turn: one invitation at a time here too.
+        if (invited != null) for (s in states) if (s.person.id != invited.person.id && s.toConfirm == null && !s.person.everyday) cancel(s.person.id)
+        for (state in states.filter { it.toConfirm != null }.sortedBy { it.toConfirm!!.date } + listOfNotNull(invited) + states.filter { it.person.everyday && it.toConfirm == null }) {
             val p = state.person
             if (reminded.any { it != "$REMINDED${p.id}" }) continue
             if (!keep(state, zone)) continue
@@ -96,9 +101,6 @@ class Reminders(private val context: Context) {
             }
         }
     }
-
-    /** The user said "In 3 days", and that is now. */
-    private fun PersonState.asked(today: Long) = person.snoozeUntil.let { it != null && it <= today && it > (person.lastNotified ?: 0) }
 
     private fun keep(state: PersonState, zone: ZoneId) = state.listed && (state.planned == null || state.toConfirm != null) && keepReminder(state.person, state.status, zone)
 
@@ -158,15 +160,14 @@ class Reminders(private val context: Context) {
             if (asked != null) putExtra(EXTRA_KEY, asked.entry.key).putExtra(EXTRA_TIME, asked.entry.metAt(state.zone)).putExtra(EXTRA_WITH, asked.with.map { it.id }.toLongArray())
         }, IMMUTABLE)
 
-        val text = listOfNotNull(asked?.let { "It was planned for ${shortDate(it.date, s.today).replaceFirstChar(Char::lowercase)}." } ?: s.daysSince?.takeIf { !p.everyday }?.let { "It's been ${plural(it, "day")}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
+        val text = listOfNotNull(asked?.let { "It was planned for ${shortDate(it.date, s.today).replaceFirstChar(Char::lowercase)}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
         val b = builder(if (asked != null) "Did you meet ${p.name}?" else p.reminderTitle(), p.id).setContentText(text)
-        // A small hello is enough, so writing comes first where it counts.
-        val chat = state.chat.takeIf { !p.everyday && asked == null && p.counts == Counts.ANY && it.possible(context) }
-        chat?.let { b.addAction(0, "Message", PendingIntent.getActivity(context, id, MessageActivity.intent(context, p.id, it), IMMUTABLE)) }
+        val chat = state.chat.takeIf { !p.everyday && asked == null && state.writeFirst && it.possible(context) }
+        chat?.let { b.addAction(0, state.chatLabel(), PendingIntent.getActivity(context, id, MessageActivity.intent(context, p.id, it), IMMUTABLE)) }
         if (!p.everyday && asked == null) lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
         if (asked != null) {
             // If others seem to have been there too, the page shows who before anything is noted.
-            if (asked.with.map { it.id }.toSet() == state.members.map { it.person.id }.ifEmpty { listOf(p.id) }.toSet()) b.addAction(0, "We met", action(MET))
+            if (asked.with.map { it.id }.toSet() == state.own) b.addAction(0, "We met", action(MET))
         // There is room for three, and opening the reminder offers the rest.
         } else if (!last || chat == null || lead.phone == null) b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
         if (last) b.addAction(0, "Less often", action(RELAX)) else if (chat == null || lead.phone == null) b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))

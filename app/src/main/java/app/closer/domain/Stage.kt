@@ -1,0 +1,132 @@
+package app.closer.domain
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit.DAYS
+
+/** How long an invitation nobody takes up stays, before someone else gets their turn. */
+private const val STAY_DAYS = 3
+/** How long someone steps back after "Not today", or after being passed over that long. */
+private const val STEP_BACK_DAYS = 7
+
+/**
+ * Whom Closer invites to say hello to, one person at a time. Usually whoever is easiest. After a hello it is the turn
+ * of whoever has waited longest, but not the same day: a hello makes the harder one easier (Aknin & Sandstrom 2024,
+ * study 7; that it still does a night later is our guess). Days are epoch days.
+ */
+data class Stage(
+    val day: Long = 0, val id: Long? = null,
+    /** The first day of this invitation. */
+    val since: Long = 0,
+    /** This was the turn of whoever waited longest. */
+    val hard: Boolean = false,
+    /** The invitation led to a hello. */
+    val hello: Boolean = false,
+    /** Enough for this day. */
+    val quiet: Boolean = false,
+    /** Whom the hello was to, until their ring was seen to close. */
+    val closing: Long? = null,
+    /** Who stepped back, and until when. */
+    val aside: Map<Long, Long> = emptyMap(),
+) {
+    /** For the settings table. */
+    fun rows() = mapOf("day" to day, "id" to (id ?: 0), "since" to since, "hard" to hard.long, "hello" to hello.long, "quiet" to quiet.long, "closing" to (closing ?: 0))
+        .mapKeys { "$KEY${it.key}" } + aside.mapKeys { "$ASIDE${it.key}" }
+
+    companion object {
+        const val KEY = "stage."
+        private const val ASIDE = "stage.aside."
+        private val Boolean.long get() = if (this) 1L else 0L
+        fun of(rows: List<Setting>): Stage {
+            val v = rows.associate { it.key to it.value }
+            fun get(name: String) = v["$KEY$name"] ?: 0
+            return Stage(get("day"), get("id").takeIf { it != 0L }, get("since"), get("hard") == 1L, get("hello") == 1L, get("quiet") == 1L, get("closing").takeIf { it != 0L },
+                v.filterKeys { it.startsWith(ASIDE) }.mapKeys { it.key.removePrefix(ASIDE).toLong() })
+        }
+    }
+}
+
+/** Something the user did, not something they received. */
+val Event.isHello get() = kind != Kind.TEXT || direction != Direction.IN
+
+/** The user said "In 3 days", and that is now. */
+fun PersonState.asked(today: Long) = person.snoozeUntil.let { it != null && it <= today && it > (person.lastNotified ?: 0) }
+
+/** Also for someone new: then since they were added. */
+private fun PersonState.silence() = status.daysSince ?: DAYS.between(LocalDate.ofEpochDay(person.created), status.today).toInt()
+
+private fun PersonState.greeted() = events.any { it.isHello && it.date(zone) == status.today }
+
+private fun PersonState.inviting() = listed && status.isDue && planned == null && toConfirm == null && !resting(person, status)
+
+/** The invitation as it should be now. Asked again with its own answer it stays the same, so it can be worked out anywhere. */
+fun chooseStage(was: Stage, states: List<PersonState>): Stage {
+    val today = states.firstOrNull()?.status?.today?.toEpochDay() ?: return was
+    // Around midnight one of those asking can still be in yesterday.
+    if (was.day == today + 1) return was
+    val old = was.copy(aside = was.aside.filterValues { it > today })
+    val last = states.firstOrNull { it.person.id == old.id }
+    val since = last?.events.orEmpty().filter { it.date(last!!.zone).toEpochDay() >= old.since }
+    val hello = old.hello || since.any { it.isHello }
+    // A message received closes the ring too, but without a word about it.
+    val before = if (hello && !old.hello) old.copy(hello = true, closing = last!!.person.id.takeIf { !last.status.isDue }) else old
+    val stands = last != null && last.inviting() && last.person.id !in before.aside
+
+    if (before.day == today) {
+        if (before.quiet) return before
+        // Reached, planned with or put off: enough for today, and nobody else moves up.
+        if (last != null && (hello || !last.status.isDue && since.isNotEmpty() || last.listed && last.status.isDue && !stands)) return before.copy(quiet = true)
+        if (stands) return before
+    }
+    val passed = before.day != today && stands && !hello && today - before.since >= STAY_DAYS
+    val aside = if (passed) before.aside + (last!!.person.id to today + STEP_BACK_DAYS) else before.aside
+    val able = states.filter { it.inviting() && !it.greeted() }
+    val pool = able.filter { it.person.id !in aside }
+    // "In 3 days" is a date, whatever was said before it.
+    val asked = able.firstOrNull { it.asked(today) && (it in pool || it.person.snoozeUntil == today) }
+    if (asked == null && stands && !passed && !hello) return before.copy(day = today, quiet = false)
+    val hard = hello && !before.hard
+    val easiest = compareBy<PersonState>({ !it.waiting }, { it.silence() }, { it.person.name.lowercase() })
+    val next = asked ?: if (hard) pool.maxWithOrNull(compareBy({ it.silence() }, { it.person.name.lowercase() })) else pool.minWithOrNull(easiest)
+    // With nobody to invite, the hello is remembered until there is.
+    return if (next == null) before.copy(day = today, id = null, since = today, quiet = false, aside = aside)
+        else Stage(today, next.person.id, today, hard && asked == null, closing = before.closing, aside = aside - next.person.id)
+}
+
+/** The user is not up to it today. That is an answer, and it is not asked again tomorrow. */
+fun Stage.notToday(today: Long) = if (id == null) this else copy(quiet = true, aside = aside + (id to today + STEP_BACK_DAYS))
+
+/** What the home screen opens with. */
+sealed interface Card {
+    /** Who is on it, if anyone. */
+    val state: PersonState? get() = null
+    /** You said hello, and see the ring close. */
+    data class Closing(override val state: PersonState) : Card
+    data class Congratulate(override val state: PersonState, val occasion: Occasion) : Card
+    data class Confirm(override val state: PersonState, val plan: Plan) : Card
+    data class Invite(override val state: PersonState) : Card
+    data object Quiet : Card
+}
+
+fun card(stage: Stage, states: List<PersonState>): Card {
+    states.firstOrNull { it.person.id == stage.closing && it.listed && !it.status.isDue }?.let { return Card.Closing(it) }
+    states.firstOrNull { it.listed && it.toCongratulate }?.let { return Card.Congratulate(it, it.near!!) }
+    states.filter { it.listed && it.toConfirm != null }.minByOrNull { it.toConfirm!!.date }?.let { return Card.Confirm(it, it.toConfirm!!) }
+    // A birthday hello is a hello: enough for today.
+    val greeted = states.any { s -> s.near?.date == s.status.today && s.greeted() }
+    return states.firstOrNull { it.person.id == stage.id }?.takeIf { !stage.quiet && !greeted && it.inviting() }?.let(Card::Invite) ?: Card.Quiet
+}
+
+/** A short line under a face, only when there is something to know. No days: the ring says enough. */
+fun PersonState.note(): String? = near.let { near ->
+    if (person.paused) "Paused"
+    else if (near != null) "${if (person.isGroup) near.title(near.person.name.substringBefore(' ')) else near.label} · ${near.on(status.today)}"
+    else if (toConfirm != null) "Did you meet?"
+    else if (planned != null && status.isDue) "Planned: ${shortDate(planned!!.date, status.today)}"
+    else if (waiting) "They wrote last" else null
+}
+
+/** What the ring shows, for those who cannot see it. */
+fun PersonState.spoken(): String = listOfNotNull(person.name, note() ?: if (person.everyday) "Everyday" else if (status.isDue) "Time to say hello" else if (status.daysSince != null && status.due != null) "In touch" else null).joinToString(", ")
+
+/** Everyone in the same place every day. By name, since any other order would be a ranking. */
+val byName: Comparator<PersonState> = compareBy({ it.person.paused }, { it.person.name.lowercase() })

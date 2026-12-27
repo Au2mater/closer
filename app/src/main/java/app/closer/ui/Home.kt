@@ -1,25 +1,40 @@
 package app.closer.ui
 
+import android.app.Activity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -27,35 +42,64 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.closer.R
+import app.closer.domain.Card
 import app.closer.domain.Counts
-import app.closer.domain.Occasion
 import app.closer.domain.PersonState
+import app.closer.domain.Plan
+import app.closer.domain.callLabel
+import app.closer.domain.chatLabel
 import app.closer.domain.near
-import app.closer.domain.nudge
-import app.closer.domain.on
+import app.closer.domain.note
 import app.closer.domain.plural
-import app.closer.domain.resting
+import app.closer.domain.reminderTitle
 import app.closer.domain.shortDate
+import app.closer.domain.spoken
+import app.closer.notify.ChatWith
+import app.closer.notify.chat
+import app.closer.notify.possible
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
+/** What can be done from the invitation. */
+class HomeActions(
+    val message: (ChatWith) -> Unit = {}, val call: (String) -> Unit = {}, val plan: (Long) -> Unit = {},
+    val answer: (Plan, Long, List<Long>?) -> Unit = { _, _, _ -> }, val notToday: (Long) -> Unit = {}, val closed: (Long) -> Unit = {},
+)
+
+/** One person to say hello to, and below everyone in their own place. No days here: they are a prompt, not a measure. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeContent(
-    people: List<PersonState>?, unknown: Int, ready: Boolean, canAdd: Boolean,
+    people: List<PersonState>?, card: Card?, unknown: Int, ready: Boolean, canAdd: Boolean,
     onAdd: () -> Unit, onOpen: (Long) -> Unit, onSetup: () -> Unit, onSettings: () -> Unit, onInbox: () -> Unit,
-    updating: Boolean, onUpdate: () -> Unit,
+    updating: Boolean, onUpdate: () -> Unit, act: HomeActions = HomeActions(),
 ) {
     Scaffold(
-        topBar = {
-            TopAppBar(title = {}, actions = { IconButton(onClick = onSettings) { Glyph(R.drawable.ic_tune, "Settings") } })
-        },
         floatingActionButton = {
             if (!people.isNullOrEmpty()) FloatingActionButton(onClick = onAdd, shape = CircleShape,
                 elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)) { Glyph(R.drawable.ic_add, "Add person") }
@@ -63,15 +107,17 @@ fun HomeContent(
     ) { inner ->
         when {
             people == null -> Unit
-            people.isEmpty() -> Empty(ready, canAdd, onAdd, onSetup, Modifier.padding(inner))
-            else -> PullToRefreshBox(updating, onUpdate, Modifier.padding(top = inner.calculateTopPadding()).fillMaxSize()) {
-                // At the top, stay there when the order changes, instead of following whoever was first.
-                val list = rememberLazyListState()
-                Snapshot.withoutReadObservation { if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0) }
-                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = inner.calculateBottomPadding() + 96.dp)) {
-                    items(people, key = { it.person.id }) { PersonRow(it, onOpen) }
-                    if (!ready) item { Quiet("Finish setup", onSetup) }
-                    if (unknown > 0) item { Quiet("Match ${plural(unknown, "chat name")}", onInbox) }
+            people.isEmpty() -> Column {
+                TopAppBar(title = {}, actions = { IconButton(onClick = onSettings) { Glyph(R.drawable.ic_tune, "Settings") } })
+                Empty(ready, canAdd, onAdd, onSetup, Modifier.padding(bottom = inner.calculateBottomPadding()))
+            }
+            else -> PullToRefreshBox(updating, onUpdate, Modifier.fillMaxSize()) {
+                LazyVerticalGrid(GridCells.Adaptive(if (LocalDensity.current.fontScale > 1.3f) 120.dp else 84.dp), Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = inner.calculateBottomPadding() + 96.dp)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { Field(card, inner.calculateTopPadding(), onSettings, onOpen, act) }
+                    items(people.filter { it.person.id != card?.state?.person?.id }, key = { it.person.id }) { Small(it, onOpen) }
+                    if (!ready) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Finish setup", onSetup) }
+                    if (unknown > 0) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Match ${plural(unknown, "chat name")}", onInbox) }
                 }
             }
         }
@@ -80,7 +126,117 @@ fun HomeContent(
 
 @Composable
 private fun Quiet(text: String, onClick: () -> Unit) =
-    TextButton(onClick, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(text) }
+    Row { TextButton(onClick, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(text) } }
+
+/** The top of the screen: aubergine with someone in it, or pale and small when there is nothing to do. */
+@Composable
+private fun Field(card: Card?, top: Dp, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions) {
+    val colors = LocalField.current
+    val busy = card != null && card != Card.Quiet
+    LightStatusBar(busy)
+    val ground by animateColorAsState(if (busy) colors.ground else MaterialTheme.colorScheme.primaryContainer, tween(500), label = "field")
+    val ink = if (busy) colors.ink else MaterialTheme.colorScheme.onPrimaryContainer
+    CompositionLocalProvider(LocalContentColor provides ink) {
+        Box(Modifier.fillMaxWidth().padding(bottom = 16.dp).background(ground, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).padding(top = top)) {
+            Column(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                when (card) {
+                    is Card.Closing -> {
+                        // Seen, not said: the ring closes, and that is all.
+                        val s = card.state
+                        val lifecycle = LocalLifecycleOwner.current.lifecycle
+                        val close = remember(s.person.id) { Animatable(0f) }
+                        LaunchedEffect(s.person.id) {
+                            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                            delay(500)
+                            close.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
+                            delay(1200)
+                            act.closed(s.person.id)
+                        }
+                        Spacer(Modifier.height(40.dp))
+                        RingAvatar(s, 176.dp, onField = true, closed = { close.value })
+                        Text(s.person.name, Modifier.padding(top = 20.dp, bottom = 40.dp).semantics { contentDescription = s.spoken() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                    }
+                    is Card.Congratulate -> Someone(card.state, if (card.occasion.named) card.occasion.title() else "It's ${card.occasion.title()}", null, onOpen) { Hello(card.state, act) }
+                    is Card.Confirm -> {
+                        val s = card.state
+                        val day = shortDate(card.plan.date, s.status.today)
+                        Someone(s, "Did you meet ${s.person.name}?", if (day == "Today" || day == "Yesterday") day else "On $day", onOpen) {
+                            // If others seem to have been there too, the page asks who.
+                            if (card.plan.with.map { it.id }.toSet() == s.own) Strong("We met") { act.answer(card.plan, s.person.id, s.own.toList()) }
+                            else Strong("Who was there?") { onOpen(s.person.id) }
+                            Soft("No") { act.answer(card.plan, s.person.id, null) }
+                        }
+                    }
+                    is Card.Invite -> {
+                        Someone(card.state, card.state.person.reminderTitle() + "?", "They wrote last".takeIf { card.state.waiting }, onOpen) { Hello(card.state, act) }
+                        TextButton({ act.notToday(card.state.person.id) }, Modifier.padding(bottom = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = ink)) { Text("Not today") }
+                    }
+                    Card.Quiet -> Text("All quiet", Modifier.padding(top = 64.dp, bottom = 36.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                    null -> Spacer(Modifier.height(132.dp))
+                }
+            }
+            IconButton(onClick = onSettings, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Glyph(R.drawable.ic_tune, "Settings") }
+        }
+    }
+}
+
+@Composable
+private fun Someone(state: PersonState, title: String, sub: String?, onOpen: (Long) -> Unit, buttons: @Composable FlowRowScope.() -> Unit) {
+    Spacer(Modifier.height(40.dp))
+    RingAvatar(state, 176.dp, Modifier.clip(CircleShape).clickable(role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = "Open ${state.person.name}" }, onField = true)
+    Text(title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+    if (sub != null) Text(sub, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
+    FlowRow(Modifier.padding(top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), content = buttons)
+}
+
+/** Writing first and calling next to it, unless the goal asks for a call or a visit. */
+@Composable
+private fun Hello(state: PersonState, act: HomeActions) {
+    val chat = state.chat.takeIf { it.possible(LocalContext.current) }
+    val phone = state.lead.phone
+    val ways = listOfNotNull(
+        chat?.let { state.chatLabel() to { act.message(it) } }.takeIf { state.writeFirst },
+        ("Plan" to { act.plan(state.person.id) }).takeIf { state.person.counts == Counts.VISITS },
+        phone?.let { state.callLabel() to { act.call(it) } },
+        chat?.let { state.chatLabel() to { act.message(it) } }.takeIf { !state.writeFirst && state.person.counts != Counts.VISITS },
+    ).ifEmpty { listOf("Plan" to { act.plan(state.person.id) }) }
+    ways.forEachIndexed { i, (label, go) -> if (i == 0) Strong(label, go) else Soft(label, go) }
+}
+
+@Composable
+private fun Strong(label: String, onClick: () -> Unit) = LocalField.current.let { c ->
+    Button(onClick, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = c.strong, contentColor = c.onStrong)) { Text(label, style = MaterialTheme.typography.titleMedium) }
+}
+@Composable
+private fun Soft(label: String, onClick: () -> Unit) = LocalField.current.let { c ->
+    Button(onClick, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = c.ink.copy(alpha = 0.16f), contentColor = c.ink)) { Text(label, style = MaterialTheme.typography.titleMedium) }
+}
+
+/** White clock and battery while the field behind them is dark. */
+@Composable
+private fun LightStatusBar(on: Boolean) {
+    val view = LocalView.current
+    val dark = isSystemInDarkTheme()
+    DisposableEffect(on, dark) {
+        val bars = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightStatusBars = !dark && !on
+        onDispose { bars?.isAppearanceLightStatusBars = !dark }
+    }
+}
+
+@Composable
+private fun Small(state: PersonState, onOpen: (Long) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val note = state.note()
+    Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpen(state.person.id) }.semantics(mergeDescendants = true) { contentDescription = state.spoken() }
+        .padding(horizontal = 4.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        RingAvatar(state, 64.dp)
+        Text(state.person.name, Modifier.padding(top = 6.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (note != null) Text(note, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+            color = if (state.toConfirm != null || state.near?.date == state.status.today) c.primary else c.onSurfaceVariant)
+    }
+}
 
 @Composable
 private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: () -> Unit, modifier: Modifier) {
@@ -93,30 +249,5 @@ private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: (
     }
 }
 
+/** For the people within a group, on its page. */
 fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing counted" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "No visit" }; 0 -> "Today"; else -> plural(d, "day") }
-
-private fun PersonState.nearText(o: Occasion) = "${if (person.isGroup) o.title(o.person.name.substringBefore(' ')) else o.label} · ${o.on(status.today)}"
-
-@Composable
-private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
-    val due = state.status.isDue
-    val invite = due && !resting(state.person, state.status)
-    val c = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clickable { onOpen(state.person.id) }.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        RingAvatar(state, 56.dp)
-        Spacer(Modifier.width(20.dp))
-        Column(Modifier.weight(1f)) {
-            Text(state.person.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val near = state.near
-            val planned = state.planned?.takeIf { due }
-            if (near?.date == state.status.today) Text(state.nearText(near), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
-            else if (state.toConfirm != null) Text("Did you meet?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.primary)
-            else if (planned != null) Text("Planned: ${shortDate(planned.date, state.status.today)}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-            else if (invite || state.waiting) Text(if (state.waiting) "They wrote last" else state.person.nudge(), style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (invite) FontWeight.Medium else null, color = if (invite) c.primary else c.onSurfaceVariant)
-            else if (near != null) Text(state.nearText(near), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(state.since(), style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant)
-    }
-}

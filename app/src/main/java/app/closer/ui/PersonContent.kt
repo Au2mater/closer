@@ -59,6 +59,7 @@ import app.closer.domain.Event
 import app.closer.domain.Kind
 import app.closer.domain.Person
 import app.closer.domain.callLabel
+import app.closer.domain.chatLabel
 import app.closer.domain.date
 import app.closer.domain.describe
 import app.closer.domain.goalText
@@ -105,8 +106,7 @@ fun PersonContent(
     var asking by rememberSaveable { mutableStateOf(false) }
     var checking by rememberSaveable { mutableStateOf<String?>(null) }
     val chat = state.chat.takeIf { it.possible(context) }
-    // A small hello is enough to begin, unless the goal asks for a call.
-    val write = chat != null && state.person.counts == Counts.ANY
+    val write = chat != null && state.writeFirst
 
     Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }, actions = {
         if (!paused) IconButton(onClick = { onPause(true) }) { Glyph(R.drawable.ic_pause, "Pause") }
@@ -131,7 +131,7 @@ fun PersonContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(if (phone != null && chat != null && !paused) 16.dp else 24.dp)) {
                         val call = @Composable { if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { open(context, callIntent(phone)) } }
                         if (!write) call()
-                        if (chat != null) Action(R.drawable.ic_chat, "Message", invite && (write || phone == null)) { onMessage(chat) }
+                        if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }
                         if (write) call()
                         if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
                         Action(R.drawable.ic_check, if (everyday) "Made time" else "Caught up") { logging = true }
