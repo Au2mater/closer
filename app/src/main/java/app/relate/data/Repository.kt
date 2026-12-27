@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
+import app.relate.domain.Access
 import app.relate.domain.Agenda
 import app.relate.domain.Channel
 import app.relate.domain.Counts
@@ -81,7 +82,7 @@ class Repository(
                 // Before calls and texts, which can take a while the first time.
                 readCalendar()
             }
-            for (s in sources) if (context.has(s.permission)) attempt(s.id) { read(s) }
+            for (s in sources) if (context.has(s.permission) && !isOff(s.id)) attempt(s.id) { read(s) }
             changing.withLock {
                 dao.dropDuplicateTexts()
                 forgetOld()
@@ -98,9 +99,9 @@ class Repository(
         val started = clock.millis()
         val found = s.read(people, ((last ?: 0) - OVERLAP).coerceAtLeast(yearAgo()))
         changing.withLock {
-            // Someone was added, removed or matched meanwhile, so this may miss or misplace something. The next sync reads it again.
+            // Turned off, or someone was added, removed or matched meanwhile, so this may miss or misplace something. The next sync reads it again.
             fun who(w: List<Watched>) = w.associate { it.person.id to it.identities.toSet() }
-            if (dao.setting(key) != last || who(recorded()) != who(people)) return
+            if (isOff(s.id) || dao.setting(key) != last || who(recorded()) != who(people)) return
             if (s.id == Event.BEEPER) dao.insertLatest(found) else dao.insertAll(found)
             dao.put(Setting(key, started))
         }
@@ -121,7 +122,7 @@ class Repository(
     private suspend fun readCalendar() {
         val now = clock.millis()
         dao.pruneSettings("${Agenda.NOT_MET}%", now - 60 * DAY)
-        if (!context.has(READ_CALENDAR)) agenda.value = Agenda()
+        if (!readsCalendar()) agenda.value = Agenda()
         else attempt("the calendar") {
             val entries = calendar.read(now - YEAR, now + YEAR)
             linkNew(entries, now)
@@ -134,7 +135,7 @@ class Repository(
 
     /** The user is about to make a calendar entry for this person or group. Stored, since Android may stop the app meanwhile. */
     suspend fun creatingFor(id: Long) = withContext(io) {
-        if (context.has(READ_CALENDAR)) attempt("the calendar") {
+        if (readsCalendar()) attempt("the calendar") {
             dao.put(Setting(NEW_AFTER, calendar.lastId())); dao.put(Setting(NEW_AT, clock.millis())); dao.put(Setting(NEW_FOR, id))
         }
     }
@@ -170,7 +171,20 @@ class Repository(
         }
     }
 
-    suspend fun record(seen: List<Seen>) = withContext(io) { if (seen.isNotEmpty()) dao.record(seen) }
+    suspend fun record(seen: List<Seen>) = withContext(io) { if (seen.isNotEmpty()) changing.withLock { if (!isOff(Event.NOTIFICATION)) dao.record(seen) } }
+
+    private suspend fun isOff(source: String) = Access.entries.any { source in it.sources && dao.setting(it.off) != null }
+    private suspend fun readsCalendar() = context.has(READ_CALENDAR) && dao.setting(Access.CALENDAR.off) == null
+
+    /** Off, nothing more is read this way, whatever Android allows. On again, the next sync reads what there still is. */
+    suspend fun use(a: Access, on: Boolean, delete: Boolean = false) = changing.withLock {
+        if (on) { dao.deleteSetting(a.off); dao.forgetSync() }
+        else {
+            dao.put(Setting(a.off, 1))
+            if (delete) dao.deleteAll(a)
+            if (a == Access.CALENDAR) agenda.value = Agenda()
+        }
+    }
 
     /** Everyone and every group, the way the app shows them. */
     suspend fun states() = withPlans(states(dao.people(), dao.memberships(), dao.allEvents(), today(), clock.zone), agenda.value, clock.millis())

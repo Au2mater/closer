@@ -1,5 +1,8 @@
 package app.relate.ui
 
+import app.relate.data.has
+import app.relate.domain.Access
+import android.Manifest.permission.READ_CONTACTS
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -45,6 +48,8 @@ fun Relate(model: MainViewModel) {
     val hour by model.hour.collectAsStateWithLifecycle()
     val opened by model.opened.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
+    val off by model.off.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
@@ -63,15 +68,18 @@ fun Relate(model: MainViewModel) {
         else if (uri != null) model.add(uri) { id, isNew -> stack.add(if (isNew) GoalScreen(id, true) else PersonScreen(id)) }
     }
 
+    // Reading the picked contact needs access, which can have been withdrawn.
+    fun pickContact() { if (context.has(READ_CONTACTS)) pick.launch(null) else { joining = null; stack.add(Setup) } }
+
     Surface(Modifier.fillMaxSize()) {
         Box {
             NavDisplay(stack, onBack = ::back, entryProvider = entryProvider {
                 entry<Home> {
                     val setup = rememberSetup()
-                    HomeContent(people?.filter { it.listed }, senders.size, setup.essentialsDone, setup.contacts, onAdd = { pick.launch(null) }, onOpen = { stack.add(PersonScreen(it)) },
+                    HomeContent(people?.filter { it.listed }, senders.size, setup.essentialsDone, setup.contacts, onAdd = ::pickContact, onOpen = { stack.add(PersonScreen(it)) },
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) })
                 }
-                entry<Setup> { SetupContent(rememberSetup(), model.beeperRead.collectAsStateWithLifecycle(true).value, onChanged = model::refresh, onBack = ::back) }
+                entry<Setup> { SetupContent(rememberSetup(), off, model.beeperRead.collectAsStateWithLifecycle(true).value, onUse = model::use, onChanged = model::refresh, onBack = ::back) }
                 entry<Settings> {
                     SettingsContent(hour, model::setHour, model::export, model::import, onSetup = { stack.add(Setup) }, onBack = ::back)
                 }
@@ -87,9 +95,8 @@ fun Relate(model: MainViewModel) {
                 }
                 entry<CalendarScreen> { key ->
                     val agenda by model.agenda.collectAsStateWithLifecycle()
-                    val context = LocalContext.current
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        CalendarContent(p, agenda.entries.takeIf { agenda.loaded }, key.past, model.now, rememberSetup().calendar,
+                        CalendarContent(p, agenda.entries.takeIf { agenda.loaded }, key.past, model.now, rememberSetup().calendar && Access.CALENDAR !in off,
                             onNew = { back(); model.creatingFor(key.id) { open(context, planIntent(p.person.name)) } },
                             onPick = { e, who -> back(); if (key.past) model.met(e, who) else model.setAbout(e, key.id, true) }, onUnpick = { model.setAbout(it, key.id, false) },
                             onAllow = { stack.add(Setup) }, onBack = ::back)
@@ -100,7 +107,7 @@ fun Relate(model: MainViewModel) {
                         GoalContent(p, senders, people.orEmpty().filter { !it.person.isGroup && it.person.id != key.id && it !in p.members }, key.isNew, GoalActions(
                             edit = { model.edit(key.id, it) }, everyday = { model.everyday(key.id, it) }, together = { model.together(key.id, it) },
                             deleteHistory = { model.deleteHistory(key.id) }, link = { model.link(it, key.id) }, unlink = model::unlink,
-                            join = { model.join(key.id, it, ::showGroup) }, joinNew = { joining = key.id; pick.launch(null) },
+                            join = { model.join(key.id, it, ::showGroup) }, joinNew = { joining = key.id; pickContact() },
                             leave = { model.leave(key.id, it) }, open = { stack.add(PersonScreen(it)) },
                             remove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) }, back = ::back))
                     } ?: Gone(::back)

@@ -20,6 +20,8 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Group chats.** What others write there never counts. What you write counts for everyone in it you follow, if the chat has at most ten people including you. This works for picture and group texts (MMS), and for chats through Beeper.
 
+**Access.** Everything Closer reads can be turned off and on under *Settings > Access*. Off, it is no longer read, and what came from it can be deleted as well. Android's own permission stays, so turning it on again asks nothing; it can be taken away in the phone's settings.
+
 **Beeper.** Optional, and only offered if it is installed. Closer reads when you wrote and to whom, not the text, and not what others send: that already comes in as notifications. Kept is one entry a day for each chat: who, when and in which app. It looks at most 30 days back, and only at the newest 50 messages of chats that were active since the last look. Chats and members are matched by name; people you do not follow are ignored. Beeper calls this interface experimental. If it changes, everything else keeps working.
 
 **One person, many names.** Phone numbers and names linked in the phone's Contacts are used automatically. A chat name that matches nobody shows up under *Match chat names*; matching it also credits messages already seen.

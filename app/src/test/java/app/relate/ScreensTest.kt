@@ -306,10 +306,25 @@ class ScreensTest {
         assertEquals(true, asked)
     }
 
-    @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false, beeper = false), false, {}, {}) }
-    @Test fun setupBeeperSilent() {
-        show("setup-beeper") { SetupContent(SetupState(true, true, true, beeper = true), false, {}, {}) }
-        rule.onNodeWithText("Allowed, but nothing could be read yet. Is Beeper signed in?").assertExists()
+    @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false, beeper = false), emptySet(), false, { _, _, _ -> }, {}, {}) }
+    @Test fun setupTurnsThingsOffAndOn() {
+        val used = mutableListOf<Triple<Access, Boolean, Boolean>>()
+        var off by mutableStateOf(emptySet<Access>())
+        show("setup-beeper") { SetupContent(SetupState(true, true, true, calendar = true, beeper = true), off, false, { a, on, delete -> used += Triple(a, on, delete); off = if (on) off - a else off + a }, {}, {}) }
+        rule.onNodeWithText("Nothing could be read yet. Is Beeper signed in?").assertExists()
+        rule.onNodeWithText("Beeper").performClick()
+        rule.onNodeWithText("Also delete what came from it").performClick()
+        shot("turn-off")
+        rule.onNodeWithText("Turn off").performClick()
+        rule.onNodeWithText("Calendar").performClick()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Chat apps").performClick()
+        rule.onNodeWithText("Turn off").performClick()
+        shot("setup-off")
+        // On again without asking Android.
+        rule.onNodeWithText("Beeper").performClick()
+        assertEquals(listOf(Triple(Access.BEEPER, false, true), Triple(Access.CHATS, false, false), Triple(Access.BEEPER, true, false)), used)
+        assertEquals(null, org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity)
     }
     @Test fun settings() {
         show("settings") { SettingsContent(18, {}, {}, {}, {}, {}) }

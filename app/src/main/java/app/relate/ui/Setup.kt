@@ -15,12 +15,16 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,14 +36,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.relate.R
 import app.relate.data.READ_BEEPER
 import app.relate.data.has
 import app.relate.data.hasBeeper
+import app.relate.domain.Access
 import app.relate.notify.MessageListener
 
 data class SetupState(val phone: Boolean, val chats: Boolean, val battery: Boolean, val contacts: Boolean = phone, val calendar: Boolean = false,
@@ -70,8 +76,9 @@ private fun appInfo(c: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SET
 @SuppressLint("BatteryLife") // Installed by hand, not from Play, and the daily check depends on it.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SetupContent(state: SetupState, beeperRead: Boolean, onChanged: () -> Unit, onBack: () -> Unit) {
+fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse: (Access, Boolean, Boolean) -> Unit, onChanged: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
+    var stopping by rememberSaveable { mutableStateOf<Access?>(null) }
     var helping by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.any { it }) onChanged()
@@ -80,21 +87,51 @@ fun SetupContent(state: SetupState, beeperRead: Boolean, onChanged: () -> Unit, 
     }
     Scaffold(topBar = { TopAppBar(title = { Text("Access") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
         Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
-            Step("Calls and texts", "When and who, never what was said", state.phone) { ask.launch(phoneAccess.toTypedArray()) }
-            Step("Chat apps", "Mostly messages you receive. For ones you send, tap Caught up.", state.chats) {
+            /** On means that Android allows it and the user wants it. Turning it on only asks for what is missing. */
+            @Composable
+            fun Use(a: Access, text: String, allowed: Boolean, allow: () -> Unit) = SwitchLine(a.title, text, allowed && a !in off) { on ->
+                if (!on) stopping = a
+                else { if (a in off) onUse(a, true, false); if (!allowed) allow() }
+            }
+            Use(Access.PHONE, "When and who, never what was said", state.phone) { ask.launch(phoneAccess.toTypedArray()) }
+            Use(Access.CHATS, "Mostly messages you receive. For ones you send, tap Caught up.", state.chats) {
                 open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, MessageListener.component(context).flattenToString()))
             }
-            if (state.beeper != null) Step("Beeper", if (state.beeper && !beeperRead) "Allowed, but nothing could be read yet. Is Beeper signed in?"
+            if (state.beeper != null) Use(Access.BEEPER, if (state.beeper && !beeperRead && Access.BEEPER !in off) "Nothing could be read yet. Is Beeper signed in?"
                 else "Messages you send. When and to whom, never what you wrote.", state.beeper) { ask.launch(arrayOf(READ_BEEPER)) }
-            Step("Calendar", "Plan time together, and note when you met", state.calendar) { ask.launch(arrayOf(READ_CALENDAR)) }
-            Step("Run in background", "Keeps reminders on time", state.battery) {
-                open(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null)))
+            Use(Access.CALENDAR, "Plan time together, and note when you met", state.calendar) { ask.launch(arrayOf(READ_CALENDAR)) }
+            // Not about data, and only Android can change it.
+            SwitchLine("Run in background", "Keeps reminders on time", state.battery) { on ->
+                open(context, if (on) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))
+                    else Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
             if (!state.essentialsDone) TextButton(onClick = { helping = true }, Modifier.padding(horizontal = 12.dp)) { Text("Blocked or greyed out?") }
             Text("Everything stays on this phone. The app has no internet access.", Modifier.padding(24.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    stopping?.let { a ->
+        var delete by rememberSaveable { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { stopping = null },
+            title = { Text("Turn off ${a.title}?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Closer stops reading it. You can turn it on again here.")
+                    Row(Modifier.padding(top = 12.dp).fillMaxWidth().toggleable(delete, role = Role.Checkbox) { delete = it }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(delete, null)
+                        Text(when (a) {
+                            Access.CALENDAR -> "Also delete meetings and plans from it"
+                            Access.CHATS -> "Also delete what came from it. It cannot be read again."
+                            else -> "Also delete what came from it"
+                        }, Modifier.padding(start = 12.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { stopping = null; onUse(a, false, delete) }) { Text("Turn off") } },
+            dismissButton = { TextButton(onClick = { stopping = null }) { Text("Cancel") } },
+        )
     }
     if (helping) AlertDialog(
         onDismissRequest = { helping = false },
@@ -105,7 +142,9 @@ fun SetupContent(state: SetupState, beeperRead: Boolean, onChanged: () -> Unit, 
     )
 }
 
-@Composable
-private fun Step(title: String, text: String, done: Boolean, onAllow: () -> Unit) = Line(title, text) {
-    if (done) Glyph(R.drawable.ic_check, "Allowed") else FilledTonalButton(onClick = onAllow, Modifier.padding(start = 12.dp)) { Text("Allow") }
+private val Access.title get() = when (this) {
+    Access.PHONE -> "Calls and texts"
+    Access.CHATS -> "Chat apps"
+    Access.BEEPER -> "Beeper"
+    Access.CALENDAR -> "Calendar"
 }

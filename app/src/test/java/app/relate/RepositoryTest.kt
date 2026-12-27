@@ -293,6 +293,39 @@ class RepositoryTest {
         assertFalse(events(mum).any { "secret" in it.toString() || "Mum" in it.toString() })
     }
 
+    @Test fun whatIsTurnedOffIsNotReadUntilTurnedOn() = runBlocking {
+        chats = listOf(chat("a", "Mum")); messages = mapOf("a" to listOf(ago(3) to true)); beeper()
+        calls = listOf(call("12345678", ago(5), 60, 1)); sms = listOf(text("12345678", ago(6), 1))
+        val mum = add(1)
+        repo.record(listOf(seen("Mum", ago(4)), seen("Stranger", ago(4)))); repo.log(mum, Kind.MEET, repo.today().minusDays(9))
+        repo.sync()
+        fun sources() = runBlocking { events(mum).map { it.source } }
+        assertEquals(listOf("beeper", "notification", "calls", "sms", "manual"), sources())
+        // Kept, but nothing is added.
+        repo.use(Access.BEEPER, false); repo.use(Access.CHATS, false)
+        messages = mapOf("a" to listOf(ago(1) to true)); repo.record(listOf(seen("Mum", ago(1)))); repo.sync()
+        assertEquals(5, events(mum).size)
+        // Or deleted, and only what came that way.
+        repo.use(Access.CHATS, false, delete = true); repo.use(Access.PHONE, false, delete = true); repo.sync()
+        assertEquals(listOf("beeper", "manual"), sources())
+        assertEquals(0, dao.senders().size)
+        // On again: what the phone still has comes back.
+        repo.use(Access.PHONE, true); repo.use(Access.BEEPER, true); repo.sync()
+        assertEquals(listOf("beeper", "beeper", "calls", "sms", "manual"), sources())
+    }
+
+    @Test fun turningTheCalendarOffForgetsPlans() = runBlocking {
+        val mum = add(1)
+        instances = listOf(instance(1, "Mum", 3), instance(2, "Mum", -3))
+        calendar(); repo.sync()
+        repo.met(state(mum).toConfirm!!.entry, listOf(mum))
+        assertEquals(1, state(mum).plans.size)
+        repo.use(Access.CALENDAR, false, delete = true); repo.sync()
+        assertEquals(0 to 0, state(mum).let { it.plans.size to it.events.size })
+        repo.use(Access.CALENDAR, true); repo.sync()
+        assertEquals(1, state(mum).plans.size)
+    }
+
     @Test fun beeperSignedOutIsReadLater() = runBlocking {
         messages = mapOf("a" to listOf(ago(20) to true))
         val mum = add(1)

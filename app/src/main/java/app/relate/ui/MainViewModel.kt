@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.relate.app
+import app.relate.domain.Access
 import app.relate.domain.Direction
 import app.relate.domain.Entry
 import app.relate.domain.Event
@@ -76,6 +77,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.log(ids, kind, date, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
         clearAnswered()
     }
+    /** What the user turned off here. */
+    val off = dao.watchOff().map { keys -> Access.entries.filter { it.off in keys }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    fun use(a: Access, on: Boolean, delete: Boolean) = run { repository.use(a, on, delete); sync() }
     /** False until Beeper has answered once. */
     val beeperRead = dao.watchSetting("sync.${Event.BEEPER}").map { it != null }
     val agenda = repository.agenda.asStateFlow()

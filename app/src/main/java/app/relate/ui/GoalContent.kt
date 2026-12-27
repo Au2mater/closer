@@ -212,7 +212,7 @@ private fun <T> Segments(title: String, options: List<Pair<T, String>>, selected
 }
 
 @Composable
-private fun SwitchLine(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+internal fun SwitchLine(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {

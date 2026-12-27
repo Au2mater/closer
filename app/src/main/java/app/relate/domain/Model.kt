@@ -168,6 +168,12 @@ data class Sighting(
     val sourceKey: String,
 )
 
+/** What the app reads, as the user can turn it on and off here. That stands apart from what Android allows. */
+enum class Access(vararg val sources: String) {
+    PHONE(Event.CALLS, Event.SMS), CHATS(Event.NOTIFICATION), BEEPER(Event.BEEPER), CALENDAR;
+    val off get() = "off.$name"
+}
+
 @Entity(tableName = "setting")
 data class Setting(@PrimaryKey val key: String, val value: Long)
 

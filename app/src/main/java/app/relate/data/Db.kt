@@ -12,6 +12,7 @@ import androidx.room3.Update
 import androidx.room3.migration.AutoMigrationSpec
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import app.relate.domain.Access
 import app.relate.domain.Channel
 import app.relate.domain.Event
 import app.relate.domain.GoalMode
@@ -250,6 +251,24 @@ abstract class RelateDao {
     abstract suspend fun settings(like: String): List<Setting>
     @Query("DELETE FROM setting WHERE `key` LIKE :like AND value < :before")
     abstract suspend fun pruneSettings(like: String, before: Long)
+    @Query("DELETE FROM setting WHERE `key` = :key")
+    abstract suspend fun deleteSetting(key: String)
+    @Query("SELECT `key` FROM setting WHERE `key` LIKE 'off.%'")
+    abstract fun watchOff(): Flow<List<String>>
+    @Query("DELETE FROM event WHERE source IN (:sources)")
+    abstract suspend fun deleteFrom(sources: List<String>)
+    @Query("DELETE FROM event WHERE sourceKey LIKE 'calendar-%'")
+    abstract suspend fun deleteFromCalendar()
+    @Query("DELETE FROM sender")
+    abstract suspend fun deleteSenders()
+    /** Everything that came in this way. Names matched by hand stay, in case it is turned on again. */
+    @Transaction
+    open suspend fun deleteAll(a: Access) {
+        deleteFrom(a.sources.toList())
+        if (a == Access.CHATS) deleteSenders()
+        if (a == Access.CALENDAR) { deleteFromCalendar(); pruneSettings("calendar.%", Long.MAX_VALUE); pruneSettings("creating.%", Long.MAX_VALUE) }
+    }
+
     /** The next sync reads everything again. */
     @Query("DELETE FROM setting WHERE `key` LIKE 'sync.%'")
     abstract suspend fun forgetSync()
