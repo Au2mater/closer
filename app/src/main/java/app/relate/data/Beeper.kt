@@ -11,12 +11,15 @@ import app.relate.domain.Kind
 import app.relate.domain.Origin
 import app.relate.domain.Seen
 import app.relate.domain.Watched
+import app.relate.domain.Match
+import app.relate.domain.cleanName
 import app.relate.domain.match
 import java.time.Instant
 import java.time.ZoneId
 
 const val READ_BEEPER = "com.beeper.android.permission.READ_PERMISSION"
 private const val BEEPER = "com.beeper.api"
+internal const val BEEPER_LOOK_BACK = 30 * 24 * 3_600_000L
 
 fun Context.hasBeeper() = packageManager.resolveContentProvider(BEEPER, 0) != null
 
@@ -31,13 +34,14 @@ class BeeperSource(private val cr: ContentResolver) : ContactSource {
 
     private data class Chat(val room: String, val title: String, val channel: Channel, val oneToOne: Boolean)
 
-    override fun read(people: List<Watched>, since: Long): List<Event> = maxOf(since, System.currentTimeMillis() - LOOK_BACK).let { recent -> chats(recent).flatMap { chat -> read(chat, people, recent) } }
+    override fun read(people: List<Watched>, since: Long): List<Event> = maxOf(since, System.currentTimeMillis() - BEEPER_LOOK_BACK).let { recent -> chats(recent).flatMap { chat -> read(chat, people, recent) } }
 
     private fun read(chat: Chat, people: List<Watched>, since: Long): List<Event> {
-        fun find(name: String) = listOf(Channel.BEEPER, chat.channel).firstNotNullOfOrNull {
-            // A name is linked to the app it was seen in, which can be Beeper or the network's own.
-            match(people, Seen(it, name, null, Kind.TEXT, Direction.OUT, 0))
+        // A name is linked to the app it was seen in, which can be Beeper or the network's own. That comes before a contact who happens to be called the same.
+        fun linked(name: String) = people.firstNotNullOfOrNull { w ->
+            w.identities.firstOrNull { it.origin == Origin.USER && it.channel in setOf(Channel.BEEPER, chat.channel) && it.normalized == cleanName(name) }?.let { Match(w.person, it) }
         }
+        fun find(name: String) = linked(name) ?: match(people, Seen(chat.channel, name, null, Kind.TEXT, Direction.OUT, 0))
         val with = (if (chat.oneToOne) listOf(chat.title) else members(chat.room)).mapNotNull(::find).distinctBy { it.person.id }
         if (with.isEmpty()) return emptyList()
         // Kept is only that the user wrote, once a day for each chat. In a group, all share the same moment.
@@ -71,13 +75,13 @@ class BeeperSource(private val cr: ContentResolver) : ContactSource {
         return if (others.size > MAX_OTHERS) emptyList() else others.filter { it.isNotBlank() }
     }
 
-    /** Only the newest messages. Beeper does not promise an order, so look which end that is. */
+    /** Only the newest messages. Beeper does not promise an order, so if they may be at the other end, look there too. */
     private fun sent(room: String, since: Long): List<Long> {
         fun page(offset: Int) = query("messages", room, offset, NEWEST) { time() to (getInt(column("isSentByMe")) == 1) }
-        var page = page(0)
+        var page = page(0) // Kept either way: it may be the newest ones, oldest first.
         if (page.size == NEWEST && page.first().first < page.last().first)
-            page = page(query("messages/count", room, 0) { getInt(column("count")) }.first() - NEWEST)
-        return page.filter { (time, mine) -> mine && time >= since }.map { it.first }
+            page = page + page(query("messages/count", room, 0) { getInt(column("count")) }.first() - NEWEST)
+        return page.sortedByDescending { it.first }.take(NEWEST).filter { (time, mine) -> mine && time >= since }.map { it.first }
     }
 
     private fun <T> query(path: String, room: String?, offset: Int, limit: Int = PAGE, row: Cursor.() -> T): List<T> {
@@ -106,7 +110,6 @@ class BeeperSource(private val cr: ContentResolver) : ContactSource {
     private companion object {
         const val PAGE = 100
         const val NEWEST = 50
-        const val LOOK_BACK = 30 * 24 * 3_600_000L
         /** A smaller number is in seconds; which of the two it is, is not documented. */
         const val SECONDS_UNTIL = 10_000_000_000L
     }

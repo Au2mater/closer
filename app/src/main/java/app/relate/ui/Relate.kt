@@ -69,14 +69,17 @@ fun Relate(model: MainViewModel) {
     }
 
     // Reading the picked contact needs access, which can have been withdrawn.
-    fun pickContact() { if (context.has(READ_CONTACTS)) pick.launch(null) else { joining = null; stack.add(Setup) } }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) pick.launch(null) else { joining = null; stack.add(Setup) }
+    }
+    fun pickContact() { if (context.has(READ_CONTACTS)) pick.launch(null) else askContacts.launch(READ_CONTACTS) }
 
     Surface(Modifier.fillMaxSize()) {
         Box {
             NavDisplay(stack, onBack = ::back, entryProvider = entryProvider {
                 entry<Home> {
                     val setup = rememberSetup()
-                    HomeContent(people?.filter { it.listed }, senders.size, setup.essentialsDone, setup.contacts, onAdd = ::pickContact, onOpen = { stack.add(PersonScreen(it)) },
+                    HomeContent(people?.filter { it.listed }, senders.size, setup.essentialsDone(off), setup.contacts, onAdd = ::pickContact, onOpen = { stack.add(PersonScreen(it)) },
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) },
                         updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update)
                 }
@@ -89,7 +92,7 @@ fun Relate(model: MainViewModel) {
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
                         PersonContent(p, warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
-                            onAnswer = { plan, who -> model.answer(plan.entry, key.id, who) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
+                            onAnswer = { plan, who -> model.answer(plan, key.id, who) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
                             onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
                             onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back)
                     } ?: Gone(::back)

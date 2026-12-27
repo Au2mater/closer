@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -114,6 +115,24 @@ class ScreensTest {
         rule.onNodeWithText("Over a year").assertExists()
         rule.onNodeWithText("Sofie").performClick()
         assertEquals(3L, opened)
+    }
+    @Test fun homeStaysAtTheTopWhenTheOrderChanges() {
+        val many = (1L..20).map { state(it, "Person $it", listOf(20)) }
+        var shown by mutableStateOf(many)
+        rule.setContent { RelateTheme { home(shown)() } }
+        rule.onNodeWithText("Person 1").assertIsDisplayed()
+        shown = many.drop(1) + many.first()
+        rule.waitForIdle()
+        rule.onNodeWithText("Person 2").assertIsDisplayed()
+    }
+    @Test fun setupPartlyAllowedCanBeTurnedOff() {
+        var used: Access? = null
+        show("setup-partly") { SetupContent(SetupState(true, true, true, partly = true), emptySet(), true, { a, _, _ -> used = a }, {}, {}) }
+        rule.onNodeWithText("Allow the rest").assertExists()
+        rule.onNodeWithText("Calls and texts").performClick()
+        rule.onNodeWithText("Turn off").performClick()
+        assertEquals(Access.PHONE, used)
+        assertEquals(true, SetupState(false, false, true).essentialsDone(setOf(Access.PHONE, Access.CHATS)))
     }
     @Test fun homePulledDown() {
         var updating by mutableStateOf(false)

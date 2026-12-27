@@ -163,6 +163,30 @@ class CalendarTest : LaunchTest() {
 }
 
 @RunWith(RobolectricTestRunner::class)
+class DidYouMeetTest : LaunchTest() {
+    /** Whoever is unticked has answered as well, and is not asked again. */
+    @Test fun answeringSettlesItForEveryone() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALENDAR)
+        val at = System.currentTimeMillis() - 2 * 86_400_000L
+        fake("com.android.calendar") { uri, _, _ ->
+            if (uri.pathSegments[0] == "attendees") emptyList() else listOf(mapOf("event_id" to 1L, "begin" to at, "end" to at + 3_600_000, "title" to "Lunch Sofie Bo", "allDay" to 0, "eventStatus" to 1,
+                "selfAttendeeStatus" to 0, "visible" to 1, "calendar_access_level" to 700, "original_id" to null))
+        }
+        val dao = app.repository.dao
+        fun add(name: String) = runBlocking { dao.add(Person(name = name, created = 0), listOf(identity(0, IdentityKind.NAME, name, Origin.CONTACTS))) }
+        val sofie = add("Sofie"); val bo = add("Bo")
+        ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, sofie)).use {
+            waitFor(hasText("Did you meet", substring = true))
+            rule.onNodeWithText("Did you meet", substring = true).performClick()
+            rule.onNodeWithText("Bo").performClick()
+            rule.onNodeWithText("We met").performClick()
+            eventually { runBlocking { app.repository.states().all { it.toConfirm == null } } }
+        }
+        assertEquals(listOf(sofie), runBlocking { dao.allEvents().map { it.personId } })
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
 class PullDownTest : LaunchTest() {
     @Test fun pullingDownReadsWhatIsNew() {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)

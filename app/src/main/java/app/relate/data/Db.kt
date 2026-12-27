@@ -344,8 +344,8 @@ abstract class RelateDao {
             ?: insert(Sender(channel = identity.channel, name = identity.value, normalized = identity.normalized, lastSeen = latest))
         // Counted from now, so a slip can be mended before old names are cleared away.
         touchSender(id, now)
-        // The rest is read again once the name is linked.
-        seen.filter { it.source == Event.NOTIFICATION }.forEach { insert(Sighting(senderId = id, kind = it.kind, direction = it.direction, time = it.time, sourceKey = it.sourceKey)) }
+        // What Beeper gave lately is read again once the name is linked.
+        seen.filter { it.source == Event.NOTIFICATION || it.time < now - BEEPER_LOOK_BACK }.forEach { insert(Sighting(senderId = id, kind = it.kind, direction = it.direction, time = it.time, sourceKey = it.sourceKey)) }
     }
 
     @Transaction

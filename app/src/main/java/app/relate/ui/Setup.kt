@@ -50,14 +50,17 @@ import app.relate.notify.MessageListener
 
 data class SetupState(val phone: Boolean, val chats: Boolean, val battery: Boolean, val contacts: Boolean = phone, val calendar: Boolean = false,
     /** Null if Beeper is not on this phone. */
-    val beeper: Boolean? = null) {
-    val essentialsDone get() = phone && chats
+    val beeper: Boolean? = null,
+    /** Calls or texts can be read, but not everything that goes with them was allowed. */
+    val partly: Boolean = false) {
+    /** What the user turned off here is not missing. */
+    fun essentialsDone(off: Set<Access>) = (phone && !partly || Access.PHONE in off) && (chats || Access.CHATS in off)
 }
 
 private val phoneAccess = listOfNotNull(READ_CONTACTS, READ_CALL_LOG, READ_SMS, POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= 33 })
 
 fun readSetup(c: Context) = SetupState(
-    phone = phoneAccess.all(c::has), chats = MessageListener.enabled(c),
+    phone = c.has(READ_CALL_LOG) || c.has(READ_SMS), partly = !phoneAccess.all(c::has), chats = MessageListener.enabled(c),
     contacts = c.has(READ_CONTACTS), calendar = c.has(READ_CALENDAR), beeper = if (c.hasBeeper()) c.has(READ_BEEPER) else null,
     battery = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName),
 )
@@ -94,6 +97,8 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
                 else { if (a in off) onUse(a, true, false); if (!allowed) allow() }
             }
             Use(Access.PHONE, "When and who, never what was said", state.phone) { ask.launch(phoneAccess.toTypedArray()) }
+            if (state.phone && state.partly && Access.PHONE !in off)
+                TextButton(onClick = { ask.launch(phoneAccess.toTypedArray()) }, Modifier.padding(horizontal = 12.dp)) { Text("Allow the rest") }
             Use(Access.CHATS, "Mostly messages you receive. For ones you send, tap Caught up.", state.chats) {
                 open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, MessageListener.component(context).flattenToString()))
@@ -106,7 +111,7 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
                 open(context, if (on) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))
                     else Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
-            if (!state.essentialsDone) TextButton(onClick = { helping = true }, Modifier.padding(horizontal = 12.dp)) { Text("Blocked or greyed out?") }
+            if (!state.essentialsDone(off)) TextButton(onClick = { helping = true }, Modifier.padding(horizontal = 12.dp)) { Text("Blocked or greyed out?") }
             Text("Everything stays on this phone. The app has no internet access.", Modifier.padding(24.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

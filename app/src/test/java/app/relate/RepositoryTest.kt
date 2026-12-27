@@ -314,6 +314,14 @@ class RepositoryTest {
         assertEquals(listOf("beeper", "beeper", "calls", "sms", "manual"), sources())
     }
 
+    @Test fun deletingWhatWasReadDoesNotMakeEveryoneDue() = runBlocking {
+        calls = listOf(call("12345678", ago(1), 60, 1))
+        val mum = add(1); dao.edit(mum) { copy(created = 0) }; repo.sync()
+        repo.use(Access.PHONE, false, delete = true); repo.sync()
+        assertEquals(0, events(mum).size)
+        assertFalse(state(mum).status.isDue)
+    }
+
     @Test fun turningTheCalendarOffForgetsPlans() = runBlocking {
         val mum = add(1)
         instances = listOf(instance(1, "Mum", 3), instance(2, "Mum", -3))
@@ -341,10 +349,17 @@ class RepositoryTest {
         assertEquals(0, events(mum).size)
         dao.link(dao.senders().single(), mum); repo.sync()
         assertEquals(listOf(Direction.IN, Direction.OUT), events(mum).map { it.direction })
+        // Sent longer ago than Beeper is asked about.
+        val name = dao.people().single().identities.single { it.origin == Origin.USER }
+        dao.insertAll(listOf(events(mum).last().let { it.copy(id = 0, time = ago(90), sourceKey = "90", identityId = name.id) }))
         repo.unlink(dao.people().single().identities.single { it.origin == Origin.USER }); repo.sync()
         assertEquals(0, events(mum).size)
         dao.link(dao.senders().single(), mum); repo.sync()
-        assertEquals(listOf(Direction.IN, Direction.OUT), events(mum).map { it.direction })
+        assertEquals(listOf(ago(2), ago(5), ago(90)), events(mum).map { it.time })
+        // Linked by hand comes before a contact who is really called that.
+        contacts = contacts + FakeContact(3, "Mummy")
+        val other = add(3); repo.sync()
+        assertEquals(0, events(other).size)
     }
 
     @Test fun aLongChatCallIsOneCall() = runBlocking {
@@ -727,6 +742,8 @@ class RepositoryTest {
         assertEquals(0, events(mum).size)
         // Still overdue, not starting afresh.
         state(mum).status.let { assertNull(it.daysSince); assertTrue(it.isDue) }
+        // And due since the same day, so reminders that ran out do not start over.
+        assertEquals(repo.today().minusDays(400 - 30), state(mum).status.due)
         assertEquals(1, events(bo).size)
         assertEquals(repo.today().toEpochDay(), dao.person(bo)!!.created)
     }

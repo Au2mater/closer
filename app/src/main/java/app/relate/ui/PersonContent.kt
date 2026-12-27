@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -116,7 +117,7 @@ fun PersonContent(
                     // "They wrote" stays true even when a reply in a chat app went unseen.
                     val who = if (s.theyWroteLast) "They wrote " else ""
                     Text(if (paused) "Paused" else if (everyday) "Everyday" else when (val d = s.daysSince) {
-                        null -> when (state.person.counts) { Counts.ANY -> "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "No visit in the past year" }
+                        null -> when (state.person.counts) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing counted in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "No visit in the past year" }
                         0 -> who.ifEmpty { when (state.person.counts) { Counts.ANY -> "In touch "; Counts.CALLS -> "Talked "; Counts.VISITS -> "Met " } } + "today"; else -> "$who${plural(d, "day")} ago"
                     },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -172,7 +173,7 @@ fun PersonContent(
                     if (p.with.size > 1) WhoWasThere(p.with, absent, Modifier.padding(top = 12.dp)) { absent = it }
                 }
             },
-            confirmButton = { TextButton(onClick = { asking = false; onAnswer(p, present) }, enabled = present.size >= state.needed) { Text("We met") } },
+            confirmButton = { TextButton(onClick = { asking = false; onAnswer(p, present) }, enabled = present.isNotEmpty()) { Text("We met") } },
             dismissButton = {
                 TextButton(onClick = { asking = false; onNotThem(p) }) { Text("Not about them") }
                 TextButton(onClick = { asking = false; onAnswer(p, null) }) { Text("No") }
@@ -188,6 +189,8 @@ fun PersonContent(
             dismissButton = { TextButton(onClick = { checking = null; onNotThem(n) }) { Text("Not about them") } },
         )
     }
+    // Gone once its last entry is deleted, so it does not open by itself when there is a new one.
+    LaunchedEffect(history, opened) { if (history.none { (_, days) -> days.any { it.date.toEpochDay() == opened } }) opened = null }
     history.flatMap { it.second }.firstOrNull { it.date.toEpochDay() == opened }?.let { d ->
         AlertDialog(
             onDismissRequest = { opened = null },

@@ -13,6 +13,7 @@ import app.relate.domain.Event
 import app.relate.domain.Identity
 import app.relate.domain.Kind
 import app.relate.domain.Person
+import app.relate.domain.Plan
 import app.relate.domain.Sender
 import app.relate.domain.byAction
 import app.relate.domain.states
@@ -88,7 +89,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun relax(id: Long) = run { repository.relax(id); Reminders(app).cancel(id) }
     fun remove(id: Long) = run { repository.remove(id); sync() }
     fun log(ids: List<Long>, kind: Kind, date: LocalDate) = run {
-        repository.log(ids, kind, date, if (kind == Kind.MEET) Direction.UNKNOWN else Direction.OUT)
+        repository.log(ids, kind, date, if (kind == Kind.TEXT) Direction.OUT else Direction.UNKNOWN)
         clearAnswered()
     }
     /** What the user turned off here. */
@@ -100,11 +101,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val agenda = repository.agenda.asStateFlow()
     val now get() = app.clock.millis()
     fun met(e: Entry, people: Collection<Long>) = run { repository.met(e, people); clearAnswered() }
-    /** Answers "Did you meet?", also where the same question is showing as a notification. */
-    fun answer(e: Entry, id: Long, who: List<Long>?) = run {
-        if (who == null) repository.notMet(e, id) else repository.met(e, who)
-        val asked = who.orEmpty() + id
-        for (s in people.value.orEmpty()) if (s.person.id in asked || who != null && s.members.any { it.person.id in who }) Reminders(app).cancel(s.person.id)
+    /** Answers "Did you meet?" for everyone in the plan, also where the same question is showing as a notification. Null is a plain no, for this page alone. */
+    fun answer(p: Plan, id: Long, who: List<Long>?) = run {
+        val all = people.value.orEmpty()
+        val page = all.firstOrNull { it.person.id == id }
+        val own = page?.members?.map { it.person.id }?.ifEmpty { null } ?: listOf(id)
+        // Whoever was not there has answered too, and so has this page if too few of its own were.
+        for (absent in if (who == null) emptyList() else p.with.map { it.id } - who.toSet()) repository.notMet(p.entry, absent)
+        if (who == null || who.count { it in own } < (page?.needed ?: 1)) repository.notMet(p.entry, id)
+        if (who != null) repository.met(p.entry, who)
+        val asked = (if (who == null) emptyList() else p.with.map { it.id }) + id
+        for (s in all) if (s.person.id in asked || who != null && s.members.any { it.person.id in asked }) Reminders(app).cancel(s.person.id)
     }
     fun setAbout(e: Entry, id: Long, with: Boolean) = run { repository.setAbout(e, id, with); clearAnswered() }
     fun creatingFor(id: Long, then: () -> Unit) = run { repository.creatingFor(id); then() }
@@ -121,7 +128,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         clearAnswered()
     }
     fun leave(groupId: Long, id: Long) = run { repository.leave(groupId, id); sync() }
-    fun link(s: Sender, personId: Long) = run { dao.link(s, personId); sync() }
+    fun link(s: Sender, personId: Long) = run { repository.link(s, personId); sync() }
     fun unlink(i: Identity) = run { repository.unlink(i) }
     fun ignore(s: Sender) = run { dao.ignore(s) }
     fun setHour(hour: Int) = run { DailyCheck.setHour(app, hour) }

@@ -23,6 +23,7 @@ import app.relate.domain.Person
 import app.relate.domain.states
 import app.relate.domain.withPlans
 import app.relate.domain.Seen
+import app.relate.domain.Sender
 import app.relate.domain.Setting
 import app.relate.domain.Watched
 import app.relate.domain.relax
@@ -111,11 +112,13 @@ class Repository(
 
     private fun yearAgo() = historyStart(today()).atStartOfDay(clock.zone).toInstant().toEpochMilli()
 
-    /** Contact is kept for a year. Whoever loses their last one that way counts from a year ago, so they stay due instead of starting afresh. */
+    /** Contact is kept for a year. Whoever loses their last one that way stays due from the same day, so nothing starts afresh. */
     private suspend fun forgetOld() {
         if (!dao.hasEventsBefore(yearAgo())) return
         val start = historyStart(today())
-        for (s in states()) if (s.status.last?.date(clock.zone)?.isBefore(start) == true) dao.edit(s.person.id) { copy(created = minOf(created, start.toEpochDay())) }
+        for (s in states()) if (s.status.last?.date(clock.zone)?.isBefore(start) == true) dao.edit(s.person.id) {
+            copy(created = minOf(created, s.status.due?.let { it.toEpochDay() - goalDays } ?: start.toEpochDay()))
+        }
         dao.deleteEventsBefore(yearAgo())
     }
 
@@ -181,7 +184,12 @@ class Repository(
         if (on) { dao.deleteSetting(a.off); dao.forgetSync() }
         else {
             dao.put(Setting(a.off, 1))
-            if (delete) dao.deleteAll(a)
+            if (delete) {
+                val known = states().filter { it.status.last != null }.map { it.person.id }
+                dao.deleteAll(a)
+                // Knowing nothing any more is no reason to remind of everyone at once.
+                for (s in states()) if (s.person.id in known && s.status.last == null) dao.edit(s.person.id) { copy(created = today().toEpochDay()) }
+            }
             if (a == Access.CALENDAR) agenda.value = Agenda()
         }
     }
@@ -223,7 +231,8 @@ class Repository(
         for (id in members.ifEmpty { listOf(personId) }) dao.deleteHistory(id, LocalDate.ofEpochDay(since).atStartOfDay(clock.zone).toInstant().toEpochMilli())
     }
 
-    suspend fun unlink(i: Identity) = dao.unlink(i, clock.millis())
+    suspend fun link(s: Sender, personId: Long) = changing.withLock { dao.link(s, personId) }
+    suspend fun unlink(i: Identity) = changing.withLock { dao.unlink(i, clock.millis()) }
 
     suspend fun relax(personId: Long) {
         val events = states().firstOrNull { it.person.id == personId }?.events ?: return

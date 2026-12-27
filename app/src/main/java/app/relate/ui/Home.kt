@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +61,10 @@ fun HomeContent(
             people == null -> Unit
             people.isEmpty() -> Empty(ready, canAdd, onAdd, onSetup, Modifier.padding(inner))
             else -> PullToRefreshBox(updating, onUpdate, Modifier.padding(top = inner.calculateTopPadding()).fillMaxSize()) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = inner.calculateBottomPadding() + 96.dp)) {
+                // At the top, stay there when the order changes, instead of following whoever was first.
+                val list = rememberLazyListState()
+                Snapshot.withoutReadObservation { if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0) }
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = inner.calculateBottomPadding() + 96.dp)) {
                     items(people, key = { it.person.id }) { PersonRow(it, onOpen) }
                     if (!ready) item { Quiet("Finish setup", onSetup) }
                     if (unknown > 0) item { Quiet("Match ${plural(unknown, "chat name")}", onInbox) }
@@ -84,7 +89,7 @@ private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: (
     }
 }
 
-fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "No visit" }; 0 -> "Today"; else -> plural(d, "day") }
+fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing counted" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "No visit" }; 0 -> "Today"; else -> plural(d, "day") }
 
 @Composable
 private fun PersonRow(state: PersonState, onOpen: (Long) -> Unit) {
