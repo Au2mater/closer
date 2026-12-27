@@ -215,6 +215,52 @@ class DomainTest {
         assertEquals("Mum, Time to say hello", mum.spoken())
     }
 
+    @Test fun aHelloIsEnoughForTheDayHoweverItWasSeen() {
+        fun on(d: Long, id: Long, name: String, vararg e: Event) = due(id, name, *e, on = today.plusDays(d))
+        val jonas = arrayOf(hello(200)); val mum = arrayOf(hello(20))
+        val first = choose(Stage(), on(0, 1, "Mum", *mum), on(0, 2, "Jonas", *jonas))
+        // Called the next day, and Closer only looks afterwards.
+        val called = choose(first, on(1, 1, "Mum", *mum, hello(-1)), on(1, 2, "Jonas", *jonas))
+        assertEquals(Triple(1L, true, 1L), Triple(called.id, called.quiet, called.closing))
+        assertEquals(2L to true, choose(called, on(2, 1, "Mum", *mum, hello(-1)), on(2, 2, "Jonas", *jonas)).let { it.id to it.hard })
+        // They wrote instead: quiet too, but no ring to watch.
+        val wrote = choose(first, on(1, 1, "Mum", *mum, event(-1, Kind.TEXT, Direction.IN)), on(1, 2, "Jonas", *jonas))
+        assertEquals(true to null, wrote.quiet to wrote.closing)
+        // To someone else than suggested, for whom it was time.
+        val other = choose(first, on(0, 1, "Mum", *mum), on(0, 2, "Jonas", *jonas, hello(0)))
+        assertEquals(Triple(2L, true, 2L), Triple(other.id, other.quiet, other.closing))
+        // Not if it was not time yet: that is everyday life.
+        assertFalse(choose(first, on(0, 1, "Mum", *mum), on(0, 3, "Ida", hello(3), hello(0))).quiet)
+        // A ring nobody saw close in time is not closed for a later message.
+        val late = choose(called, on(20, 1, "Mum", *mum, hello(-1)), on(20, 2, "Jonas", *jonas))
+        assertEquals(null, late.closing)
+    }
+
+    @Test fun askingForSomeoneDoesNotLastForever() {
+        val day = today.toEpochDay()
+        fun mum(d: Long, vararg e: Event) = due(1, "Mum", *e, on = today.plusDays(d)) { copy(snoozeUntil = day, lastNotified = day - 3, reminders = 1) }
+        fun jonas(d: Long) = due(2, "Jonas", hello(100), on = today.plusDays(d))
+        // Reminders cannot be shown, so nothing marks it as done.
+        var s = choose(Stage(), mum(0, hello(120)), jonas(0))
+        for (d in 1L..2) { s = choose(s, mum(d, hello(120)), jonas(d)); assertEquals(1L, s.id) }
+        assertEquals(2L, choose(s, mum(3, hello(120)), jonas(3)).id)
+        // Answered since, and due again a round later.
+        assertFalse(mum(16, hello(-1)).asked(day + 16))
+    }
+
+    @Test fun aClockThatWasWrongIsForgotten() {
+        val day = today.toEpochDay()
+        val s = choose(Stage(day + 300, 1, day + 300, aside = mapOf(2L to day + 307)), due(1, "Mum", hello(20)), due(2, "Jonas", hello(40)))
+        assertEquals(listOf(day, day), listOf(s.day, s.since)); assertEquals(day + 7, s.aside[2L])
+    }
+
+    @Test fun anOldQuestionStandsBehindAHello() {
+        fun asking(daysAgo: Long) = due(1, "Anna", hello(2)).copy(toConfirm = Plan(Entry(1, 0, 0, "Lunch"), emptyList(), today.minusDays(daysAgo)))
+        val mum = due(2, "Mum", hello(20))
+        fun shown(vararg s: PersonState) = card(choose(Stage(), *s), s.toList()).state?.person?.name
+        assertEquals(listOf("Anna", "Mum", "Anna"), listOf(shown(asking(1), mum), shown(asking(3), mum), shown(asking(3))))
+    }
+
     @Test fun everyoneKeepsTheirPlace() =
         assertEquals(listOf("Anna", "Bo", "Aage"), listOf(due(1, "Aage") { copy(paused = true) }, due(2, "Bo", hello(90)), due(3, "Anna", hello(1))).sortedWith(byName).map { it.person.name })
 

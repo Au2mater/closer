@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import app.closer.domain.*
 import app.closer.ui.*
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -83,7 +84,7 @@ class ScreensTest {
             texted(4, "Emil Holm", 3, source = Event.NOTIFICATION), state(5, "Granddad", listOf(40)).with { copy(paused = true) }, state(6, "Anna", listOf(4)).with { copy(everydaySince = 1) })))
         rule.onNodeWithText("Say hello to Mum?").assertExists()
         rule.onNodeWithText("They wrote last").assertExists()
-        rule.onNodeWithContentDescription("Sofie, They wrote last").assertExists()
+        rule.onNodeWithContentDescription("Sofie, They wrote last, In touch").assertExists()
         rule.onNodeWithContentDescription("Granddad, Paused").assertExists()
     }
     @Test fun personLongSilence() {
@@ -126,7 +127,7 @@ class ScreensTest {
             state(2, "Jonas Berg", listOf(41), 30).with { copy(snoozeUntil = day + 2, lastNotified = day - 1, reminders = 1) },
             texted(3, "Sofie", 16).with { copy(reminders = 2, lastNotified = day - 1) }, state(4, "Freja", emptyList()).with { copy(created = day - 400) })))
         rule.onNodeWithText("Say hello to Freja?").assertExists()
-        rule.onNodeWithContentDescription("Sofie, They wrote last").assertExists()
+        rule.onNodeWithContentDescription("Sofie, They wrote last, Time to say hello").assertExists()
     }
     @Test fun homeAllQuiet() {
         show("home-quiet", content = home(listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))))
@@ -175,6 +176,19 @@ class ScreensTest {
         val all = states(people.map { it.watched } + group, listOf(Membership(50, 3, 0), Membership(50, 5, 0)), people.flatMap { it.events }, today, ZoneOffset.UTC)
         show("home-birthdays-group", content = home(dated(all).filter { it.listed }))
         rule.onNodeWithText("It's Sofie's birthday").assertExists()
+        // Not whoever of the two was in touch last.
+        rule.onNodeWithText("Message").assertExists()
+        rule.onNodeWithText("Message Emil").assertDoesNotExist()
+    }
+    @Test @Config(qualifiers = "w740dp-h360dp-land") fun homeSideways() {
+        show("home-sideways", content = home(people))
+        rule.onNodeWithText("Message").assertIsDisplayed()
+    }
+    @Test fun homeScrolled() {
+        show("home-many", content = home((1L..60).map { state(it, "Person $it", listOf(20)) }))
+        rule.onNodeWithContentDescription("Person 30", substring = true).assertDoesNotExist()
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { swipeUp() }
+        shot("home-scrolled")
     }
     @Test fun personBirthday() = show("person-birthday") { page(dated(people).first { it.person.id == 5L }) }
     @Test fun goalBirthday() {
@@ -185,7 +199,7 @@ class ScreensTest {
     }
     @Test fun homePulledDown() {
         var updating by mutableStateOf(false)
-        rule.setContent { CloserTheme { HomeContent(people, null, 0, true, true, {}, {}, {}, {}, {}, updating, { updating = true }) } }
+        rule.setContent { CloserTheme { HomeContent(people, Card.Quiet, 0, true, true, {}, {}, {}, {}, {}, updating, { updating = true }) } }
         rule.onNodeWithContentDescription("Mum", substring = true).performTouchInput { swipeDown(startY = 0f, endY = 700f) }
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(500)
@@ -341,7 +355,7 @@ class ScreensTest {
     @Test fun homePlans() {
         show("home-plans", content = home(listOf(people[2].copy(toConfirm = plan("Lunch", -1, 3)), mum.copy(plans = listOf(plan("Dinner with Mum", 6, 1))), people[1], people[3], people[4]).sortedWith(byName)))
         rule.onNodeWithText("Did you meet Sofie?").assertExists()
-        rule.onNodeWithContentDescription("Mum, Planned: 26 Dec").assertExists()
+        rule.onNodeWithContentDescription("Mum, Planned: 26 Dec, Time to say hello").assertExists()
     }
     @Test fun personAsksIfYouMet() {
         var met: List<Long>? = null

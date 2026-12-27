@@ -80,7 +80,7 @@ class Reminders(private val context: Context) {
         repository.dao.pruneSettings("$REMINDED%", today)
         val reminded = repository.dao.settings("$REMINDED%").map { it.key }
         val states = repository.states()
-        val invited = (card(repository.stage(states).copy(closing = null), states.filter { it.toConfirm == null }) as? Card.Invite)?.state
+        val invited = (card(repository.stage(states).copy(closing = null), states) as? Card.Invite)?.state
         // Someone else's turn: one invitation at a time here too.
         if (invited != null) for (s in states) if (s.person.id != invited.person.id && s.toConfirm == null && !s.person.everyday) cancel(s.person.id)
         for (state in states.filter { it.toConfirm != null }.sortedBy { it.toConfirm!!.date } + listOfNotNull(invited) + states.filter { it.person.everyday && it.toConfirm == null }) {

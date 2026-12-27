@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -128,7 +129,7 @@ fun PersonContent(
                     if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
                     else AssistChip(onGoal, { Text(state.goalText()) }, Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(if (phone != null && chat != null && !paused) 16.dp else 24.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(if (phone != null && chat != null && !paused) 16.dp else 24.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val call = @Composable { if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { open(context, callIntent(phone)) } }
                         if (!write) call()
                         if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }

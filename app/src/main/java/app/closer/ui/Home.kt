@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,18 +50,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -100,6 +113,7 @@ fun HomeContent(
     updating: Boolean, onUpdate: () -> Unit, act: HomeActions = HomeActions(),
 ) {
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         floatingActionButton = {
             if (!people.isNullOrEmpty()) FloatingActionButton(onClick = onAdd, shape = CircleShape,
                 elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)) { Glyph(R.drawable.ic_add, "Add person") }
@@ -111,14 +125,24 @@ fun HomeContent(
                 TopAppBar(title = {}, actions = { IconButton(onClick = onSettings) { Glyph(R.drawable.ic_tune, "Settings") } })
                 Empty(ready, canAdd, onAdd, onSetup, Modifier.padding(bottom = inner.calculateBottomPadding()))
             }
+            // Nobody moves under the finger once they are shown, so all of it waits for who is invited.
+            card == null -> Unit
             else -> PullToRefreshBox(updating, onUpdate, Modifier.fillMaxSize()) {
-                LazyVerticalGrid(GridCells.Adaptive(if (LocalDensity.current.fontScale > 1.3f) 120.dp else 84.dp), Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = inner.calculateBottomPadding() + 96.dp)) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { Field(card, inner.calculateTopPadding(), onSettings, onOpen, act) }
-                    items(people.filter { it.person.id != card?.state?.person?.id }, key = { it.person.id }) { Small(it, onOpen) }
+                val top = inner.calculateTopPadding()
+                val sides = LocalLayoutDirection.current.let { inner.calculateStartPadding(it) to inner.calculateEndPadding(it) }
+                val grid = rememberLazyGridState()
+                val behind = with(LocalDensity.current) { (top + FIELD_GAP).toPx() }
+                val past by remember(behind) { derivedStateOf { grid.layoutInfo.visibleItemsInfo.let { all -> all.isNotEmpty() && all.none { it.index == 0 && it.offset.y + it.size.height > behind } } } }
+                LightStatusBar(card != Card.Quiet && !past)
+                LazyVerticalGrid(GridCells.Adaptive(if (LocalDensity.current.fontScale > 1.15f) 120.dp else 84.dp), Modifier.fillMaxSize(), grid,
+                    contentPadding = PaddingValues(sides.first, 0.dp, sides.second, inner.calculateBottomPadding() + 96.dp)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { Field(card, top, sides, onSettings, onOpen, act) }
+                    items(people.filter { it.person.id != card.state?.person?.id }, key = { it.person.id }) { Small(it, onOpen) }
                     if (!ready) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Finish setup", onSetup) }
                     if (unknown > 0) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Match ${plural(unknown, "chat name")}", onInbox) }
                 }
+                // Faces do not run into the clock.
+                if (past) Box(Modifier.fillMaxWidth().height(top).background(MaterialTheme.colorScheme.surface))
             }
         }
     }
@@ -130,14 +154,19 @@ private fun Quiet(text: String, onClick: () -> Unit) =
 
 /** The top of the screen: aubergine with someone in it, or pale and small when there is nothing to do. */
 @Composable
-private fun Field(card: Card?, top: Dp, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions) {
+private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions) {
     val colors = LocalField.current
-    val busy = card != null && card != Card.Quiet
-    LightStatusBar(busy)
+    val busy = card != Card.Quiet
+    var declined by remember { mutableStateOf(false) }
     val ground by animateColorAsState(if (busy) colors.ground else MaterialTheme.colorScheme.primaryContainer, tween(500), label = "field")
-    val ink = if (busy) colors.ink else MaterialTheme.colorScheme.onPrimaryContainer
+    val ink by animateColorAsState(if (busy) colors.ink else MaterialTheme.colorScheme.onPrimaryContainer, tween(500), label = "ink")
     CompositionLocalProvider(LocalContentColor provides ink) {
-        Box(Modifier.fillMaxWidth().padding(bottom = 16.dp).background(ground, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).padding(top = top)) {
+        // The colour reaches the edges, also beside a camera or buttons at the side; what is in it does not.
+        Box(Modifier.layout { it, c ->
+            val (start, end) = sides.first.roundToPx() to sides.second.roundToPx()
+            val p = it.measure(c.copy(minWidth = c.maxWidth + start + end, maxWidth = c.maxWidth + start + end))
+            layout(c.maxWidth, p.height) { p.placeRelative(-start, 0) }
+        }.fillMaxWidth().padding(bottom = FIELD_GAP).background(ground, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).padding(sides.first, top, sides.second, 0.dp)) {
             Column(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 when (card) {
                     is Card.Closing -> {
@@ -149,14 +178,17 @@ private fun Field(card: Card?, top: Dp, onSettings: () -> Unit, onOpen: (Long) -
                             lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
                             delay(500)
                             close.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
-                            delay(1200)
-                            act.closed(s.person.id)
+                            // Seen, so also when the user leaves right away.
+                            try { delay(1200) } finally { act.closed(s.person.id) }
                         }
-                        Spacer(Modifier.height(40.dp))
-                        RingAvatar(s, 176.dp, onField = true, closed = { close.value })
+                        Above()
+                        RingAvatar(s, faceSize(), onField = true, closed = { close.value })
                         Text(s.person.name, Modifier.padding(top = 20.dp, bottom = 40.dp).semantics { contentDescription = s.spoken() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     }
-                    is Card.Congratulate -> Someone(card.state, if (card.occasion.named) card.occasion.title() else "It's ${card.occasion.title()}", null, onOpen) { Hello(card.state, act) }
+                    is Card.Congratulate -> Someone(card.state, if (card.occasion.named) card.occasion.title() else "It's ${card.occasion.title()}", null, onOpen) {
+                        // For a group, whoever has the birthday.
+                        Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act)
+                    }
                     is Card.Confirm -> {
                         val s = card.state
                         val day = shortDate(card.plan.date, s.status.today)
@@ -169,10 +201,9 @@ private fun Field(card: Card?, top: Dp, onSettings: () -> Unit, onOpen: (Long) -
                     }
                     is Card.Invite -> {
                         Someone(card.state, card.state.person.reminderTitle() + "?", "They wrote last".takeIf { card.state.waiting }, onOpen) { Hello(card.state, act) }
-                        TextButton({ act.notToday(card.state.person.id) }, Modifier.padding(bottom = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = ink)) { Text("Not today") }
+                        TextButton({ declined = true; act.notToday(card.state.person.id) }, Modifier.padding(bottom = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = ink)) { Text("Not today") }
                     }
-                    Card.Quiet -> Text("All quiet", Modifier.padding(top = 64.dp, bottom = 36.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                    null -> Spacer(Modifier.height(132.dp))
+                    Card.Quiet -> Text("All quiet", Modifier.padding(top = 64.dp, bottom = 36.dp).semantics { heading(); if (declined) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall)
                 }
             }
             IconButton(onClick = onSettings, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Glyph(R.drawable.ic_tune, "Settings") }
@@ -180,10 +211,20 @@ private fun Field(card: Card?, top: Dp, onSettings: () -> Unit, onOpen: (Long) -
     }
 }
 
+private val FIELD_GAP = 16.dp
+
+/** On a phone held sideways the buttons matter more than a large face. */
+@Composable
+private fun low() = LocalConfiguration.current.screenHeightDp < 480
+@Composable
+private fun faceSize() = if (low()) 96.dp else 176.dp
+@Composable
+private fun Above() = Spacer(Modifier.height(if (low()) 12.dp else 40.dp))
+
 @Composable
 private fun Someone(state: PersonState, title: String, sub: String?, onOpen: (Long) -> Unit, buttons: @Composable FlowRowScope.() -> Unit) {
-    Spacer(Modifier.height(40.dp))
-    RingAvatar(state, 176.dp, Modifier.clip(CircleShape).clickable(role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = "Open ${state.person.name}" }, onField = true)
+    Above()
+    RingAvatar(state, faceSize(), Modifier.clip(CircleShape).clickable(onClickLabel = "Open", role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = state.spoken() }, onField = true)
     Text(title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
     if (sub != null) Text(sub, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
     FlowRow(Modifier.padding(top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), content = buttons)

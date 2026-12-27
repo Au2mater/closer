@@ -225,7 +225,7 @@ class Repository(
     suspend fun record(seen: List<Seen>) = withContext(io) { if (seen.isNotEmpty()) changing.withLock { if (!isOff(Event.NOTIFICATION)) dao.record(seen) } }
 
     private suspend fun isOff(source: String) = Access.entries.any { source in it.sources && dao.setting(it.off) != null }
-    private suspend fun readsCalendar() = context.has(READ_CALENDAR) && dao.setting(Access.CALENDAR.off) == null
+    suspend fun readsCalendar() = context.has(READ_CALENDAR) && dao.setting(Access.CALENDAR.off) == null
 
     /** Off, nothing more is read this way, whatever Android allows. On again, the next sync reads what there still is. */
     suspend fun use(a: Access, on: Boolean, delete: Boolean = false) = changing.withLock {
@@ -253,7 +253,8 @@ class Repository(
     /** Whom to invite the user to say hello to today, kept so that it stays the same all day. */
     suspend fun stage(states: List<PersonState>): Stage = staging.withLock {
         val was = Stage.of(dao.settings("${Stage.KEY}%"))
-        chooseStage(was, states).also { if (it != was) dao.setStage(it) }
+        // Not from what was on screen yesterday.
+        if (states.firstOrNull()?.status?.today != today()) was else chooseStage(was, states).also { if (it != was) dao.setStage(it) }
     }
     suspend fun notToday(id: Long) = changeStage { if (it.id == id) it.notToday(today().toEpochDay()) else it }
     /** The ring was seen to close. */

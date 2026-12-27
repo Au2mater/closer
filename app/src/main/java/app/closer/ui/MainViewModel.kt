@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.combineTransform
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -64,13 +66,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** False while the first look at a new day is still going on, or it would invite to someone you just saw. Not for long: nobody should wait. */
     private val settled = MutableStateFlow(false)
-    val card = combine(people, dao.watchSettings("${Stage.KEY}%"), settled) { people, rows, settled ->
-        if (people == null || !settled) null
-        else {
+    val card = combineTransform(people, dao.watchSettings("${Stage.KEY}%"), settled) { people, rows, settled ->
+        // Until then it stays as it was.
+        if (people != null && settled) {
             val was = Stage.of(rows)
-            card(if (chooseStage(was, people) == was) was else repository.stage(people), people)
+            emit(card(if (chooseStage(was, people) == was) was else repository.stage(people), people))
         }
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null as Card?)
     fun notToday(id: Long) = run { repository.notToday(id); Reminders(app).cancel(id) }
     fun closed(id: Long) = run { repository.closed(id) }
 
@@ -78,12 +80,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val hour = dao.watchSetting(DailyCheck.HOUR).map { (it ?: DailyCheck.DEFAULT_HOUR).toInt() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyCheck.DEFAULT_HOUR.toInt())
 
+    private fun newDay() = repository.today().let { if (it != today.value) { settled.value = false; today.value = it } }
+
     fun refresh() {
-        val day = repository.today()
-        if (day != today.value) settled.value = false
-        today.value = day
+        newDay()
         val reading = run { sync() }
-        run { withTimeoutOrNull(1500) { reading.join() }; settled.value = true }
+        run {
+            withTimeoutOrNull(1000) { reading.join() }
+            // Or it would invite to someone there is a plan with.
+            if (repository.readsCalendar()) withTimeoutOrNull(1500) { repository.agenda.first { it.loaded } }
+            settled.value = true
+        }
         // Not long after coming back, or it would interrupt something else.
         run { if (repository.wentToWrite()) { withTimeoutOrNull(2000) { reading.join() }; hello.value.let { if (it == null || repository.answered(it)) hello.value = repository.takeHello() } } }
     }
@@ -105,10 +112,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun update() {
         if (updating.value) return
         updating.value = true
-        today.value = repository.today()
+        newDay()
         run {
             // Shown long enough to be seen, and for the spinner to notice that it started.
-            try { coroutineScope { launch { delay(600) }; sync() } } finally { updating.value = false }
+            try { coroutineScope { launch { delay(600) }; sync() } } finally { updating.value = false; settled.value = true }
         }
     }
 

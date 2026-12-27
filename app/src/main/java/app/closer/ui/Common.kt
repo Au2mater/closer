@@ -2,6 +2,7 @@ package app.closer.ui
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.LruCache
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -109,11 +110,14 @@ fun initials(name: String) = name.split(' ').filter { it.isNotBlank() }.let { p 
     if (p.size > 1) "${p.first().first()}${p.last().first()}" else p.firstOrNull()?.take(1).orEmpty()
 }.uppercase()
 
+/** So a face does not blink when it moves to another place. */
+private val photos = LruCache<String, ImageBitmap>(60)
+
 @Composable
 private fun rememberPhoto(uri: String?) = LocalContext.current.contentResolver.let { cr ->
-    produceState<ImageBitmap?>(null, uri) {
+    produceState(uri?.let(photos::get), uri) {
         value = if (uri == null) null else withContext(Dispatchers.IO) {
-            try { cr.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }
+            try { cr.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }?.also { photos.put(uri, it) } }
             catch (e: IOException) { null } catch (e: SecurityException) { null }
         }
     }

@@ -48,13 +48,16 @@ data class Stage(
 /** Something the user did, not something they received. */
 val Event.isHello get() = kind != Kind.TEXT || direction != Direction.IN
 
-/** The user said "In 3 days", and that is now. */
-fun PersonState.asked(today: Long) = person.snoozeUntil.let { it != null && it <= today && it > (person.lastNotified ?: 0) }
+/** The user said "In 3 days", and that is now. Not a round later, when it was answered long ago. */
+fun PersonState.asked(today: Long) = person.snoozeUntil.let { it != null && it <= today && it > (person.lastNotified ?: 0) && (status.due?.toEpochDay() ?: 0) <= it }
 
 /** Also for someone new: then since they were added. */
 private fun PersonState.silence() = status.daysSince ?: DAYS.between(LocalDate.ofEpochDay(person.created), status.today).toInt()
 
 private fun PersonState.greeted() = events.any { it.isHello && it.date(zone) == status.today }
+
+/** It was time, and the user said hello today. */
+private fun PersonState.reached() = listed && !status.isDue && greeted() && status(person, events.filter { it.date(zone) < status.today }, status.today, zone).isDue
 
 private fun PersonState.inviting() = listed && status.isDue && planned == null && toConfirm == null && !resting(person, status)
 
@@ -63,7 +66,13 @@ fun chooseStage(was: Stage, states: List<PersonState>): Stage {
     val today = states.firstOrNull()?.status?.today?.toEpochDay() ?: return was
     // Around midnight one of those asking can still be in yesterday.
     if (was.day == today + 1) return was
-    val old = was.copy(aside = was.aside.filterValues { it > today })
+    // Nothing of it can be later than now, unless the clock was wrong.
+    val old = was.copy(since = minOf(was.since, today), aside = was.aside.mapValues { minOf(it.value, today + STEP_BACK_DAYS) }.filterValues { it > today },
+        closing = was.closing?.takeIf { id -> states.any { it.person.id == id && !it.status.isDue } })
+    // Whoever it was, invited or not, seen by Closer at once or only now: that was the hello for today.
+    if (old.day != today || !old.hello) states.filter { it.reached() }.let { all -> all.firstOrNull { it.person.id == old.id } ?: all.firstOrNull() }?.let {
+        return Stage(today, it.person.id, today, hard = old.hard && it.person.id == old.id, hello = true, quiet = true, closing = it.person.id, aside = old.aside)
+    }
     val last = states.firstOrNull { it.person.id == old.id }
     val since = last?.events.orEmpty().filter { it.date(last!!.zone).toEpochDay() >= old.since }
     val hello = old.hello || since.any { it.isHello }
@@ -77,13 +86,15 @@ fun chooseStage(was: Stage, states: List<PersonState>): Stage {
         if (last != null && (hello || !last.status.isDue && since.isNotEmpty() || last.listed && last.status.isDue && !stands)) return before.copy(quiet = true)
         if (stands) return before
     }
+    // Heard from them today, or written to them where a call was wanted.
+    else if (last != null && (last.greeted() || !last.status.isDue && since.any { it.date(last.zone).toEpochDay() == today })) return before.copy(day = today, quiet = true)
     val passed = before.day != today && stands && !hello && today - before.since >= STAY_DAYS
     val aside = if (passed) before.aside + (last!!.person.id to today + STEP_BACK_DAYS) else before.aside
     val able = states.filter { it.inviting() && !it.greeted() }
     val pool = able.filter { it.person.id !in aside }
     // "In 3 days" is a date, whatever was said before it.
     val asked = able.firstOrNull { it.asked(today) && (it in pool || it.person.snoozeUntil == today) }
-    if (asked == null && stands && !passed && !hello) return before.copy(day = today, quiet = false)
+    if ((asked == null || asked === last) && stands && !passed && !hello) return before.copy(day = today, quiet = false)
     val hard = hello && !before.hard
     val easiest = compareBy<PersonState>({ !it.waiting }, { it.silence() }, { it.person.name.lowercase() })
     val next = asked ?: if (hard) pool.maxWithOrNull(compareBy({ it.silence() }, { it.person.name.lowercase() })) else pool.minWithOrNull(easiest)
@@ -93,7 +104,7 @@ fun chooseStage(was: Stage, states: List<PersonState>): Stage {
 }
 
 /** The user is not up to it today. That is an answer, and it is not asked again tomorrow. */
-fun Stage.notToday(today: Long) = if (id == null) this else copy(quiet = true, aside = aside + (id to today + STEP_BACK_DAYS))
+fun Stage.notToday(today: Long) = if (id == null) this else copy(day = today, quiet = true, aside = aside + (id to today + STEP_BACK_DAYS))
 
 /** What the home screen opens with. */
 sealed interface Card {
@@ -110,23 +121,26 @@ sealed interface Card {
 fun card(stage: Stage, states: List<PersonState>): Card {
     states.firstOrNull { it.person.id == stage.closing && it.listed && !it.status.isDue }?.let { return Card.Closing(it) }
     states.firstOrNull { it.listed && it.toCongratulate }?.let { return Card.Congratulate(it, it.near!!) }
-    states.filter { it.listed && it.toConfirm != null }.minByOrNull { it.toConfirm!!.date }?.let { return Card.Confirm(it, it.toConfirm!!) }
+    val met = states.filter { it.listed && it.toConfirm != null }.maxByOrNull { it.toConfirm!!.date }?.let { Card.Confirm(it, it.toConfirm!!) }
+    // Left unanswered, it does not stand in the way of a hello for long.
+    if (met != null && met.plan.date >= met.state.status.today.minusDays(1)) return met
     // A birthday hello is a hello: enough for today.
     val greeted = states.any { s -> s.near?.date == s.status.today && s.greeted() }
-    return states.firstOrNull { it.person.id == stage.id }?.takeIf { !stage.quiet && !greeted && it.inviting() }?.let(Card::Invite) ?: Card.Quiet
+    return states.firstOrNull { it.person.id == stage.id }?.takeIf { !stage.quiet && !greeted && it.inviting() }?.let(Card::Invite) ?: met.takeIf { !stage.quiet && !greeted } ?: Card.Quiet
 }
 
 /** A short line under a face, only when there is something to know. No days: the ring says enough. */
 fun PersonState.note(): String? = near.let { near ->
     if (person.paused) "Paused"
+    else if (toConfirm != null && near?.date != status.today) "Did you meet?"
     else if (near != null) "${if (person.isGroup) near.title(near.person.name.substringBefore(' ')) else near.label} · ${near.on(status.today)}"
-    else if (toConfirm != null) "Did you meet?"
     else if (planned != null && status.isDue) "Planned: ${shortDate(planned!!.date, status.today)}"
     else if (waiting) "They wrote last" else null
 }
 
 /** What the ring shows, for those who cannot see it. */
-fun PersonState.spoken(): String = listOfNotNull(person.name, note() ?: if (person.everyday) "Everyday" else if (status.isDue) "Time to say hello" else if (status.daysSince != null && status.due != null) "In touch" else null).joinToString(", ")
+fun PersonState.spoken(): String = listOfNotNull(person.name, note(), if (person.paused) null else if (person.everyday) "Everyday" else if (status.isDue) "Time to ${person.nudge().replaceFirstChar(Char::lowercase)}"
+    else if (status.daysSince != null && status.due != null) "In touch" else null).joinToString(", ")
 
 /** Everyone in the same place every day. By name, since any other order would be a ranking. */
 val byName: Comparator<PersonState> = compareBy({ it.person.paused }, { it.person.name.lowercase() })
