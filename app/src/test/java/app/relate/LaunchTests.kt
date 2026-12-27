@@ -140,8 +140,9 @@ class CalendarTest : LaunchTest() {
             when (uri.pathSegments[0]) {
                 "events" -> ids.map { mapOf("_id" to it) }
                 "attendees" -> emptyList()
+                "calendars" -> listOf(fakeCalendar())
                 else -> ids.map { mapOf("event_id" to it, "begin" to at, "end" to at + 3_600_000, "title" to "Event $it", "allDay" to 0, "eventStatus" to 1,
-                    "selfAttendeeStatus" to 0, "visible" to 1, "calendar_access_level" to 700, "original_id" to null) }
+                    "selfAttendeeStatus" to 0, "calendar_id" to 1L, "original_id" to null) }
             }
         }
         val id = runBlocking { app.repository.dao.add(Person(name = "Sofie", created = app.repository.today().toEpochDay()), emptyList()) }
@@ -163,14 +164,43 @@ class CalendarTest : LaunchTest() {
 }
 
 @RunWith(RobolectricTestRunner::class)
+class SharedCalendarTest : LaunchTest() {
+    /** From the list without the event to choosing it, by way of the calendar it is on. */
+    @Test fun anEventOnASharedCalendarCanBePicked() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALENDAR)
+        val at = System.currentTimeMillis() + 3 * 86_400_000L
+        fake("com.android.calendar") { uri, _, _ -> when (uri.pathSegments[0]) {
+            "attendees" -> emptyList()
+            "calendars" -> listOf(fakeCalendar(), fakeCalendar(2, "Family", access = 200))
+            else -> listOf(mapOf("event_id" to 1L, "begin" to at, "end" to at + 3_600_000, "title" to "Friends visit", "allDay" to 0, "eventStatus" to 1,
+                "selfAttendeeStatus" to 0, "calendar_id" to 2L, "original_id" to null))
+        } }
+        val id = runBlocking { app.repository.dao.add(Person(name = "Sofie", created = app.repository.today().toEpochDay()), emptyList()) }
+        ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, id)).use {
+            waitFor(hasContentDescription("Plan"))
+            rule.onNodeWithContentDescription("Plan").performClick()
+            waitFor(hasText("Nothing coming up in your calendar"))
+            rule.onNodeWithText("Calendars").performClick()
+            waitFor(hasText("Family"))
+            rule.onNodeWithText("Family").performClick()
+            eventually { app.repository.agenda.value.entries.size == 1 }
+            rule.onNodeWithContentDescription("Back").performClick()
+            waitFor(hasText("Friends visit"))
+            rule.onNodeWithText("Friends visit").performClick()
+            eventually { runBlocking { app.repository.states().single().plans.size == 1 } }
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
 class DidYouMeetTest : LaunchTest() {
     /** Whoever is unticked has answered as well, and is not asked again. */
     @Test fun answeringSettlesItForEveryone() {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALENDAR)
         val at = System.currentTimeMillis() - 2 * 86_400_000L
         fake("com.android.calendar") { uri, _, _ ->
-            if (uri.pathSegments[0] == "attendees") emptyList() else listOf(mapOf("event_id" to 1L, "begin" to at, "end" to at + 3_600_000, "title" to "Lunch Sofie Bo", "allDay" to 0, "eventStatus" to 1,
-                "selfAttendeeStatus" to 0, "visible" to 1, "calendar_access_level" to 700, "original_id" to null))
+            if (uri.pathSegments[0] == "attendees") emptyList() else if (uri.pathSegments[0] == "calendars") listOf(fakeCalendar()) else listOf(mapOf("event_id" to 1L, "begin" to at, "end" to at + 3_600_000, "title" to "Lunch Sofie Bo", "allDay" to 0, "eventStatus" to 1,
+                "selfAttendeeStatus" to 0, "calendar_id" to 1L, "original_id" to null))
         }
         val dao = app.repository.dao
         fun add(name: String) = runBlocking { dao.add(Person(name = name, created = 0), listOf(identity(0, IdentityKind.NAME, name, Origin.CONTACTS))) }

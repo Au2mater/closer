@@ -8,6 +8,7 @@ import android.net.Uri
 import android.util.Log
 import app.relate.domain.Access
 import app.relate.domain.Agenda
+import app.relate.domain.CalendarChoice
 import app.relate.domain.Channel
 import app.relate.domain.Counts
 import app.relate.domain.historyStart
@@ -139,10 +140,16 @@ class Repository(
         dao.pruneSettings("${Agenda.NOT_MET}%", now - 60 * DAY)
         if (!readsCalendar()) agenda.value = Agenda()
         else attempt("the calendar") {
-            val entries = calendar.read(now - YEAR, now + YEAR)
+            val calendars = calendar.calendars(dao.settings("${CalendarChoice.CHOSEN}%").associate { it.key.removePrefix(CalendarChoice.CHOSEN).toLong() to (it.value == 1L) })
+            val entries = calendar.read(now - YEAR, now + YEAR, calendars)
             linkNew(entries, now)
-            agenda.value = Agenda(entries, answers(), loaded = true)
+            agenda.value = Agenda(entries, answers(), loaded = true, calendars)
         }
+    }
+
+    /** Reads this calendar from now on, or no longer. Meetings noted from it stay. */
+    suspend fun useCalendar(id: Long, on: Boolean) = withContext(io) {
+        changing.withLock { dao.put(Setting(CalendarChoice.key(id), if (on) 1 else 0)); readCalendar() }
     }
 
     private suspend fun answers() = dao.settings("${Agenda.ANSWERS}%").associate { it.key to it.value }
@@ -159,7 +166,7 @@ class Repository(
     private suspend fun linkNew(entries: List<Entry>, now: Long) {
         val id = dao.setting(NEW_FOR) ?: return
         val after = dao.setting(NEW_AFTER) ?: return
-        val made = entries.filter { it.id > after }.map { it.series }.distinct()
+        val made = entries.filter { it.own && it.id > after }.map { it.series }.distinct()
         if (made.isEmpty() && now - (dao.setting(NEW_AT) ?: 0) < GIVE_UP) return
         made.singleOrNull()?.let { dao.put(Setting(Agenda.aboutKey(it, id), 1)) }
         dao.pruneSettings("creating.%", Long.MAX_VALUE)

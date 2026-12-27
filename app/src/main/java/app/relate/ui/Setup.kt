@@ -79,7 +79,7 @@ private fun appInfo(c: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SET
 @SuppressLint("BatteryLife") // Installed by hand, not from Play, and the daily check depends on it.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse: (Access, Boolean, Boolean) -> Unit, onChanged: () -> Unit, onBack: () -> Unit) {
+fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse: (Access, Boolean, Boolean) -> Unit, onChanged: () -> Unit, onCalendars: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var stopping by rememberSaveable { mutableStateOf<Access?>(null) }
     var helping by rememberSaveable { mutableStateOf(false) }
@@ -106,6 +106,8 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
             if (state.beeper != null) Use(Access.BEEPER, if (state.beeper && !beeperRead && Access.BEEPER !in off) "Nothing could be read yet. Is Beeper signed in?"
                 else "Messages you send. When and to whom, never what you wrote.", state.beeper) { ask.launch(arrayOf(READ_BEEPER)) }
             Use(Access.CALENDAR, "Plan time together, and note when you met", state.calendar) { ask.launch(arrayOf(READ_CALENDAR)) }
+            if (state.calendar && Access.CALENDAR !in off)
+                TextButton(onClick = onCalendars, Modifier.padding(horizontal = 12.dp)) { Text("Choose calendars") }
             // Not about data, and only Android can change it.
             SwitchLine("Run in background", "Keeps reminders on time", state.battery) { on ->
                 open(context, if (on) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))
