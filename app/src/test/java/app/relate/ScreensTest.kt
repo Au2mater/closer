@@ -225,7 +225,7 @@ class ScreensTest {
     }
     @Test fun goal() {
         val saved = goalScreen("goal-new", state(6, "Freja", emptyList()), true)
-        rule.onNodeWithText("Family").performClick()
+        rule.onNodeWithText("30").performClick()
         assertEquals(30, saved().goalDays)
         shot("goal-new-picked")
         rule.onNodeWithContentDescription("More days").performClick()
