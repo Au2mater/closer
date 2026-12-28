@@ -69,7 +69,11 @@ fun Closer(model: MainViewModel) {
         val with = joining
         joining = null
         if (uri != null && with != null) model.join(with, uri, ::showGroup)
-        else if (uri != null) model.add(uri) { id, isNew -> stack.add(if (isNew) GoalScreen(id, true) else PersonScreen(id)) }
+        else if (uri != null) model.add(uri) { id, isNew ->
+            // After the goal comes their page, to say hello from right away.
+            stack.add(PersonScreen(id))
+            if (isNew) stack.add(GoalScreen(id, true))
+        }
     }
 
     // Reading the picked contact needs access, which can have been withdrawn.

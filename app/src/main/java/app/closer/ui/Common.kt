@@ -111,7 +111,9 @@ fun initials(name: String) = name.split(' ').filter { it.isNotBlank() }.let { p 
 }.uppercase()
 
 /** So a face does not blink when it moves to another place. */
-private val photos = LruCache<String, ImageBitmap>(60)
+private val photos = object : LruCache<String, ImageBitmap>(16_000_000) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+}
 
 @Composable
 private fun rememberPhoto(uri: String?) = LocalContext.current.contentResolver.let { cr ->

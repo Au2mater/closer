@@ -19,7 +19,13 @@ fun Event.describe(): String {
     return what
 }
 
-fun every(days: Int) = if (days == 1) "every day" else "every $days days"
+/** As people say it, where there is a word for it. */
+fun every(days: Int) = when (days) {
+    1 -> "every day"; 7 -> "every week"; 14 -> "every other week"; 30 -> "every month"; 90 -> "every season"; 180 -> "twice a year"; MAX_GOAL_DAYS -> "once a year"
+    else -> "every $days days"
+}
+/** To choose from. Any other number of days works too. */
+val rhythms = listOf(7 to "Weekly", 14 to "Every other week", 30 to "Monthly", 90 to "Every season", 180 to "Twice a year")
 
 fun Person.goalText() = if (everyday) (if (togetherDays > 0) "Make time ${every(togetherDays)}" else "You see each other anyway") else when (goalMode) {
     GoalMode.MAX -> every(goalDays)
@@ -44,6 +50,10 @@ fun PersonState.callLabel() = if (person.isGroup) "Call ${lead.person.name.subst
 fun PersonState.chatLabel() = if (person.isGroup) "Message ${lead.person.name.substringBefore(' ')}" else "Message"
 
 fun PersonState.goalText() = if (listed) person.goalText() else "Together with ${groups.first().label}"
+
+/** From an older month to a newer one. */
+fun monthsName(from: YearMonth, to: YearMonth): String = if (from == to) monthName(to)
+    else "${from.format(DateTimeFormatter.ofPattern(if (from.year == to.year) "LLLL" else "LLLL yyyy"))} to ${monthName(to)}"
 
 fun monthName(month: YearMonth): String = month.format(DateTimeFormatter.ofPattern("LLLL yyyy"))
 

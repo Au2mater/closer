@@ -51,6 +51,7 @@ import app.closer.domain.Sender
 import app.closer.domain.nameLikeness
 import app.closer.domain.on
 import app.closer.domain.plural
+import app.closer.domain.rhythms
 
 /** A gentle default for making time with someone seen every day. Our judgement. */
 private const val TOGETHER_DAYS = 30
@@ -96,8 +97,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                     if (days > 1) ({ pickDays { it - 1 } }) else null, if (days < MAX_GOAL_DAYS) ({ pickDays { it + 1 } }) else null, big = true)
                 Spacer(Modifier.height(16.dp))
                 if (!state.everydayViaGroup) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    for (n in listOf(7, 14, 30, 90))
-                        FilterChip(!p.everyday && mode != GoalMode.NONE && days == n, { pickDays { n } }, { Text("$n") })
+                    for ((n, name) in rhythms)
+                        FilterChip(!p.everyday && mode != GoalMode.NONE && days == n, { pickDays { n } }, { Text(name) })
                     FilterChip(p.everyday, { act.everyday(!p.everyday) }, { Text("Everyday") })
                 }
                 if (isNew) Button(onClick = act.back, Modifier.padding(top = 24.dp)) { Text("Done") }

@@ -29,3 +29,12 @@ fun PersonState.history(): List<Pair<YearMonth, List<Day>>> {
     return generateSequence(maxOf(YearMonth.from(status.today), days.keys.max())) { it.minusMonths(1) }
         .takeWhile { it >= first }.map { it to days[it].orEmpty() }.toList()
 }
+
+/** One month with something in it, or several in a row without. Newest first, like the history itself. */
+data class Stretch(val from: YearMonth, val to: YearMonth, val days: List<Day>)
+
+/** Empty months in a row are one line: honest, but not a pile to scroll past before saying hello. */
+fun List<Pair<YearMonth, List<Day>>>.stretches(): List<Stretch> = fold(emptyList()) { all, (month, days) ->
+    val last = all.lastOrNull()
+    if (days.isEmpty() && last != null && last.days.isEmpty()) all.dropLast(1) + last.copy(from = month) else all + Stretch(month, month, days)
+}

@@ -67,7 +67,9 @@ import app.closer.domain.goalText
 import app.closer.domain.goalTooTight
 import app.closer.domain.history
 import app.closer.domain.historyStart
-import app.closer.domain.monthName
+import app.closer.domain.monthsName
+import app.closer.domain.stretches
+import app.closer.domain.isHello
 import app.closer.domain.on
 import app.closer.domain.plural
 import app.closer.domain.relaxedDays
@@ -101,7 +103,9 @@ fun PersonContent(
     val lead = state.lead
     val phone = lead.phone
     val visits = state.person.counts == Counts.VISITS && !everyday
-    val invite = s.isDue && !visits && state.planned == null
+    // Wanting to is strongest on the day someone is added.
+    val new = !everyday && !state.person.isGroup && state.person.created == s.today.toEpochDay() && state.events.none { it.isHello && it.date(state.zone) == s.today }
+    val invite = (s.isDue || new) && !visits && state.planned == null
     val history = remember(state) { state.history() }
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
@@ -160,9 +164,9 @@ fun PersonContent(
                 Line(m.person.name, onClick = { onOpen(m.person.id) }) { Text(m.since(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (state.members.isNotEmpty() && history.isNotEmpty()) item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) }
-            for ((month, days) in history) {
-                item(key = "$month") {
-                    Text(monthName(month), Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+            for ((from, to, days) in history.stretches()) {
+                item(key = "$to") {
+                    Text(monthsName(from, to) + if (days.isEmpty()) " · Nothing seen" else "", Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(days, key = { "${it.date}" }) { d ->

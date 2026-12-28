@@ -96,7 +96,7 @@ class ScreensTest {
     @Test fun personRemindersRanOut() {
         var relaxed = false
         show("person-relax") { page(mum.with { copy(reminders = 2, lastNotified = today.toEpochDay() - 1) }, onRelax = { relaxed = true }) }
-        rule.onNodeWithText("Try every 30 days instead").performClick()
+        rule.onNodeWithText("Try every month instead").performClick()
         assertEquals(true, relaxed)
     }
     @Test fun personPaused() {
@@ -149,6 +149,17 @@ class ScreensTest {
     @Test fun personNothingSeenYet() {
         show("person-new") { page(state(6, "Freja", emptyList(), counts = Counts.VISITS)) }
         rule.onNodeWithText("Nothing seen yet").assertExists()
+    }
+    @Test fun personJustAdded() {
+        var wrote = false
+        rule.setContent { CloserTheme { PersonContent(state(6, "Freja", emptyList()), { wrote = true }, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}) } }
+        shot("person-just-added")
+        rule.onNodeWithContentDescription("Message").performClick()
+        assertEquals(true, wrote)
+    }
+    @Test fun personLongSilenceIsOneLine() {
+        show("person-silence") { page(state(2, "Jonas Berg", listOf(120, 160))) }
+        rule.onNodeWithText("September to December 2026 · Nothing seen").assertExists()
     }
     @Test fun homeStaysAtTheTopWhenTheOrderChanges() {
         val many = (1L..20).map { state(it, "Person $it", listOf(20)) }
@@ -235,7 +246,7 @@ class ScreensTest {
         // In turn a call, a message from them, a meeting and a message to them.
         show("person-history") { page(state(1, "Mum", listOf(2, 2, 2, 9, 15, 15, 100, 100, 130, 500)), onDelete = { deleted = it }) }
         rule.onNodeWithText("Messenger").assertDoesNotExist()
-        rule.onNodeWithText("Met up").performClick()
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Met up"))[0].performClick()
         shot("day")
         rule.onNodeWithText("Messenger").assertExists()
         rule.onNodeWithContentDescription("Delete Met up").performClick()
@@ -271,7 +282,7 @@ class ScreensTest {
     }
     @Test fun goal() {
         val saved = goalScreen("goal-new", state(6, "Freja", emptyList()), true)
-        rule.onNodeWithText("30").performClick()
+        rule.onNodeWithText("Monthly").performClick()
         assertEquals(30, saved().goalDays)
         shot("goal-new-picked")
         rule.onNodeWithContentDescription("More days").performClick()
@@ -297,7 +308,7 @@ class ScreensTest {
         rule.onNodeWithText("Remind me to make time").performClick()
         shot("goal-everyday")
         assertEquals(30, saved().togetherDays)
-        rule.onNodeWithText("7").performClick()
+        rule.onNodeWithText("Weekly").performClick()
         assertEquals(false to 7, saved().let { it.everyday to it.goalDays })
     }
     @Test fun personEveryday() {

@@ -73,6 +73,8 @@ class DomainTest {
         assertFalse(goalTooTight(once, s))
         val twice = person().copy(reminders = 2, lastNotified = d - 5)
         assertFalse(shouldNotify(twice, s, zone))
+        // Reminded on a day that has not been yet: the clock was wrong, and that should not cost a year of reminders.
+        assertTrue(shouldNotify(once.copy(lastNotified = d + 300), s, zone))
         assertTrue(goalTooTight(twice, s))
     }
 
@@ -517,6 +519,9 @@ class DomainTest {
         assertEquals("2026-03-28T18:00", DailyCheck.next(now.minusMinutes(1), 18).toLocalDateTime().toString())
     }
 
+    @Test fun goalsReadAsPeopleSayThem() =
+        assertEquals(listOf("Every other week", "Every 10 days", "Twice a year"), listOf(14, 10, 180).map { person(days = it).goalText() })
+
     @Test fun historyIsOneRowADayWithQuietMonthsInBetween() {
         val day = java.time.LocalDate.of(2026, 12, 20)
         fun at(date: java.time.LocalDate, kind: Kind, way: Direction, id: Long) = Event(id = id, personId = 1, kind = kind, channel = Channel.PHONE, direction = way,
@@ -532,6 +537,8 @@ class DomainTest {
         assertEquals(listOf("Met up", "Messaged", "They called"), all.flatMap { it.second }.map { it.describe() })
         // The whole year, also before the oldest contact, but nothing at all if that was too long ago.
         assertEquals(13, of(events.take(5)).size)
+        assertEquals(listOf("December 2026", "October to November 2026", "September 2026", "January to August 2026", "December 2025"), all.stretches().map { monthsName(it.from, it.to) })
+        assertEquals("December 2025 to August 2026", of(events.take(5)).stretches().last().let { monthsName(it.from, it.to) })
         assertEquals(3, of(events.take(3), day.minusMonths(2)).size)
         assertEquals(0, of(events.takeLast(1)).size)
     }

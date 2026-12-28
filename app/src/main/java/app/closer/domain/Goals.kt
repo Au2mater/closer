@@ -88,7 +88,8 @@ fun shouldNotify(p: Person, s: Status, zone: ZoneId): Boolean {
     if (!s.isDue) return false
     if (answered(p, s)) return true
     if (p.snoozeUntil != null && p.snoozeUntil > today) return false
-    val notified = p.lastNotified ?: return true
+    // Later than now only if the clock was wrong.
+    val notified = p.lastNotified?.takeIf { it <= today } ?: return true
     val asked = p.snoozeUntil != null && p.snoozeUntil > notified
     return asked || p.reminders < MAX_REMINDERS && today >= notified + REPEAT_REMINDER_DAYS
 }

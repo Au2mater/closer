@@ -28,7 +28,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **One person, many names.** Phone numbers and names linked in the phone's Contacts are used automatically. A chat name that matches nobody shows up under *Match chat names*; matching it also credits messages already seen.
 
-**Goals.** Someone is due that many days after the last contact. Turn off *Remind me to be in touch*, under *Edit > More options*, to have no goal: days and history are still kept, but they are never due. Birthdays have their own switch.
+**Goals.** Someone is due that many days after the last contact: weekly, every other week, monthly, every season, twice a year, or any number in between. After adding someone, *Done* leads to their page, with *Message* ready. Turn off *Remind me to be in touch*, under *Edit > More options*, to have no goal: days and history are still kept, but they are never due. Birthdays have their own switch.
 
 **Calls, meetings and messages.** A call or a meeting lasts the whole goal, a message half of it. A message never shortens what a call gave.
 
@@ -52,7 +52,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Reminders.** One person a day at most, the same one the home screen invites you to say hello to. Two per goal, at least three days apart, then no more until you are in touch or change the goal. They are left alone for one round of the goal, at least two weeks and at most two months. After that the home screen invites you to say hello again, until you saw it on three days, and with the same pause in between, after those it has not reminded you of twice yet, and without a reminder. The day after a hello they can come first, if they have waited longest. A reminder offers *Message* first and *Call* next to it, unless the goal asks for calls or visits. The second one offers *Less often*. *In 3 days* shows where there is room for it, and always brings one more.
 
-**History.** The last twelve months, one row a day with what mattered most: meeting, then talking, then writing. Tap a day to see the rest, or to delete what you noted. Months without contact keep their heading, for the whole year. Nothing older is kept, read or can be added, so goals go up to 365 days. Someone new shows as *Nothing seen yet* until there is something. Someone without contact in that time shows as *More than a year ago*, or as *Nothing counted* if there is something in the history that does not count toward the goal.
+**History.** The last twelve months, one row a day with what mattered most: meeting, then talking, then writing. Tap a day to see the rest, or to delete what you noted. Months without contact are still there, for the whole year, but several in a row are one line. Nothing older is kept, read or can be added, so goals go up to 365 days. Someone new shows as *Nothing seen yet* until there is something. Someone without contact in that time shows as *More than a year ago*, or as *Nothing counted* if there is something in the history that does not count toward the goal.
 
 **Updating.** Closer updates when opened and before reminders, at 9:00 and at your own hour. Pull down on the home screen to do it now.
 

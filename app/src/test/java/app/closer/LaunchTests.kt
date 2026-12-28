@@ -70,9 +70,9 @@ class OpenedFromReminderTest : LaunchTest() {
             rule.onNodeWithContentDescription("Caught up").performClick()
             rule.onNodeWithText("We talked").performClick()
             waitFor(hasText("In touch today"))
-            rule.onNodeWithText("Every 14 days").performClick()
+            rule.onNodeWithText("Every other week").performClick()
             waitFor(hasText("Be in touch every"))
-            rule.onNodeWithText("30").performClick()
+            rule.onNodeWithText("Monthly").performClick()
             eventually { runBlocking { dao.person(id)!!.goalDays == 30 } }
         }
         assertEquals(Kind.CALL, runBlocking { dao.events(id).single().kind })
@@ -107,8 +107,8 @@ class GroupingTest : LaunchTest() {
         val day = app.repository.today().toEpochDay()
         val sofie = runBlocking { dao.add(Person(name = "Sofie", created = day), emptyList()).also { dao.add(Person(name = "Jonas", goalDays = 30, created = day), emptyList()) } }
         ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, sofie)).use {
-            waitFor(hasText("Every 14 days"))
-            rule.onNodeWithText("Every 14 days").performClick()
+            waitFor(hasText("Every other week"))
+            rule.onNodeWithText("Every other week").performClick()
             waitFor(hasText("Together with"))
             rule.onNodeWithText("Together with").performClick()
             rule.onNodeWithText("Jonas").performClick()
@@ -123,8 +123,8 @@ class GroupingTest : LaunchTest() {
             assertEquals(1, rule.onAllNodes(hasContentDescription("Jonas & Sofie", substring = true)).fetchSemanticsNodes().size)
             assertEquals(0, rule.onAllNodes(hasContentDescription("Jonas")).fetchSemanticsNodes().size)
             rule.onNodeWithContentDescription("Jonas & Sofie", substring = true).performClick()
-            waitFor(hasText("Every 14 days"))
-            rule.onNodeWithText("Every 14 days").performClick()
+            waitFor(hasText("Every other week"))
+            rule.onNodeWithText("Every other week").performClick()
             waitFor(hasText("Separate them"))
             rule.onNodeWithText("Separate them").performScrollTo().performClick()
             rule.onNodeWithText("Separate").performClick()
