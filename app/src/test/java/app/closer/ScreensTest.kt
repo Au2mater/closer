@@ -537,24 +537,47 @@ class ScreensTest {
         show("person-step") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 12), onStay = { stayed = true }) }
         rule.onNodeWithText("Maybe a call?").performClick()
         shot("ladder-step")
+        rule.onNodeWithText("As far as Closer can see, you keep in touch by writing a few times a month.", substring = true).assertExists()
         rule.onNodeWithText("Call").assertExists()
         rule.onNodeWithText("Fine as it is").performClick()
         assertEquals(true, stayed)
         rule.onAllNodes(isDialog()).assertCountEquals(0)
     }
-    /** Closer has no opinion on how much is much. */
+    /** Closer has no opinion on how much is much, and does not list what did not happen. */
     @Test fun personWithALotIsOnlyShown() {
         show("person-often") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 2, Kind.MEET to 5)) }
         rule.onNodeWithText("Maybe", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("How you keep in touch").performClick()
-        shot("ladder-often")
-        rule.onNodeWithText("As far as Closer can see.").assertExists()
-        rule.onNodeWithText("Fine as it is").assertDoesNotExist()
+        rule.onNodeWithText("Meeting up a few times a week, writing a few times a week").assertExists()
     }
     @Test fun homeStep() {
         show("home-step", content = home(listOf(steady(1, "Mum", 15, 14, Kind.TEXT to 20, Kind.CALL to 30), state(3, "Sofie", listOf(2)))))
         rule.onNodeWithText("Say hello to Mum?").assertExists()
         rule.onNodeWithText("Maybe meet up this time").assertExists()
         rule.onNodeWithText("Plan").assertExists()
+        rule.onNodeWithText("Call").assertDoesNotExist()
+    }
+    /** A reply is what is asked for then, so nothing else is suggested and the call stays. */
+    @Test fun homeStepWaitsForTheReply() {
+        val mum = steady(1, "Mum", 20, 14, Kind.TEXT to 20, Kind.CALL to 30).let { s ->
+            val all = listOf(s.events.first().copy(id = 1, direction = Direction.IN, channel = Channel.SMS, source = Event.SMS, sourceKey = "sms",
+                time = today.minusDays(15).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli())) + s.events
+            s.copy(events = all, status = status(s.person, all, today, s.zone)) }
+        show("home-step-reply", content = home(listOf(mum)))
+        rule.onNodeWithText("They wrote last").assertExists()
+        rule.onNodeWithText("Call").assertExists()
+        rule.onNodeWithText("Plan").assertDoesNotExist()
+    }
+    /** Without a step the dialog is over, and does not come back by itself with the next one. */
+    @Test fun personStepDialogDoesNotComeBack() {
+        var state by mutableStateOf(steady(1, "Mum", 3, 14, Kind.TEXT to 12))
+        val before = state
+        show("person-step-gone") { page(state) }
+        rule.onNodeWithText("Maybe a call?").performClick()
+        state = before.with { copy(climb = false) }
+        rule.waitForIdle()
+        state = before
+        rule.waitForIdle()
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+        rule.onNodeWithText("Maybe a call?").assertExists()
     }
 }

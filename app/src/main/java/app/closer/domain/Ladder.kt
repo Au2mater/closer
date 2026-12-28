@@ -15,7 +15,7 @@ fun Iterable<Event>.highest() = maxByOrNull { ladder.indexOf(it.kind) }?.kind
 
 /** How often, from never to nearly daily. */
 enum class Often(val label: String) {
-    NEVER("not in the past year"), ONCE("once or twice a year"), YEARLY("a few times a year"), MONTH("about once a month"),
+    NEVER(""), ONCE("once or twice a year"), YEARLY("a few times a year"), MONTH("about once a month"),
     MONTHLY("a few times a month"), WEEK("about once a week"), WEEKLY("a few times a week"), DAILY("most days")
 }
 
@@ -29,8 +29,8 @@ private fun enough(kind: Kind) = when (kind) { Kind.TEXT -> Often.DAILY; Kind.CA
 /** The days of the past year with contact, counted back from today, and the highest rung of each. */
 private fun PersonState.days(): Map<Int, Kind> = events.groupBy { DAYS.between(it.date(zone), status.today).toInt() }.filterKeys { it in 0..365 }.mapValues { (_, same) -> same.highest()!! }
 
-/** On how many days it was this or something higher. */
-fun PersonState.often(kind: Kind) = often(days().filterValues { it covers kind }.keys)
+/** On how many days this was the highest of what happened. */
+fun PersonState.often(kind: Kind) = often(days().filterValues { it == kind }.keys)
 
 /** As it is now: what was frequent long ago, and no longer is, counts as a few times a year. */
 private fun often(days: Set<Int>): Often {
@@ -48,7 +48,7 @@ private fun often(days: Set<Int>): Often {
     }
 }
 
-private fun PersonState.plenty() = days().let { all -> ladder.any { kind -> often(all.filterValues { it == kind }.keys) > enough(kind) } }
+private fun PersonState.plenty() = ladder.any { often(it) > enough(it) }
 
 /** Something to try: a rung not used before, or the highest one once more. */
 data class Step(val kind: Kind, val again: Boolean)
@@ -61,13 +61,17 @@ fun PersonState.step(): Step? {
     if (!person.climb || !listed || person.paused || person.everyday || person.goalMode == GoalMode.NONE || needed > 1) return null
     if (planned != null || toConfirm != null || ranOut(person, status) || plenty()) return null
     if ((status.daysSince ?: return null) > maxOf(person.goalDays * 2, 30)) return null
-    val top = events.filter { it.date(zone) >= historyStart(status.today) }.highest() ?: return null
+    val since = historyStart(status.today)
+    // Seen every day until lately, of which nothing was stored: what is known does not tell what is new to them.
+    if ((person.seenUntil ?: 0) >= since.toEpochDay()) return null
+    val top = events.filter { it.date(zone) >= since }.highest() ?: return null
     val days = days().filterValues { it == top }.keys.ifEmpty { return null }
-    if (often(top) == Often.ONCE) return Step(top, again = true).takeIf { days.min() >= SETTLE_DAYS }
-    val next = ladder.getOrNull(ladder.indexOf(top) + 1) ?: return null
-    // Reaching out without an answer is no reason to reach further.
-    val answered = events.any { it.kind == Kind.CALL || it.kind == Kind.MEET || it.kind == Kind.TEXT && it.direction != Direction.OUT }
-    return Step(next, again = false).takeIf { answered && days.max() >= SETTLE_DAYS }
+    // Reaching out without an answer is no reason to reach further, nor to do it once more.
+    if (events.none { it.kind == Kind.CALL || it.kind == Kind.MEET || it.kind == Kind.TEXT && it.direction != Direction.OUT }) return null
+    val step = if (often(top) == Often.ONCE) Step(top, again = true).takeIf { days.min() >= SETTLE_DAYS }
+        else ladder.getOrNull(ladder.indexOf(top) + 1)?.let { Step(it, again = false) }?.takeIf { days.max() >= SETTLE_DAYS }
+    // Already in the calendar, even if too far ahead to stand in for a hello.
+    return step?.takeIf { it.kind != Kind.MEET || plans.isEmpty() }
 }
 
 /** On the person's page. */
@@ -88,11 +92,8 @@ fun Step.explain() = when (kind) {
     Kind.DO -> "It could be a meal, a helping hand, or something small you thought of."
 }
 
-fun rungName(kind: Kind) = when (kind) { Kind.TEXT -> "Writing"; Kind.CALL -> "Talking"; Kind.MEET -> "Meeting up"; Kind.DO -> "Doing something for them" }
+private fun rungName(kind: Kind) = when (kind) { Kind.TEXT -> "writing"; Kind.CALL -> "talking"; Kind.MEET -> "meeting up"; Kind.DO -> "doing something for them" }
 
-/** Says so where something higher is counted in. */
-fun PersonState.rung(kind: Kind) = rungName(kind) + if (kind != Kind.DO && often(ladder[ladder.indexOf(kind) + 1]) != Often.NEVER) " or more" else ""
-
-/** In one line, highest rung first. A lower one only where it adds something. */
-fun PersonState.whereYouAre() = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }.distinctBy { it.second }.take(2)
-    .joinToString(" · ") { (kind, often) -> "${rung(kind)} ${often.label}" }
+/** In words, highest rung first. What did not happen is not mentioned: it is no gap to fill. */
+fun PersonState.whereYouAre() = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }
+    .joinToString(", ") { (kind, often) -> "${rungName(kind)} ${often.label}" }

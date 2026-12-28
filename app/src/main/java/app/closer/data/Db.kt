@@ -110,12 +110,15 @@ abstract class CloserDao {
     @Transaction
     open suspend fun group(first: Long, second: Long, today: Long): Long? {
         val p = person(first) ?: return null
-        if (first == second || person(second) == null) return null
+        val other = person(second) ?: return null
+        if (first == second) return null
         val now = memberships()
         now.groupBy({ it.groupId }, { it.personId }).entries.firstOrNull { it.value.toSet() == setOf(first, second) }?.let { return it.key }
         val id = insert(Person(name = "", isGroup = true, goalMode = p.goalMode, goalDays = p.goalDays, counts = p.counts, countIncoming = p.countIncoming,
             paused = p.paused, everydaySince = p.everydaySince?.let { today }, togetherDays = p.togetherDays, seenUntil = p.seenUntil,
-            snoozeUntil = p.snoozeUntil, lastNotified = p.lastNotified, reminders = p.reminders, created = today))
+            snoozeUntil = p.snoozeUntil, lastNotified = p.lastNotified, reminders = p.reminders, created = today,
+            // "Fine as it is", said of either of them, still holds.
+            climb = p.climb && other.climb))
         setting("${Stage.ASIDE}$first")?.let { put(Setting("${Stage.ASIDE}$id", it)) }
         // Moved to the group rather than copied, so that changing the group later changes it for them too.
         if (now.none { it.personId == first }) edit(first) {
@@ -177,7 +180,8 @@ abstract class CloserDao {
         val others = memberships().filter { it.groupId != groupId }.map { it.personId }.toSet()
         // The holidays also for someone still in another group, as they were chosen for them too.
         for (m in leaving) edit(m.personId) {
-            (if (solo || m.personId in others) this else copy(goalDays = maxOf(goalDays, g.goalDays), goalMode = if (g.goalMode == GoalMode.NONE) g.goalMode else goalMode)).greetAlso(g.holidays)
+            (if (solo || m.personId in others) this else copy(goalDays = maxOf(goalDays, g.goalDays), goalMode = if (g.goalMode == GoalMode.NONE) g.goalMode else goalMode,
+                climb = climb && g.climb)).greetAlso(g.holidays)
         }
     }
 
@@ -240,7 +244,7 @@ abstract class CloserDao {
         AND s.direction = event.direction AND ABS(s.time - event.time) < 60000)""")
     abstract suspend fun dropDuplicateTexts()
 
-    @Query("DELETE FROM event WHERE personId = :personId AND (time < :before OR kind != 'MEET')")
+    @Query("DELETE FROM event WHERE personId = :personId AND (time < :before OR kind NOT IN ('MEET', 'DO'))")
     abstract suspend fun deleteHistory(personId: Long, before: Long)
 
     // Unknown senders
@@ -403,7 +407,7 @@ abstract class CloserDao {
                 moveEvents(extra.id, order.first().id)
                 moveNames(extra.id, order.first().id)
                 if (listed) edit(order.first().id) { copy(solo = true) }
-                edit(order.first().id) { greetAlso(extra.holidays) }
+                edit(order.first().id) { copy(climb = climb && extra.climb).greetAlso(extra.holidays) }
                 for (s in settings("calendar.%")) if (s.key.endsWith(".${extra.id}")) put(s.copy(key = s.key.removeSuffix("${extra.id}") + order.first().id))
                 moveMemberships(extra.id, order.first().id)
                 deletePerson(extra.id)

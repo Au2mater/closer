@@ -873,6 +873,14 @@ class RepositoryTest {
         assertEquals(3, events(mum).size)
     }
 
+    @Test fun whatWasDoneForSomeoneSeenEveryDayIsKept() = runBlocking {
+        val mum = add(1)
+        repo.setEveryday(mum, true)
+        for (kind in Kind.entries) repo.log(mum, kind, repo.today())
+        repo.deleteHistory(mum)
+        assertEquals(setOf(Kind.MEET, Kind.DO), events(mum).map { it.kind }.toSet())
+    }
+
     // Calendar
 
     private var instances = listOf<Map<String, Any?>>()
@@ -1110,6 +1118,19 @@ class RepositoryTest {
         assertEquals(0, dao.unrecorded().size)
         // Mum was seen every day; Bo only just joined.
         assertEquals(listOf(0, null), listOf(mum, bo).map { state(it).status.daysSince })
+    }
+
+    @Test fun fineAsItIsHoldsTogetherAndApart() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        dao.edit(bo) { copy(climb = false) }
+        val g = repo.group(mum, bo)!!
+        assertFalse(dao.person(g)!!.climb)
+        assertTrue(dao.person(mum)!!.climb)
+        repo.remove(g)
+        assertFalse(dao.person(mum)!!.climb)
+        dao.edit(mum) { copy(climb = true) }
+        dao.edit(bo) { copy(lookupKey = "k1", contactId = 1) }; repo.sync()
+        assertFalse(dao.people().single().person.climb)
     }
 
     @Test fun removingOneOfAnEverydayPairKeepsTheOtherInTouch() = runBlocking {

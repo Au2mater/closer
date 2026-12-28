@@ -32,12 +32,12 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Calls, meetings and messages.** A call, a meeting or something you did for them lasts the whole goal, a message half of it. A message never shortens what a call gave.
 
-**The next step.** *How you keep in touch* on someone's page shows where you are on the [ladder of kindness](MANIFESTO.md#the-ladder-of-kindness): how often you wrote, talked, met and did something for them, going by the last three months, or the past year for what is rarer. It is about the two of you only; nobody is compared. Now and then it suggests one small step, such as *Maybe a call?*, and the invitation on the home screen may say so too. Never an extra reminder.
+**The next step.** *How you keep in touch* on someone's page says in words where you are on the [ladder of kindness](MANIFESTO.md#the-ladder-of-kindness): how often you write, talk, meet and do something for them, going by the last three months, or the past year for what is rarer. It is about the two of you only; nobody is compared. Now and then it suggests one small step, such as *Maybe a call?*, and the invitation on the home screen may say so too, with *Plan* in place of *Call* if it is to meet up. Never an extra reminder.
 - Only with someone you are steadily in touch with, who takes part as well, and at the earliest two months after the last new step.
 - *Fine as it is* ends it for that person. *Edit > More options > Suggest a next step* turns it on again.
 - Where there is a lot already, it simply suggests nothing more. How much is much is for the two of you to say, so Closer does not comment on it.
 - *Been in touch → I did something for them* is for a meal, a helping hand or a gift. It counts as meeting up too.
-- What is higher up always stands in for what is below it. A day you met needs no call or message, so meeting every week also shows as talking and writing every week, and a message from them on that day does not wait for a reply. A goal of calls is met by meeting up, but not by writing.
+- What is higher up always stands in for what is below it. A day you met needs no call or message, so only the highest of a day is counted, what you never do is not mentioned, and a message from them on that day does not wait for a reply. A goal of calls is met by meeting up, but not by writing.
 - Voice notes, pictures and video calls count as messages and calls, since Closer often cannot tell them apart. Groups get suggestions only if *One of them is enough*.
 
 **Together with.** People who come as a couple, a family or a circle get one row and one goal. *One of them is enough* suits couples and families; without it, only what you log for at least two of them together counts, such as a dinner or a group call, or a message you send to a small group chat with them. Everyone keeps their own history, and can also have a goal of their own.

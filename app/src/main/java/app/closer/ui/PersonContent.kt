@@ -4,9 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -75,11 +72,7 @@ import app.closer.domain.historyStart
 import app.closer.domain.monthsName
 import app.closer.domain.stretches
 import app.closer.domain.isHello
-import app.closer.domain.Often
 import app.closer.domain.explain
-import app.closer.domain.ladder
-import app.closer.domain.often
-import app.closer.domain.rung
 import app.closer.domain.step
 import app.closer.domain.title
 import app.closer.domain.whereYouAre
@@ -183,7 +176,7 @@ fun PersonContent(
             }
             if (state.members.isNotEmpty() && history.isNotEmpty()) item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) }
             // Someone new has no ladder yet, and someone seen every day needs none.
-            if (!paused && !everyday && history.isNotEmpty()) item(key = "ladder") { Line("How you keep in touch", state.whereYouAre(), onClick = { looking = true }) }
+            if (!paused && !everyday && history.isNotEmpty()) item(key = "ladder") { Line("How you keep in touch", state.whereYouAre().replaceFirstChar(Char::uppercase)) }
             for ((from, to, days) in history.stretches()) {
                 item(key = "$to") {
                     Text(monthsName(from, to) + if (days.isNotEmpty() || everyday) "" else if (state.needed > 1) " · Nothing together" else " · Nothing noted", Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
@@ -198,29 +191,23 @@ fun PersonContent(
             }
         }
     }
-    if (looking) {
+    // Gone once there is no step any more, so it does not open by itself with the next one.
+    LaunchedEffect(step) { if (step == null) looking = false }
+    if (looking && step != null) {
         /** Closes, and does what the step says. */
         fun go(to: () -> Unit): () -> Unit = { looking = false; to() }
-        val next = when (step?.kind) {
+        val next = when (step.kind) {
             Kind.TEXT -> chat?.let { state.chatLabel() to go { onMessage(it) } }
             Kind.CALL -> phone?.let { state.callLabel() to go { open(context, callIntent(it)) } }
             Kind.MEET -> "Plan" to go(onPlan)
-            else -> null
+            Kind.DO -> null
         }
         AlertDialog(
             onDismissRequest = { looking = false },
-            title = { Text("You and ${state.person.name}") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    for (kind in ladder.reversed()) Rung(state.rung(kind), state.often(kind))
-                    Text("As far as Closer can see.", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
-                    step?.explain()?.let {
-                        Text(it, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            },
+            title = { Text(step.title()) },
+            text = { Text("As far as Closer can see, you keep in touch by ${state.whereYouAre()}. ${step.explain()}", Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { if (next != null) TextButton(onClick = next.second) { Text(next.first) } else TextButton(onClick = { looking = false }) { Text("OK") } },
-            dismissButton = { if (step != null) TextButton(onClick = go(onStay)) { Text("Fine as it is") } },
+            dismissButton = { TextButton(onClick = go(onStay)) { Text("Fine as it is") } },
         )
     }
     if (choosing) HolidaysDialog(state.person, s.today, region, onEdit) { choosing = false }
@@ -290,17 +277,6 @@ fun PersonContent(
 /** Who, if not everyone, and through which app. */
 private fun PersonState.details(events: List<Event>) = (listOfNotNull(who(events)) + events.map { it.channel }.filter { it != Channel.PHONE }.map { it.label }.filter { it.isNotEmpty() }.distinct())
     .joinToString(" · ").ifEmpty { null }
-
-/** One rung of the ladder. The words say it all; the bar is only for the eye. */
-@Composable
-private fun Rung(name: String, often: Often) = Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-    val c = MaterialTheme.colorScheme
-    Text(name, color = c.onSurface, style = MaterialTheme.typography.bodyLarge)
-    Text(often.label.replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.bodyMedium)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(3.dp)) {
-        for (i in 1..<Often.entries.size) Box(Modifier.weight(1f).height(6.dp).background(if (i <= often.ordinal) c.primary else c.surfaceContainerHighest, CircleShape))
-    }
-}
 
 @Composable
 private fun Suggestion(text: String, onClick: () -> Unit) = TextButton(onClick, Modifier.padding(top = 16.dp)) { Text(text, textAlign = TextAlign.Center) }

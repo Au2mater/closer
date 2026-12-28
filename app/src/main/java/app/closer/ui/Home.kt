@@ -215,8 +215,8 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                         }
                     }
                     is Card.Invite -> {
-                        // A goal of calls or visits already says what to do.
-                        val step = card.state.step().takeIf { card.state.person.counts == Counts.ANY }
+                        // A goal of calls or visits already says what to do, and so does a message that waits for a reply.
+                        val step = card.state.step().takeIf { card.state.person.counts == Counts.ANY && !card.state.waiting }
                         Someone(card.state, card.state.person.reminderTitle() + "?", if (card.state.waiting) "They wrote last" else step?.aside(), onOpen) { Hello(card.state, act, plan = step?.kind == Kind.MEET) }
                         NotToday(ink) { declined = true; act.notToday(card.state.person.id) }
                     }
@@ -262,7 +262,8 @@ private fun Hello(state: PersonState, act: HomeActions, greeting: Long? = null, 
     val ways = listOfNotNull(
         chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { writeFirst },
         ("Plan" to { act.plan(state.person.id) }).takeIf { visit },
-        phone?.let { state.callLabel() to { act.call(it, opened) } },
+        // What was suggested comes right after writing, instead of a third choice.
+        phone?.let { state.callLabel() to { act.call(it, opened) } }.takeIf { !plan || chat == null },
         chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { !writeFirst && !visit },
         ("Plan" to { act.plan(state.person.id) }).takeIf { plan && !visit },
     ).ifEmpty { listOf("Plan" to { act.plan(state.person.id) }) }

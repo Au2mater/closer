@@ -651,9 +651,6 @@ class DomainTest {
     @Test fun howOftenIsAboutNow() {
         fun often(vararg e: Event) = ladderOf(*e).often(Kind.TEXT)
         assertEquals(Often.NEVER, often())
-        // A call stands in for writing, not for meeting.
-        assertEquals(Often.ONCE, often(event(3, Kind.CALL)))
-        assertEquals(Often.NEVER, ladderOf(event(3, Kind.CALL)).often(Kind.MEET))
         assertEquals(Often.ONCE, often(event(300, Kind.TEXT)))
         assertEquals(Often.YEARLY, often(*every(60, Kind.TEXT)))
         assertEquals(Often.MONTH, often(*every(30, Kind.TEXT)))
@@ -678,7 +675,7 @@ class DomainTest {
         assertEquals(Step(Kind.DO, false), ladderOf(*calling, *every(50, Kind.MEET)).step())
         assertNull(ladderOf(*calling, *every(50, Kind.DO)).step())
         // A card once a year: a hello in between.
-        assertEquals(Step(Kind.TEXT, true), ladderOf(event(100, Kind.TEXT)) { copy(goalDays = 180) }.step())
+        assertEquals(Step(Kind.TEXT, true), ladderOf(event(100, Kind.TEXT, Direction.UNKNOWN)) { copy(goalDays = 180) }.step())
     }
 
     @Test fun noStepWhereItWouldBeForced() {
@@ -690,8 +687,20 @@ class DomainTest {
         assertNull(ladderOf().step())
         // They never answer.
         assertNull(ladderOf(*every(14, Kind.TEXT, direction = Direction.OUT)).step())
+        assertNull(ladderOf(event(100, Kind.TEXT, Direction.OUT)) { copy(goalDays = 180) }.step())
         // After a long silence a first word is enough.
         assertNull(ladderOf(*(100L..300 step 14).map { event(it, Kind.TEXT, Direction.UNKNOWN) }.toTypedArray()).step())
+    }
+
+    @Test fun noMeetingIsSuggestedWithOneAheadOrRightAfterSeeingEachOtherEveryDay() {
+        val calling = every(14, Kind.TEXT) + every(40, Kind.CALL)
+        fun ahead(s: PersonState, days: Long) = s.copy(plans = listOf(Plan(Entry(1, 0, 0, "Lunch"), listOf(s.person), today.plusDays(days))))
+        assertEquals(Step(Kind.MEET, false), ladderOf(*calling).step())
+        // Further ahead than the goal, so there can still be a hello before it.
+        ahead(ladderOf(*calling), 45).let { assertNull(it.planned); assertNull(it.step()) }
+        assertEquals(Step(Kind.CALL, false), ahead(ladderOf(*every(14, Kind.TEXT)), 45).step())
+        assertNull(ladderOf(*calling) { copy(seenUntil = today.toEpochDay() - 20) }.step())
+        assertEquals(Step(Kind.MEET, false), ladderOf(*calling) { copy(seenUntil = today.toEpochDay() - 380) }.step())
     }
 
     @Test fun nothingMoreIsSuggestedWhereThereIsALot() {
@@ -709,14 +718,14 @@ class DomainTest {
         val wrote = event(2, Kind.TEXT, Direction.IN).let { it.copy(time = it.time + 1000) }
         assertTrue(check(person(), wrote, event(3, Kind.MEET)).theyWroteLast)
         assertFalse(check(person(), wrote, event(2, Kind.MEET)).theyWroteLast)
-        // Meeting every week is being in touch every week, without a word written.
+        // Meeting every week is being in touch, without a word written.
         ladderOf(*every(7, Kind.MEET)).let { s ->
-            assertEquals(listOf(Often.WEEK, Often.WEEK, Often.WEEK, Often.NEVER), ladder.map { s.often(it) })
-            assertEquals("Meeting up about once a week", s.whereYouAre())
+            // And what it stands in for is not shown as missing.
+            assertEquals("meeting up about once a week", s.whereYouAre())
         }
-        // On the same day it is one time; on another day it adds up.
-        assertEquals(Often.MONTH, ladderOf(*every(30, Kind.MEET), *every(30, Kind.TEXT)).often(Kind.TEXT))
-        assertEquals("Meeting up about once a month · Writing or more about once a week",
+        // A message on the day you met is not worth a mention.
+        assertEquals("meeting up about once a month", ladderOf(*every(30, Kind.MEET), *every(30, Kind.TEXT)).whereYouAre())
+        assertEquals("meeting up about once a month, writing about once a week",
             ladderOf(*every(30, Kind.MEET), *every(7, Kind.TEXT)).let { s -> s.whereYouAre() })
         // Calls and meetings together are not too much of either.
         assertEquals(Step(Kind.DO, false), ladderOf(*every(9, Kind.CALL), *every(14, Kind.MEET)).step())
