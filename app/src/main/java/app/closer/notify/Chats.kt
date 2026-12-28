@@ -72,14 +72,21 @@ fun openFirst(c: Context, ways: List<Intent>): Boolean {
     return false
 }
 
-/** Behind "Message" on a reminder: remembers it, so Closer can ask about it later, and opens the chat. Never seen itself. */
+/** Behind "Message" on a reminder: remembers it, so Closer can ask about it later, and opens the chat. Also behind "Call" on one for a holiday, as that can be all there is to see of the greeting. Never seen itself. */
 class MessageActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = app
+        val about = intent.getLongExtra(EXTRA_PERSON, 0)
+        suspend fun greeted() { app.repository.greeting(about); Reminders(app).clearAnswered(app.repository, app.clock.zone) }
+        intent.getStringExtra(CALL)?.let { phone ->
+            if (openFirst(this, listOf(callIntent(phone)))) app.scope.launch { greeted() }
+            finish()
+            return
+        }
         val to = ChatWith(intent.getLongExtra(ID, 0), intent.getLongExtra(CONTACT, 0), intent.getStringExtra(LOOKUP).orEmpty(), intent.getStringExtra(PHONE), intent.getStringExtra(CHANNEL)?.let(Channel::valueOf))
-        Reminders(app).cancelAbout(intent.getLongExtra(EXTRA_PERSON, 0))
-        if (openFirst(this, to.ways(this))) app.scope.launch { app.repository.messaging(to.id); app.repository.greeting(intent.getLongExtra(EXTRA_PERSON, 0)) }
+        Reminders(app).cancelAbout(about)
+        if (openFirst(this, to.ways(this))) app.scope.launch { app.repository.messaging(to.id); greeted() }
         finish()
     }
 
@@ -89,6 +96,9 @@ class MessageActivity : Activity() {
         private const val LOOKUP = "lookup"
         private const val PHONE = "phone"
         private const val CHANNEL = "channel"
+        private const val CALL = "call"
+        /** With an action, or Android would take it for the one behind "Message". */
+        fun call(c: Context, reminderOf: Long, phone: String) = Intent(c, MessageActivity::class.java).setAction(Intent.ACTION_DIAL).putExtra(EXTRA_PERSON, reminderOf).putExtra(CALL, phone)
         fun intent(c: Context, reminderOf: Long, to: ChatWith) = Intent(c, MessageActivity::class.java).putExtra(EXTRA_PERSON, reminderOf)
             .putExtra(ID, to.id).putExtra(CONTACT, to.contactId).putExtra(LOOKUP, to.lookupKey).putExtra(PHONE, to.phone).putExtra(CHANNEL, to.channel?.name)
     }

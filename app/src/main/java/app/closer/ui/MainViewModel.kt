@@ -105,9 +105,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Whom to ask about: "Did you say hello?" */
     val hello = MutableStateFlow<Hello?>(null)
     private var writing: Job? = null
-    /** Opens the chat, if there is a way to. */
-    fun messaging(to: ChatWith, open: (List<Intent>) -> Boolean) {
-        if (writing?.isActive != true) writing = run { if (open(withContext(Dispatchers.IO) { to.ways(app) })) repository.messaging(to.id) }
+    /** Opens the chat, if there is a way to, and [then] does the rest. */
+    fun messaging(to: ChatWith, then: () -> Unit = {}, open: (List<Intent>) -> Boolean) {
+        if (writing?.isActive != true) writing = run { if (open(withContext(Dispatchers.IO) { to.ways(app) })) { repository.messaging(to.id); then() } }
     }
     fun saidHello(h: Hello, yes: Boolean) {
         hello.value = null

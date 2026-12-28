@@ -267,10 +267,10 @@ class Repository(
         dao.pruneSettings("$SKIPPED%", today)
         dao.put(Setting("$SKIPPED${o.person.id}", today))
     }
-    /** The user went off to write to or call [id]. Kept is only that this greeting is done, and only for today. */
+    /** The user went off to write to or call [id], for their own holiday and nobody else's in the group. Kept is only that this greeting is done, and only for today. */
     suspend fun greeting(id: Long) {
         val s = states().firstOrNull { it.person.id == id } ?: return
-        s.near?.takeIf { s.toCongratulate && s.greetedUnseen(it) }?.let { finishHoliday(it) }
+        s.near?.takeIf { it.person.id == id && s.toCongratulate && s.greetedUnseen(it) }?.let { finishHoliday(it) }
     }
     /** "Not today" to a holiday, on the row of [id]. Others the user chose for it still come, but nobody else is suggested instead. */
     suspend fun skipHoliday(o: Occasion, id: Long) {

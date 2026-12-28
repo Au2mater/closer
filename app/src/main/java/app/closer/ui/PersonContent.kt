@@ -268,8 +268,9 @@ fun HelloDialog(name: String, onAnswer: (Boolean) -> Unit) = AlertDialog(
     dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text("Not yet") } },
 )
 
-fun open(context: Context, intent: Intent) = try { context.startActivity(intent) }
-    catch (e: ActivityNotFoundException) { Toast.makeText(context, "No app on this phone can do that.", Toast.LENGTH_LONG).show() }
+/** Whether there was an app for it. */
+fun open(context: Context, intent: Intent): Boolean = try { context.startActivity(intent); true }
+    catch (e: ActivityNotFoundException) { Toast.makeText(context, "No app on this phone can do that.", Toast.LENGTH_LONG).show(); false }
 
 @Composable
 private fun WhoWasThere(people: List<Person>, absent: List<Long>, modifier: Modifier = Modifier, onChange: (List<Long>) -> Unit) = FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

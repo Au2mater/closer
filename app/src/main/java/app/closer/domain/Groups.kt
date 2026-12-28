@@ -23,6 +23,8 @@ data class PersonState(
     val toConfirm: Plan? = null,
     /** Birthdays and other dates on the contact card, soonest first; for a group, those of everyone in it. */
     val occasions: List<Occasion> = emptyList(),
+    /** Today's holiday is over for them or someone in the group: "Not today", or greeted where Closer does not look. Also once it is no longer chosen. */
+    val greetingDone: Boolean = false,
     /** For a group: who was part of each moment. */
     private val present: Map<Pair<String, String>, Set<Long>> = emptyMap(),
 ) {

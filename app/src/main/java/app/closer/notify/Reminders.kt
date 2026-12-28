@@ -115,8 +115,8 @@ class Reminders(private val context: Context) {
             if (!keep(state, zone)) continue
             // A plan that came and went since the last reminder is something new to ask about.
             val news = state.toConfirm != null && state.toConfirm.date.toEpochDay() > (p.lastNotified ?: 0) && (p.snoozeUntil ?: 0) <= today
-            // One reminder about someone is enough for a day.
-            if (!news && state.near?.date?.toEpochDay() == today) continue
+            // One reminder about someone is enough for a day, also once the greeting is done.
+            if (!news && (state.near?.date?.toEpochDay() == today || state.greetingDone)) continue
             if (news || shouldNotify(p, state.status, zone)) {
                 // A question about a plan is no new start: nobody was in touch as far as we know.
                 val number = if (news) nextReminder(p, state.status).coerceAtMost(MAX_REMINDERS) else nextReminder(p, state.status)
@@ -179,7 +179,7 @@ class Reminders(private val context: Context) {
         val b = builder(o.headline(), id).untilMidnight(o.date, zone)
         val chat = state.chat.takeIf { o.holiday != null && it.possible(context) }
         chat?.let { b.addAction(0, state.chatLabel(), PendingIntent.getActivity(context, id.toInt(), MessageActivity.intent(context, id, it), IMMUTABLE)) }
-        state.lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id.toInt(), callIntent(it), IMMUTABLE)) }
+        state.lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id.toInt(), if (o.holiday != null) MessageActivity.call(context, id, it) else callIntent(it), IMMUTABLE)) }
         return post(o.key, id, b)
     }
 

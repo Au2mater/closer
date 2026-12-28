@@ -590,6 +590,62 @@ class RepositoryTest {
         assertEquals(emptyList<Long>(), left())
     }
 
+    @Test fun greetingSomeoneSeenEveryDayIsEnoughForTheDay() = runBlocking {
+        val mum = add(1)
+        val then = onChristmas(); val day = then.today().toEpochDay(); val reminders = Reminders(app)
+        repo.setEveryday(mum, true); repo.setTogether(mum, 30)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true).copy(everydaySince = day - 40, lastNotified = day - 40) }
+        then.greeting(mum)
+        reminders.update(then, app.clock.zone)
+        assertEquals(0, shown.size)
+        // Without the greeting it was time.
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, false) }; dao.deleteSetting("${Repository.SKIPPED}$mum")
+        reminders.update(then, app.clock.zone)
+        assertEquals("Make time for Mum?", titles.single().first)
+    }
+
+    @Test fun greetingAGroupThroughSomeoneSeenEveryDayIsEnough() = runBlocking {
+        contacts = listOf(FakeContact(1, "Mum", listOf("12345678")), FakeContact(2, "Bo", emptyList()))
+        val mum = add(1); val bo = add(2)
+        val g = repo.group(bo, mum)!!; repo.setEveryday(mum, true)
+        dao.edit(g) { greetOn(Holiday.CHRISTMAS, true) }
+        val then = onChristmas()
+        then.greeting(g)
+        assertEquals(emptyMap<Holiday, Any>(), toGreet(then.states()))
+    }
+
+    @Test fun callingFromAHolidayReminderIsItsOwnButton() = runBlocking {
+        val mum = add(1)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        Reminders(app).occasions(onChristmas(), app.clock.zone)
+        val (write, call) = shown.single().actions.map { shadowOf(it.actionIntent).savedIntent }
+        for ((tap, opens) in listOf(write to Intent.ACTION_SENDTO, call to Intent.ACTION_DIAL)) {
+            org.robolectric.Robolectric.buildActivity(MessageActivity::class.java, tap).create().get().let { assertTrue(it.isFinishing) }
+            assertEquals(opens, shadowOf(app).nextStartedActivity.action)
+        }
+    }
+
+    @Test fun greetingOneOfAGroupTwiceLeavesTheOther() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val g = repo.group(mum, bo)!!; repo.setEveryday(g, true)
+        for (id in listOf(mum, bo)) dao.edit(id) { greetOn(Holiday.CHRISTMAS, true) }
+        val then = onChristmas()
+        val first = (card(Stage(), then.states()) as Card.Congratulate).occasion.person.id
+        repeat(2) { then.greeting(first) }
+        assertEquals(listOf(mum, bo) - first, toGreet(then.states()).values.flatten().map { it.person.id })
+    }
+
+    @Test fun notTodayStaysTheAnswerOnceTheHolidayIsTurnedOff() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val then = onChristmas(); val day = then.today().toEpochDay()
+        for (id in listOf(mum, bo)) dao.edit(id) { copy(created = day - 100) }
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        dao.setStage(Stage(day, bo, day))
+        then.skipHoliday(then.states().first { it.person.id == mum }.near!!, mum)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, false) }
+        assertEquals(Card.Quiet, card(then.stage(then.states()), then.states()))
+    }
+
     @Test fun severalToGreetAreOneReminder() = runBlocking {
         contacts = contacts + FakeContact(3, "Sofie", listOf("11112222"))
         val mum = add(1); val bo = add(2)
