@@ -256,7 +256,7 @@ class Repository(
         // Not from what was on screen yesterday.
         if (states.firstOrNull()?.status?.today != today()) was else chooseStage(was, states).also { if (it != was) dao.setStage(it) }
     }
-    suspend fun notToday(id: Long) = changeStage { if (it.id == id) it.notToday(today().toEpochDay()) else it }
+    suspend fun notToday(id: Long) = states().firstOrNull { it.person.id == id }?.let { s -> changeStage { if (it.id == id) it.notToday(s) else it } }
     /** The ring was seen to close. */
     suspend fun closed(id: Long) = changeStage { if (it.closing == id) it.copy(closing = null) else it }
     private suspend fun changeStage(change: (Stage) -> Stage) = staging.withLock { dao.setStage(change(Stage.of(dao.settings("${Stage.KEY}%")))) }

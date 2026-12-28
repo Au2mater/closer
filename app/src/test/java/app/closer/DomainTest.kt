@@ -182,8 +182,7 @@ class DomainTest {
 
     @Test fun notTodayIsCalmAndLastsAWeek() {
         val s = arrayOf(due(1, "Mum", hello(20)), due(2, "Jonas", hello(40)))
-        val day = today.toEpochDay()
-        val no = choose(choose(Stage(), *s).notToday(day), *s)
+        val no = choose(choose(Stage(), *s).notToday(s[0]), *s)
         assertEquals(Card.Quiet, card(no, s.toList()))
         fun on(later: Long, was: Stage) = choose(was, due(1, "Mum", hello(20), on = today.plusDays(later)), due(2, "Jonas", hello(40), on = today.plusDays(later)))
         val next = on(1, no)
@@ -248,6 +247,23 @@ class DomainTest {
         assertFalse(mum(16, hello(-1)).asked(day + 16))
     }
 
+    @Test fun whoeverWasLeftAloneComesBackNowAndThen() {
+        val day = today.toEpochDay()
+        // The last reminder was on the first day, and the goal is every 30 days.
+        fun mum(d: Long, vararg e: Event = arrayOf(hello(40)), change: Person.() -> Person = { this }) = due(1, "Mum", *e, on = today.plusDays(d)) { copy(goalDays = 30, reminders = 2, lastNotified = day).change() }
+        var s = Stage()
+        val shown = (1L..100).filter { d -> s = choose(s, mum(d)); (card(s, listOf(mum(d))) is Card.Invite).also { if (it) assertFalse(shouldNotify(mum(d).person, mum(d).status, zone)) } }
+        assertEquals(listOf(31L, 32, 33, 64, 65, 66, 97, 98, 99), shown)
+        // Behind whoever has not been asked about yet.
+        assertEquals(2L, choose(Stage(), mum(40), due(2, "Jonas", hello(90), on = today.plusDays(40))).id)
+        // "Not today" is as long, but not once they were in touch, and a new goal starts afresh.
+        val no = choose(Stage(), mum(40)).notToday(mum(40))
+        assertEquals(null, choose(no, mum(69)).id)
+        assertEquals(1L, choose(no, mum(70)).id)
+        assertEquals(emptyMap<Long, Long>(), choose(no, mum(45, hello(-45))).aside)
+        assertEquals(day + 48, choose(no, mum(41) { copy(reminders = 0) }).aside[1L])
+    }
+
     @Test fun aClockThatWasWrongIsForgotten() {
         val day = today.toEpochDay()
         val s = choose(Stage(day + 300, 1, day + 300, aside = mapOf(2L to day + 307)), due(1, "Mum", hello(20)), due(2, "Jonas", hello(40)))
@@ -273,6 +289,9 @@ class DomainTest {
         assertFalse(rests(20) { copy(reminders = 2, lastNotified = now) })
         assertFalse(rests(20) { copy(reminders = 1, lastNotified = now - 1) })
         assertFalse(rests(20) { this })
+        // Not for good: one round of the goal, but two weeks at least and two months at most.
+        assertEquals(listOf(true, false), listOf(14, 15).map { ago -> rests(40) { copy(reminders = 2, lastNotified = now - ago) } })
+        assertEquals(listOf(14, 30, 60), listOf(7, 30, 365).map { restDays(person(days = it)) })
         // Due again after contact since.
         assertFalse(rests(14) { copy(reminders = 2, lastNotified = now - 20, snoozeUntil = null) })
         assertFalse(rests(1) { copy(reminders = 2, lastNotified = now - 1) })

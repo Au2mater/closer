@@ -97,13 +97,17 @@ fun shouldNotify(p: Person, s: Status, zone: ZoneId): Boolean {
 fun nextReminder(p: Person, s: Status) = if (answered(p, s)) 1 else p.reminders + 1
 
 /** The reminders ran out unanswered, so the goal may ask too much. */
-fun goalTooTight(p: Person, s: Status) = p.goalDays < MAX_GOAL_DAYS && s.isDue && nextReminder(p, s) > MAX_REMINDERS
+fun goalTooTight(p: Person, s: Status) = p.goalDays < MAX_GOAL_DAYS && ranOut(p, s)
+fun ranOut(p: Person, s: Status) = s.isDue && nextReminder(p, s) > MAX_REMINDERS
 
-/** Due, but the app promised to be quiet: the user asked for later, or the last reminder was on an earlier day. */
+/** How long someone is left alone after that: one round of their goal, within reason. */
+fun restDays(p: Person) = p.goalDays.coerceIn(14, 60)
+
+/** Due, but the app promised to be quiet: the user asked for later, or the last reminder was a while ago, but not long. */
 fun resting(p: Person, s: Status): Boolean {
     if (!s.isDue || answered(p, s)) return false
     val today = s.today.toEpochDay()
-    return (p.snoozeUntil ?: 0) > today || p.reminders >= MAX_REMINDERS && p.lastNotified != null && p.lastNotified < today
+    return (p.snoozeUntil ?: 0) > today || p.reminders >= MAX_REMINDERS && p.lastNotified != null && today - p.lastNotified in 1..restDays(p)
 }
 
 /** No contact from longer ago is kept. */
