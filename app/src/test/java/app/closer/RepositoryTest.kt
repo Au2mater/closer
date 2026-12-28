@@ -10,7 +10,10 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
+import app.closer.data.AddressBook
 import app.closer.data.Db
+import app.closer.data.PhoneCalendar
+import app.closer.data.Repository
 import app.closer.data.READ_BEEPER
 import app.closer.domain.*
 import app.closer.notify.ReminderActions
@@ -546,6 +549,206 @@ class RepositoryTest {
         assertEquals(2, shown.size)
     }
 
+    /** The same data on Christmas Day, whatever day the tests run. */
+    private fun onChristmas() = Repository(app, dao, AddressBook(app.contentResolver), emptyList(), PhoneCalendar(app.contentResolver),
+        java.time.Clock.fixed(java.time.LocalDate.of(2026, 12, 25).atTime(10, 0).atZone(app.clock.zone).toInstant(), app.clock.zone))
+    private val titles get() = shown.map { it.extras.getString(Notification.EXTRA_TITLE) to it.extras.getString(Notification.EXTRA_TEXT) }
+
+    @Test fun invitesToGreetSomeoneOnAHoliday() = runBlocking {
+        val mum = add(1); add(2)
+        val then = onChristmas(); val reminders = Reminders(app)
+        reminders.occasions(then, app.clock.zone)
+        assertEquals(0, shown.size)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        reminders.occasions(then, app.clock.zone); reminders.clearAnswered(then, app.clock.zone)
+        assertEquals("It's Christmas. Say hello to Mum", titles.single().first)
+        assertEquals(listOf("Message", "Call"), shown.single().actions.map { it.title })
+        then.log(mum, Kind.CALL, then.today())
+        reminders.clearAnswered(then, app.clock.zone); reminders.occasions(then, app.clock.zone)
+        assertEquals(0, shown.size)
+    }
+
+    @Test fun greetingWhereCloserDoesNotLookIsEnough() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        for (id in listOf(mum, bo)) dao.edit(id) { greetOn(Holiday.CHRISTMAS, true) }
+        repo.setEveryday(mum, true)
+        val then = onChristmas()
+        suspend fun left() = toGreet(then.states()).values.flatten().map { it.person.id }
+        then.greeting(mum)
+        assertEquals(listOf(bo), left())
+        // Nothing is kept about the contact itself.
+        assertEquals(0, events(mum).size)
+        // Here it would be seen, so it waits for that.
+        then.greeting(bo)
+        assertEquals(listOf(bo), left())
+        // One of a circle is enough for a holiday, though not for the goal.
+        val g = repo.group(mum, bo)!!; dao.edit(g) { copy(oneForAll = false, everydaySince = null) }; dao.edit(mum) { copy(everydaySince = null) }
+        dao.deleteSetting("${Repository.SKIPPED}$mum")
+        then.log(bo, Kind.CALL, then.today())
+        assertEquals(listOf(g), left())
+        then.greeting(g)
+        assertEquals(emptyList<Long>(), left())
+    }
+
+    @Test fun greetingSomeoneSeenEveryDayIsEnoughForTheDay() = runBlocking {
+        val mum = add(1)
+        val then = onChristmas(); val day = then.today().toEpochDay(); val reminders = Reminders(app)
+        repo.setEveryday(mum, true); repo.setTogether(mum, 30)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true).copy(everydaySince = day - 40, lastNotified = day - 40) }
+        then.greeting(mum)
+        reminders.update(then, app.clock.zone)
+        assertEquals(0, shown.size)
+        // Without the greeting it was time.
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, false) }; dao.deleteSetting("${Repository.SKIPPED}$mum")
+        reminders.update(then, app.clock.zone)
+        assertEquals("Make time for Mum?", titles.single().first)
+    }
+
+    @Test fun greetingAGroupThroughSomeoneSeenEveryDayIsEnough() = runBlocking {
+        contacts = listOf(FakeContact(1, "Mum", listOf("12345678")), FakeContact(2, "Bo", emptyList()))
+        val mum = add(1); val bo = add(2)
+        val g = repo.group(bo, mum)!!; repo.setEveryday(mum, true)
+        dao.edit(g) { greetOn(Holiday.CHRISTMAS, true) }
+        val then = onChristmas()
+        then.greeting(g)
+        assertEquals(emptyMap<Holiday, Any>(), toGreet(then.states()))
+    }
+
+    @Test fun callingFromAHolidayReminderIsItsOwnButton() = runBlocking {
+        val mum = add(1)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        Reminders(app).occasions(onChristmas(), app.clock.zone)
+        val (write, call) = shown.single().actions.map { shadowOf(it.actionIntent).savedIntent }
+        for ((tap, opens) in listOf(write to Intent.ACTION_SENDTO, call to Intent.ACTION_DIAL)) {
+            org.robolectric.Robolectric.buildActivity(MessageActivity::class.java, tap).create().get().let { assertTrue(it.isFinishing) }
+            assertEquals(opens, shadowOf(app).nextStartedActivity.action)
+        }
+    }
+
+    @Test fun greetingOneOfAGroupTwiceLeavesTheOther() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val g = repo.group(mum, bo)!!; repo.setEveryday(g, true)
+        for (id in listOf(mum, bo)) dao.edit(id) { greetOn(Holiday.CHRISTMAS, true) }
+        val then = onChristmas()
+        val first = (card(Stage(), then.states()) as Card.Congratulate).occasion.person.id
+        repeat(2) { then.greeting(first) }
+        assertEquals(listOf(mum, bo) - first, toGreet(then.states()).values.flatten().map { it.person.id })
+    }
+
+    @Test fun notTodayStaysTheAnswerOnceTheHolidayIsTurnedOff() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val then = onChristmas(); val day = then.today().toEpochDay()
+        for (id in listOf(mum, bo)) dao.edit(id) { copy(created = day - 100) }
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        dao.setStage(Stage(day, bo, day))
+        then.skipHoliday(then.states().first { it.person.id == mum }.near!!, mum)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, false) }
+        assertEquals(Card.Quiet, card(then.stage(then.states()), then.states()))
+    }
+
+    @Test fun severalToGreetAreOneReminder() = runBlocking {
+        contacts = contacts + FakeContact(3, "Sofie", listOf("11112222"))
+        val mum = add(1); val bo = add(2)
+        val then = onChristmas(); val reminders = Reminders(app)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        reminders.occasions(then, app.clock.zone)
+        // Chosen later that day: one reminder for them all takes its place.
+        val sofie = add(3)
+        for (id in listOf(bo, sofie)) dao.edit(id) { greetOn(Holiday.CHRISTMAS, true) }
+        reminders.occasions(then, app.clock.zone)
+        assertEquals("It's Christmas" to "Say hello to Bo, Mum & Sofie", titles.single())
+        then.log(bo, Kind.CALL, then.today()); reminders.clearAnswered(then, app.clock.zone)
+        assertEquals("Say hello to Mum & Sofie", titles.single().second)
+        // Not today: the others are still asked about, and nobody is suggested instead.
+        then.stage(then.states())
+        val card = card(then.stage(then.states()), then.states()) as Card.Congratulate
+        assertEquals(mum, card.state.person.id)
+        then.skipHoliday(card.occasion, mum); reminders.clearAnswered(then, app.clock.zone)
+        assertEquals("Say hello to Sofie", titles.single().second)
+        then.skipHoliday(then.states().first { it.person.id == sofie }.near!!, sofie); reminders.clearAnswered(then, app.clock.zone)
+        assertEquals(0, shown.size)
+        assertEquals(Card.Quiet, card(then.stage(then.states()), then.states()))
+    }
+
+    @Test fun aReminderForSeveralMakesRoomForOneAboutWhoeverIsLeft() = runBlocking {
+        contacts = contacts + FakeContact(3, "Sofie", listOf("11112222"))
+        val mum = add(1); val bo = add(2); val sofie = add(3)
+        val then = onChristmas(); val reminders = Reminders(app)
+        for (id in listOf(mum, bo)) dao.edit(id) { greetOn(Holiday.CHRISTMAS, true) }
+        reminders.occasions(then, app.clock.zone)
+        dao.edit(sofie) { greetOn(Holiday.CHRISTMAS, true) }; reminders.clearAnswered(then, app.clock.zone)
+        for (id in listOf(mum, bo)) then.log(id, Kind.CALL, then.today())
+        reminders.clearAnswered(then, app.clock.zone); reminders.occasions(then, app.clock.zone)
+        assertEquals("It's Christmas. Say hello to Sofie", titles.single().first)
+    }
+
+    @Test fun aCoupleThatIsOnePersonKeepsItsHolidays() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        repo.group(mum, bo)!!
+        dao.edit(bo) { copy(lookupKey = "k1", contactId = 1) }; repo.sync()
+        assertEquals(setOf(Holiday.CHRISTMAS), dao.people().single().person.greetedOn)
+    }
+
+    @Test fun leavingOneOfTwoGroupsKeepsTheHolidays() = runBlocking {
+        contacts = contacts + FakeContact(3, "Sofie", listOf("11112222"))
+        val mum = add(1); val bo = add(2); val sofie = add(3)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        val g = repo.group(mum, bo)!!; repo.group(mum, sofie)
+        repo.remove(g)
+        assertEquals(setOf(Holiday.CHRISTMAS), dao.person(mum)!!.greetedOn)
+    }
+
+    @Test fun notTodayToAHolidayDoesNotTakeSomeoneElsesTurn() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val then = onChristmas(); val day = then.today().toEpochDay()
+        for (id in listOf(mum, bo)) dao.edit(id) { copy(created = day - if (id == bo) 200 else 100) }
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        // Bo has waited longest, and it is his turn after a hello yesterday.
+        dao.setStage(Stage(day, bo, day, hard = true))
+        then.skipHoliday(then.states().first { it.person.id == mum }.near!!, mum)
+        assertEquals(Card.Quiet, card(then.stage(then.states()), then.states()))
+        val tomorrow = then.states().map { it.copy(status = status(it.person, it.events, then.today().plusDays(1), it.zone)) }
+        assertEquals(bo to true, chooseStage(Stage.of(dao.settings("${Stage.KEY}%")), tomorrow).let { it.id to it.hard })
+    }
+
+    @Test fun updatingFromBeforeHolidaysKeepsEveryone() = runBlocking {
+        // The database as version 7 made it. Not under the name the app opens, as it may be doing so already.
+        val made = org.json.JSONObject(java.io.File("schemas/app.closer.data.Db/7.json").readText()).getJSONObject("database")
+        val file = app.getDatabasePath("version7.db").also { it.parentFile!!.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            fun org.json.JSONArray.objects() = (0 until length()).map(::getJSONObject)
+            for (e in made.getJSONArray("entities").objects()) {
+                fun run(sql: String) = db.execSQL(sql.replace("\${TABLE_NAME}", e.getString("tableName")))
+                run(e.getString("createSql")); e.optJSONArray("indices")?.objects()?.forEach { run(it.getString("createSql")) }
+            }
+            made.getJSONArray("setupQueries").let { q -> for (i in 0 until q.length()) db.execSQL(q.getString(i)) }
+            db.execSQL("INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created) VALUES (4, 1, 'k1', 'Mum', 'MAX', 21, 'ANY', 1, 20000)")
+            db.version = 7
+        }
+        val db = androidx.room3.Room.databaseBuilder(app, Db::class.java, file.name).setDriver(androidx.sqlite.driver.AndroidSQLiteDriver()).build()
+        val dao = db.dao()
+        assertEquals(listOf(Triple(4L, "Mum", 21)), dao.people().map { it.person }.map { Triple(it.id, it.name, it.goalDays) })
+        assertEquals("", dao.person(4)!!.holidays)
+        db.close()
+    }
+
+    @Test fun holidaysGoWithTheGroupAndTheBackup() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true).greetOn(Holiday.MOTHERS_DAY, true) }
+        dao.edit(bo) { greetOn(Holiday.EASTER, true) }
+        val g = repo.group(mum, bo)!!
+        assertEquals(setOf(Holiday.CHRISTMAS, Holiday.EASTER), dao.person(g)!!.greetedOn)
+        assertEquals(listOf(setOf(Holiday.MOTHERS_DAY), emptySet()), listOf(mum, bo).map { dao.person(it)!!.greetedOn })
+        val text = repo.export(); repo.import(text)
+        assertEquals(setOf(Holiday.CHRISTMAS, Holiday.EASTER), dao.person(g)!!.greetedOn)
+        repo.remove(g)
+        assertEquals(listOf(setOf(Holiday.CHRISTMAS, Holiday.EASTER, Holiday.MOTHERS_DAY), setOf(Holiday.CHRISTMAS, Holiday.EASTER)), listOf(mum, bo).map { dao.person(it)!!.greetedOn })
+        // Two contacts linked on the phone.
+        dao.edit(bo) { copy(lookupKey = "k1", contactId = 1, holidays = "NEW_YEAR") }; repo.sync()
+        assertTrue(Holiday.NEW_YEAR in dao.people().single().person.greetedOn && Holiday.MOTHERS_DAY in dao.people().single().person.greetedOn)
+    }
+
     @Test fun doneAndSnoozeButtons() = runBlocking {
         calls = listOf(call("12345678", ago(20), 60, 2))
         val mum = add(1)
@@ -992,6 +1195,13 @@ class RepositoryTest {
         val mum = old.dao().person(7)!!
         assertEquals(listOf("Mum", 21, 20000L, 0, false), listOf(mum.name, mum.goalDays, mum.lastNotified, mum.reminders, mum.paused))
         assertEquals(1, old.dao().events(7).size)
+        old.close()
+    }
+
+    /** Version 0.26 and 0.27 had holidays, but no ladder yet. */
+    @Test fun updatingKeepsHolidaysAndSuggestsSteps() = runBlocking {
+        val old = old(8, "INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created, holidays) VALUES (7, 1, 'k1', 'Mum', 'MAX', 21, 'ANY', 1, 0, 'EID')")
+        assertEquals("EID" to true, old.dao().person(7)!!.let { it.holidays to it.climb })
         old.close()
     }
 

@@ -71,7 +71,7 @@ class ScreensTest {
     private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
         warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}, onAnswer: (Plan, List<Long>?) -> Unit = { _, _ -> }, onNotThem: (Plan) -> Unit = {},
         onStay: () -> Unit = {}) =
-        PersonContent(state, {}, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack, onStay)
+        PersonContent(state, {}, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack, onStay = onStay)
 
     private fun PersonState.with(change: Person.() -> Person): PersonState = watched.person.change().let { p ->
         copy(watched = watched.copy(person = p), events = visible(p, events, zone), status = status(p, events, today, zone)) }
@@ -208,6 +208,70 @@ class ScreensTest {
         rule.onNodeWithText("Birthday reminder").performScrollTo().performClick()
         assertEquals(false, saved().remindDates)
         shot("goal-birthday-off")
+    }
+    @Test fun homeHoliday() {
+        var skipped: Long? = null
+        val christmas = LocalDate.of(2026, 12, 25)
+        val all = withOccasions(people.map { s -> s.copy(status = s.status.copy(today = christmas)).let { it.copy(watched = it.watched.copy(person = it.person.greetOn(Holiday.CHRISTMAS, it.person.id in 1L..3L))) } }, emptyMap(), christmas).sortedWith(byName)
+        show("home-holiday") { HomeContent(all, card(Stage(), all), 0, true, true, {}, {}, {}, {}, {}, false, {}, HomeActions(skip = { _, id -> skipped = id })) }
+        rule.onNodeWithText("It's Christmas. Say hello to Jonas Berg?").assertExists()
+        // Also for someone whose goal is to meet.
+        rule.onNodeWithText("Message").assertExists()
+        rule.onNodeWithText("Plan").assertDoesNotExist()
+        rule.onNodeWithText("Not today").performClick()
+        assertEquals(2L, skipped)
+    }
+    @Test fun goalHolidays() {
+        val saved = goalScreen("goal-holidays", mum, false)
+        rule.onNodeWithText("None").performScrollTo().performClick()
+        rule.onNodeWithText("Christmas").performClick(); rule.onNodeWithText("Eid al-Fitr").performScrollTo().performClick()
+        shot("holidays")
+        rule.onNodeWithText("Done").performClick()
+        assertEquals(setOf(Holiday.CHRISTMAS, Holiday.EID_AL_FITR), saved().greetedOn)
+        rule.onNodeWithText("Christmas, Eid al-Fitr").assertExists()
+    }
+    @Test fun holidaysFromTheSettings() {
+        var opened: Holiday? = null
+        show("settings-holidays") { HolidaysContent(people.map { p -> p.with { greetOn(Holiday.CHRISTMAS, p.person.id < 5) } }, today, "DK", { opened = it }, {}) }
+        rule.onNodeWithText("Mum, Jonas, Sofie & 1 more").assertDoesNotExist()
+        rule.onNodeWithText("Mum, Jonas Berg & 2 more").assertExists()
+        rule.onNodeWithText("Christmas").performClick()
+        assertEquals(Holiday.CHRISTMAS, opened)
+    }
+    @Test fun holidayForManyAtOnce() {
+        var all by mutableStateOf(states(people.map { it.watched }.map { w -> if (w.person.id == 3L) w.copy(person = w.person.greetOn(Holiday.CHRISTMAS, true)) else w } +
+            Watched(Person(id = 50, name = "", isGroup = true, created = 0), emptyList()), listOf(Membership(50, 3, 0), Membership(50, 5, 0)), emptyList(), today, ZoneOffset.UTC).sortedWith(byName))
+        var holiday by mutableStateOf(Holiday.CHRISTMAS)
+        fun chosen() = all.filter { holiday in it.person.greetedOn }.map { it.person.id }.toSet()
+        show("holiday") { HolidayContent(holiday, all, { id, on -> all = all.map { if (it.person.id == id) it.with { greetOn(holiday, on) } else it } }, {}) }
+        // Emil comes with Sofie; she was also chosen alone, and stays in reach after a slip.
+        rule.onNodeWithText("Emil Holm").assertDoesNotExist()
+        for (name in listOf("Mum", "Emil Holm & Sofie", "Sofie")) rule.onNodeWithText(name).performClick()
+        assertEquals(setOf(1L, 50L), chosen())
+        rule.onNodeWithText("Sofie").performClick()
+        assertEquals(setOf(1L, 3L, 50L), chosen())
+        // About one of them, so not for both.
+        holiday = Holiday.MOTHERS_DAY
+        rule.onNodeWithText("Emil Holm & Sofie").assertDoesNotExist()
+        rule.onNodeWithText("Emil Holm").performClick()
+        assertEquals(setOf(5L), chosen())
+    }
+    @Test fun goalHolidaysForSomeoneNew() {
+        var now by mutableStateOf(state(6, "Freja", emptyList()))
+        show("goal-new-holidays") { GoalContent(now, senders, emptyList(), true, GoalActions(edit = { change -> now = now.with(change) }), "DK", listOf(Holiday.CHRISTMAS, Holiday.NEW_YEAR)) }
+        rule.onNodeWithText("Christmas").performScrollTo().performClick()
+        assertEquals(setOf(Holiday.CHRISTMAS), now.person.greetedOn)
+        shot("goal-new-holidays-picked")
+        rule.onNodeWithText("More").performScrollTo().performClick()
+        rule.onNodeWithText("24 Dec").assertExists()
+    }
+    @Test fun personHoliday() {
+        var now by mutableStateOf(withOccasions(listOf(mum.with { greetOn(Holiday.CHRISTMAS, true).greetOn(Holiday.EASTER, true) }), emptyMap(), today, "DK").single())
+        show("person-holiday") { PersonContent(now, {}, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, "DK", { change -> now = now.with(change) }) }
+        rule.onNodeWithText("Easter").assertDoesNotExist()
+        rule.onNodeWithText("Christmas").performClick()
+        rule.onNodeWithText("Easter").performClick()
+        assertEquals(setOf(Holiday.CHRISTMAS), now.person.greetedOn)
     }
     @Test fun homePulledDown() {
         var updating by mutableStateOf(false)

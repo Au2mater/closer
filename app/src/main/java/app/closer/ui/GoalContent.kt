@@ -14,7 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
@@ -43,7 +45,12 @@ import app.closer.domain.MAX_GOAL_DAYS
 import app.closer.domain.PersonState
 import app.closer.domain.Counts
 import app.closer.domain.GoalMode
+import app.closer.domain.Holiday
 import app.closer.domain.Identity
+import app.closer.domain.greetOn
+import app.closer.domain.greetedOn
+import app.closer.domain.holidayChoices
+import app.closer.domain.nextText
 import app.closer.domain.IdentityKind
 import app.closer.domain.Origin
 import app.closer.domain.Person
@@ -52,6 +59,7 @@ import app.closer.domain.nameLikeness
 import app.closer.domain.on
 import app.closer.domain.plural
 import app.closer.domain.rhythms
+import java.time.LocalDate
 
 /** A gentle default for making time with someone seen every day. Our judgement. */
 private const val TOGETHER_DAYS = 30
@@ -67,13 +75,15 @@ class GoalActions(
 /** Every change is saved as it is made. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonState>, isNew: Boolean, act: GoalActions) {
+fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonState>, isNew: Boolean, act: GoalActions, region: String = "",
+    /** The holidays to offer first for someone new. */ usual: List<Holiday> = emptyList()) {
     val p = state.person
     var more by rememberSaveable { mutableStateOf(false) }
     var linking by rememberSaveable { mutableStateOf(false) }
     var forgetting by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
+    var greeting by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     val mode = p.goalMode
     val days = p.goalDays
@@ -124,8 +134,15 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 if (!state.listed && p.everyday && !state.everydayViaGroup) SwitchLine("See every day", "Nothing about ${p.name} is counted or stored", true) { act.everyday(it) }
                 SwitchLine("Also on their own", "A separate goal for ${p.name}", p.solo) { act.edit { copy(solo = it) } }
             }
-            if (!p.isGroup) SwitchLine("Birthday reminder", state.occasions.joinToString { "${it.label} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
+            if (!p.isGroup) SwitchLine("Birthday reminder", state.occasions.filter { it.holiday == null }.joinToString { "${it.label} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
                 .ifEmpty { "Add the date to ${p.name} in Contacts" }, p.remindDates) { act.edit { copy(remindDates = it) } }
+            if (isNew && usual.isNotEmpty()) Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Text("Holidays", style = MaterialTheme.typography.bodyLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (h in usual + (p.greetedOn - usual.toSet())) (h in p.greetedOn).let { on -> FilterChip(on, { act.edit { greetOn(h, !on) } }, { Text(h.label) }) }
+                    AssistChip({ greeting = true }, { Text("More") })
+                }
+            } else Line("Holidays", p.greetedOn.joinToString { it.label }.ifEmpty { "None" }, onClick = { greeting = true })
             if (!more) TextButton(onClick = { more = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("More options") }
             else {
                 if (!p.everyday && state.listed) SwitchLine("Remind me to be in touch", null, mode != GoalMode.NONE) { goal { copy(goalMode = if (it) GoalMode.MAX else GoalMode.NONE) } }
@@ -143,6 +160,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
         }
     }
 
+    if (greeting) HolidaysDialog(p, state.status.today, region, act.edit) { greeting = false }
     if (joining) AlertDialog(
         onDismissRequest = { joining = false },
         title = { Text("Who comes with ${p.name}?") },
@@ -195,6 +213,27 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
         dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
     )
 }
+
+/** On which holidays to greet someone. Every tap is saved; the dates show at once if the phone's country is not the right one. */
+@Composable
+internal fun HolidaysDialog(p: Person, today: LocalDate, region: String, onEdit: (Person.() -> Person) -> Unit, onClose: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text("Holidays") },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("Get an invitation to say hello to ${p.name} on the day.", Modifier.padding(bottom = 8.dp))
+            for (h in p.holidayChoices().sortedBy { it.next(today, region) }) {
+                val on = h in p.greetedOn
+                Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { onEdit { greetOn(h, it) } }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(on, null)
+                    Text(h.label, Modifier.weight(1f).padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                    Text(h.nextText(today, region))
+                }
+            }
+        }
+    },
+    confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

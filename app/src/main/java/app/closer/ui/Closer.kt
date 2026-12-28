@@ -28,6 +28,9 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.closer.domain.Holiday
+import app.closer.domain.greetOn
+import app.closer.domain.usualHolidays
 import app.closer.domain.warmUp
 import app.closer.notify.callIntent
 import app.closer.notify.openFirst
@@ -41,6 +44,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class PersonScreen(val id: Long) : NavKey
 @Serializable data class CalendarScreen(val id: Long, val past: Boolean) : NavKey
 @Serializable data object CalendarsScreen : NavKey
+@Serializable data object HolidaysScreen : NavKey
+@Serializable data class HolidayScreen(val holiday: Holiday) : NavKey
 @Serializable data class GoalScreen(val id: Long, val isNew: Boolean) : NavKey
 
 @Composable
@@ -58,7 +63,7 @@ fun Closer(model: MainViewModel) {
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
     LaunchedEffect(opened) {
-        opened?.let { while (stack.size > 1) stack.removeAt(stack.lastIndex); stack.add(PersonScreen(it)); model.opened.value = null }
+        opened?.let { while (stack.size > 1) stack.removeAt(stack.lastIndex); if (it != 0L) stack.add(PersonScreen(it)); model.opened.value = null }
     }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); model.message.value = null } }
 
@@ -90,13 +95,16 @@ fun Closer(model: MainViewModel) {
                     HomeContent(people?.filter { it.listed }, model.card.collectAsStateWithLifecycle().value, senders.size, setup.essentialsDone(off), setup.contacts, onAdd = ::pickContact, onOpen = { stack.add(PersonScreen(it)) },
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) },
                         updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update,
-                        act = HomeActions(message = { model.messaging(it) { ways -> openFirst(context, ways) } }, call = { open(context, callIntent(it)) },
-                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
+                        act = HomeActions(message = { to, then -> model.messaging(to, then) { ways -> openFirst(context, ways) } }, call = { phone, then -> if (open(context, callIntent(phone))) then() },
+                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, greeting = { model.greeting(it) }, skip = { o, id -> model.skipHoliday(o, id) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
                 }
                 entry<Setup> { SetupContent(rememberSetup(), off, model.beeperRead.collectAsStateWithLifecycle(true).value, onUse = model::use, onChanged = model::refresh, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back) }
                 entry<Settings> {
-                    SettingsContent(hour, model::setHour, model::export, model::import, onSetup = { stack.add(Setup) }, onBack = ::back)
+                    SettingsContent(hour, model::setHour, model::export, model::import, onSetup = { stack.add(Setup) }, onBack = ::back, onHolidays = { stack.add(HolidaysScreen) })
                 }
+                entry<HolidaysScreen> { HolidaysContent(people.orEmpty(), model.day, model.region, onOpen = { stack.add(HolidayScreen(it)) }, onBack = ::back) }
+                // Waits for the people, since who is in the list is settled when it opens.
+                entry<HolidayScreen> { key -> people?.let { all -> HolidayContent(key.holiday, all, onGreet = { id, on -> model.edit(id) { greetOn(key.holiday, on) } }, onBack = ::back) } ?: Gone(::back) }
                 entry<Inbox> { InboxContent(senders, people.orEmpty().filterNot { it.person.isGroup }, model::link, model::ignore, onBack = ::back) }
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
@@ -104,7 +112,8 @@ fun Closer(model: MainViewModel) {
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
                             onAnswer = { plan, who -> model.answer(plan, key.id, who) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
                             onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
-                            onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back, onStay = { model.edit(key.id) { copy(climb = false) } })
+                            onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back, region = model.region, onEdit = { model.edit(key.id, it) },
+                            onStay = { model.edit(key.id) { copy(climb = false) } })
                     } ?: Gone(::back)
                 }
                 entry<CalendarScreen> { key ->
@@ -127,7 +136,8 @@ fun Closer(model: MainViewModel) {
                             deleteHistory = { model.deleteHistory(key.id) }, link = { model.link(it, key.id) }, unlink = model::unlink,
                             join = { model.join(key.id, it, ::showGroup) }, joinNew = { joining = key.id; pickContact() },
                             leave = { model.leave(key.id, it) }, open = { stack.add(PersonScreen(it)) },
-                            remove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) }, back = ::back))
+                            remove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) }, back = ::back),
+                            region = model.region, usual = usualHolidays(people.orEmpty().map { it.person }.filter { it.id != key.id }))
                     } ?: Gone(::back)
                 }
             })

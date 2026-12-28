@@ -89,6 +89,7 @@ import app.closer.domain.Plan
 import app.closer.domain.callLabel
 import app.closer.domain.chatLabel
 import app.closer.domain.aside
+import app.closer.domain.Occasion
 import app.closer.domain.near
 import app.closer.domain.note
 import app.closer.domain.plural
@@ -104,8 +105,9 @@ import kotlinx.coroutines.flow.first
 
 /** What can be done from the invitation. */
 class HomeActions(
-    val message: (ChatWith) -> Unit = {}, val call: (String) -> Unit = {}, val plan: (Long) -> Unit = {},
-    val answer: (Plan, Long, List<Long>?) -> Unit = { _, _, _ -> }, val notToday: (Long) -> Unit = {}, val closed: (Long) -> Unit = {}, val shown: (Long) -> Unit = {},
+    /** What comes last is done once the other app opened. */
+    val message: (ChatWith, () -> Unit) -> Unit = { _, _ -> }, val call: (String, () -> Unit) -> Unit = { _, _ -> }, val plan: (Long) -> Unit = {},
+    val answer: (Plan, Long, List<Long>?) -> Unit = { _, _, _ -> }, val notToday: (Long) -> Unit = {}, val greeting: (Long) -> Unit = {}, val skip: (Occasion, Long) -> Unit = { _, _ -> }, val closed: (Long) -> Unit = {}, val shown: (Long) -> Unit = {},
 )
 
 /** One person to say hello to, and below everyone in their own place. No days here: they are a prompt, not a measure. */
@@ -193,9 +195,14 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                         RingAvatar(s, faceSize(), onField = true, closed = { close.value })
                         Text(s.person.name, Modifier.padding(top = 20.dp, bottom = 40.dp).semantics { contentDescription = s.spoken() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     }
-                    is Card.Congratulate -> Someone(card.state, if (card.occasion.named) card.occasion.title() else "It's ${card.occasion.title()}", null, onOpen) {
-                        // For a group, whoever has the birthday.
-                        Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act)
+                    is Card.Congratulate -> {
+                        val holiday = card.occasion.holiday != null
+                        Someone(card.state, card.occasion.headline() + if (holiday) "?" else "", null, onOpen) {
+                            // For a group, whoever has the birthday.
+                            Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act, greeting = card.occasion.person.id.takeIf { holiday })
+                        }
+                        // There can be others to greet, who should not have to wait behind this one.
+                        if (holiday) NotToday(ink) { declined = true; act.skip(card.occasion, card.state.person.id) }
                     }
                     is Card.Confirm -> {
                         val s = card.state
@@ -211,7 +218,7 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                         // A goal of calls or visits already says what to do.
                         val step = card.state.step().takeIf { card.state.person.counts == Counts.ANY }
                         Someone(card.state, card.state.person.reminderTitle() + "?", if (card.state.waiting) "They wrote last" else step?.aside(), onOpen) { Hello(card.state, act, plan = step?.kind == Kind.MEET) }
-                        TextButton({ declined = true; act.notToday(card.state.person.id) }, Modifier.padding(bottom = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = ink)) { Text("Not today") }
+                        NotToday(ink) { declined = true; act.notToday(card.state.person.id) }
                     }
                     Card.Quiet -> Text("Nothing for today", Modifier.padding(top = 64.dp, bottom = 36.dp).semantics { heading(); if (declined) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall)
                 }
@@ -220,6 +227,10 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
         }
     }
 }
+
+@Composable
+private fun NotToday(ink: androidx.compose.ui.graphics.Color, onClick: () -> Unit) =
+    TextButton(onClick, Modifier.padding(bottom = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = ink)) { Text("Not today") }
 
 private val FIELD_GAP = 16.dp
 
@@ -240,17 +251,20 @@ private fun Someone(state: PersonState, title: String, sub: String?, onOpen: (Lo
     FlowRow(Modifier.padding(top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), content = buttons)
 }
 
-/** Writing first and calling next to it, unless the goal asks for a call or a visit. */
+/** Writing first and calling next to it, unless the goal asks for a call or a visit. A holiday greeting asks for neither; [greeting] is whom it is for. */
 @Composable
-private fun Hello(state: PersonState, act: HomeActions, plan: Boolean = false) {
+private fun Hello(state: PersonState, act: HomeActions, greeting: Long? = null, plan: Boolean = false) {
+    val opened = { if (greeting != null) act.greeting(greeting) }
+    val visit = state.person.counts == Counts.VISITS && greeting == null
+    val writeFirst = state.writeFirst || greeting != null
     val chat = state.chat.takeIf { it.possible(LocalContext.current) }
     val phone = state.lead.phone
     val ways = listOfNotNull(
-        chat?.let { state.chatLabel() to { act.message(it) } }.takeIf { state.writeFirst },
-        ("Plan" to { act.plan(state.person.id) }).takeIf { state.person.counts == Counts.VISITS },
-        phone?.let { state.callLabel() to { act.call(it) } },
-        chat?.let { state.chatLabel() to { act.message(it) } }.takeIf { !state.writeFirst && state.person.counts != Counts.VISITS },
-        ("Plan" to { act.plan(state.person.id) }).takeIf { plan && state.person.counts != Counts.VISITS },
+        chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { writeFirst },
+        ("Plan" to { act.plan(state.person.id) }).takeIf { visit },
+        phone?.let { state.callLabel() to { act.call(it, opened) } },
+        chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { !writeFirst && !visit },
+        ("Plan" to { act.plan(state.person.id) }).takeIf { plan && !visit },
     ).ifEmpty { listOf("Plan" to { act.plan(state.person.id) }) }
     ways.forEachIndexed { i, (label, go) -> if (i == 0) Strong(label, go) else Soft(label, go) }
 }

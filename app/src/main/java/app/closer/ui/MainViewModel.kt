@@ -8,12 +8,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.closer.app
 import app.closer.data.Hello
+import app.closer.data.Repository
 import app.closer.domain.Access
 import app.closer.domain.Direction
 import app.closer.domain.Entry
 import app.closer.domain.Event
 import app.closer.domain.Identity
 import app.closer.domain.Kind
+import app.closer.domain.Occasion
 import app.closer.domain.Person
 import app.closer.domain.Plan
 import app.closer.domain.Sender
@@ -54,14 +56,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = repository.dao
     private val today = MutableStateFlow(repository.today())
 
-    /** A person to show, asked for by a reminder. */
+    /** A person to show, asked for by a reminder, or 0 for the home screen. */
     val opened = MutableStateFlow<Long?>(null)
     val message = MutableStateFlow<String?>(null)
 
     /** Null while loading. */
     val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today,
-        combine(repository.agenda, repository.dates, ::Pair)) { people, memberships, events, today, (agenda, dates) ->
-        withOccasions(withPlans(states(people, memberships, events, today, app.clock.zone), agenda, app.clock.millis()), dates, today).sortedWith(byName)
+        combine(repository.agenda, repository.dates, dao.watchSettings("${Repository.SKIPPED}%"), ::Triple)) { people, memberships, events, today, (agenda, dates, skipped) ->
+        withOccasions(withPlans(states(people, memberships, events, today, app.clock.zone), agenda, app.clock.millis()), dates, today, repository.region(), repository.skipped(skipped)).sortedWith(byName)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** False while the first look at a new day is still going on, or it would invite to someone you just saw. Not for long: nobody should wait. */
@@ -74,6 +76,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null as Card?)
     fun notToday(id: Long) = run { repository.notToday(id); Reminders(app).cancel(id) }
+    fun skipHoliday(o: Occasion, id: Long) = run { repository.skipHoliday(o, id); Reminders(app).cancel(id); clearAnswered() }
+    fun greeting(id: Long) = run { repository.greeting(id); clearAnswered() }
+    val day get() = repository.today()
+    val region get() = repository.region()
     fun shown(id: Long) = run { repository.shown(id) }
     fun closed(id: Long) = run { repository.closed(id) }
 
@@ -99,9 +105,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Whom to ask about: "Did you say hello?" */
     val hello = MutableStateFlow<Hello?>(null)
     private var writing: Job? = null
-    /** Opens the chat, if there is a way to. */
-    fun messaging(to: ChatWith, open: (List<Intent>) -> Boolean) {
-        if (writing?.isActive != true) writing = run { if (open(withContext(Dispatchers.IO) { to.ways(app) })) repository.messaging(to.id) }
+    /** Opens the chat, if there is a way to, and [then] does the rest. */
+    fun messaging(to: ChatWith, then: () -> Unit = {}, open: (List<Intent>) -> Boolean) {
+        if (writing?.isActive != true) writing = run { if (open(withContext(Dispatchers.IO) { to.ways(app) })) { repository.messaging(to.id); then() } }
     }
     fun saidHello(h: Hello, yes: Boolean) {
         hello.value = null

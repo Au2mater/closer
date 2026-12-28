@@ -1,6 +1,7 @@
 package app.closer.notify
 
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -18,7 +19,11 @@ import app.closer.app
 import app.closer.data.Repository
 import app.closer.data.has
 import app.closer.domain.Counts
+import app.closer.domain.Holiday
 import app.closer.domain.Kind
+import app.closer.domain.joinPeople
+import app.closer.domain.key
+import app.closer.domain.toGreet
 import app.closer.domain.MAX_REMINDERS
 import app.closer.domain.REPEAT_REMINDER_DAYS
 import app.closer.domain.Occasion
@@ -35,6 +40,7 @@ import app.closer.domain.reminderTitle
 import app.closer.domain.shouldNotify
 import app.closer.domain.shortDate
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.ZoneId
 
 const val EXTRA_PERSON = "person"
@@ -46,6 +52,8 @@ private const val MET = "app.closer.MET"
 private const val SHOWN = "occasion."
 /** Marks who was reminded of today. */
 private const val REMINDED = "reminded."
+/** Stands for no one person: a reminder about several. */
+private const val EVERYONE = 0
 private const val EXTRA_KEY = "key"
 private const val EXTRA_TIME = "time"
 private const val EXTRA_WITH = "with"
@@ -54,11 +62,12 @@ private const val IMMUTABLE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG
 class Reminders(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
 
-    /** Birthdays and other dates that are today, each mentioned once. */
+    /** Birthdays, other dates and holidays that are today, each mentioned once. */
     suspend fun occasions(repository: Repository, zone: ZoneId) {
         val today = repository.today().toEpochDay()
         val states = repository.states()
-        for (o in states.filter { !it.person.isGroup }.flatMap { it.occasions }) if (o.remind && o.date.toEpochDay() == today) {
+        greetings(repository, states, today, zone)
+        for (o in states.filter { !it.person.isGroup }.flatMap { it.occasions }) if (o.holiday == null && o.remind && o.date.toEpochDay() == today) {
             val key = "$SHOWN${o.person.id}.${o.label}"
             val state = states.first { it.person.id == o.person.id }
             if (repository.dao.setting(key) != today && show(o, state, zone)) {
@@ -68,6 +77,23 @@ class Reminders(private val context: Context) {
             }
         }
         repository.dao.pruneSettings("$SHOWN%", today)
+    }
+
+    /** One for each holiday that is today, however many people it is about. */
+    private suspend fun greetings(repository: Repository, states: List<PersonState>, today: Long, zone: ZoneId) {
+        for ((holiday, people) in toGreet(states)) {
+            fun mark(s: PersonState) = "$SHOWN${s.person.id}.${holiday.key}"
+            if (people.all { repository.dao.setting(mark(it)) == today }) continue
+            // Someone can have been chosen since the last one, which this one then replaces.
+            val shown = if (people.size == 1) show(people.single().near!!, people.single(), zone) else show(holiday, people, zone)
+            if (!shown) continue
+            for (s in people) {
+                repository.dao.put(Setting(mark(s), today))
+                cancel(s.person.id); s.groups.forEach { cancel(it.id) }
+                if (people.size > 1) manager.cancel(holiday.key, s.person.id.toInt())
+            }
+            if (people.size == 1) manager.cancel(holiday.key, EVERYONE)
+        }
     }
 
     /**
@@ -89,8 +115,8 @@ class Reminders(private val context: Context) {
             if (!keep(state, zone)) continue
             // A plan that came and went since the last reminder is something new to ask about.
             val news = state.toConfirm != null && state.toConfirm.date.toEpochDay() > (p.lastNotified ?: 0) && (p.snoozeUntil ?: 0) <= today
-            // One reminder about someone is enough for a day.
-            if (!news && state.near?.date?.toEpochDay() == today) continue
+            // One reminder about someone is enough for a day, also once the greeting is done.
+            if (!news && (state.near?.date?.toEpochDay() == today || state.greetingDone)) continue
             if (news || shouldNotify(p, state.status, zone)) {
                 // A question about a plan is no new start: nobody was in touch as far as we know.
                 val number = if (news) nextReminder(p, state.status).coerceAtMost(MAX_REMINDERS) else nextReminder(p, state.status)
@@ -106,13 +132,25 @@ class Reminders(private val context: Context) {
     private fun keep(state: PersonState, zone: ZoneId) = state.listed && (state.planned == null || state.toConfirm != null) && keepReminder(state.person, state.status, zone)
 
     fun cancel(personId: Long) = manager.cancel(personId.toInt())
+    /** Also the one for a holiday. */
+    fun cancelAbout(personId: Long) { for (n in manager.activeNotifications) if (n.id == personId.toInt()) manager.cancel(n.tag, n.id) }
     fun cancelAll() = manager.cancelAll()
 
     /** Takes down reminders that contact has answered since, without posting new ones. */
     suspend fun clearAnswered(repository: Repository, zone: ZoneId) {
         val shown = manager.activeNotifications.ifEmpty { return }
         val states = repository.states().associateBy { it.person.id }
+        val greet = toGreet(states.values.toList())
         for (n in shown) {
+            val holiday = Holiday.entries.firstOrNull { it.key == n.tag }
+            if (holiday != null) {
+                val left = greet[holiday].orEmpty()
+                if (n.id == EVERYONE && left.isNotEmpty()) {
+                    // Without those who were greeted meanwhile.
+                    if (n.notification.extras.getString(Notification.EXTRA_TEXT) != names(left)) show(holiday, left, zone)
+                } else if (left.none { it.person.id.toInt() == n.id }) manager.cancel(n.tag, n.id)
+                continue
+            }
             val state = states[n.id.toLong()]
             val stays = when {
                 state == null -> false
@@ -137,11 +175,23 @@ class Reminders(private val context: Context) {
     /** A birthday or other date, on the day and gone after it. */
     private fun show(o: Occasion, state: PersonState, zone: ZoneId): Boolean {
         if (!ready()) return false
-        val midnight = o.date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val b = builder(if (o.named) o.title() else "It's ${o.title()}", o.person.id).setTimeoutAfter((midnight - context.app.clock.millis()).coerceAtLeast(1))
-        state.phone?.let { b.addAction(0, "Call", PendingIntent.getActivity(context, o.person.id.toInt(), callIntent(it), IMMUTABLE)) }
-        return post(o.label, o.person.id, b)
+        val id = o.person.id
+        val b = builder(o.headline(), id).untilMidnight(o.date, zone)
+        val chat = state.chat.takeIf { o.holiday != null && it.possible(context) }
+        chat?.let { b.addAction(0, state.chatLabel(), PendingIntent.getActivity(context, id.toInt(), MessageActivity.intent(context, id, it), IMMUTABLE)) }
+        state.lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id.toInt(), if (o.holiday != null) MessageActivity.call(context, id, it) else callIntent(it), IMMUTABLE)) }
+        return post(o.key, id, b)
     }
+
+    /** A holiday with several people to greet. It opens the home screen, which goes through them one by one. */
+    private fun show(holiday: Holiday, people: List<PersonState>, zone: ZoneId): Boolean {
+        if (!ready()) return false
+        return post(holiday.key, EVERYONE.toLong(), builder("It's ${holiday.label}", EVERYONE.toLong()).setContentText(names(people)).setOnlyAlertOnce(true).untilMidnight(people.first().status.today, zone))
+    }
+    private fun names(people: List<PersonState>) = "Say hello to ${joinPeople(people)}"
+
+    private fun NotificationCompat.Builder.untilMidnight(day: LocalDate, zone: ZoneId) =
+        setTimeoutAfter((day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - context.app.clock.millis()).coerceAtLeast(1))
 
     private fun ready(): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && !context.has(POST_NOTIFICATIONS) || !manager.areNotificationsEnabled()) return false

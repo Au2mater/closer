@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFrom(intent: Intent) {
-        val id = intent.getLongExtra(EXTRA_PERSON, 0)
-        if (id != 0L) model.opened.value = id
+        // Zero is the home screen.
+        if (intent.hasExtra(EXTRA_PERSON)) model.opened.value = intent.getLongExtra(EXTRA_PERSON, 0)
     }
 }

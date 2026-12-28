@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "21756c09e7bca3530babff18957b38b7",
+    "identityHash": "6c25156b27f0199f35a8d49893b40216",
     "entities": [
       {
         "tableName": "person",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `contactId` INTEGER NOT NULL, `lookupKey` TEXT NOT NULL, `name` TEXT NOT NULL, `photoUri` TEXT, `goalMode` TEXT NOT NULL, `goalDays` INTEGER NOT NULL, `counts` TEXT NOT NULL, `countIncoming` INTEGER NOT NULL, `snoozeUntil` INTEGER, `lastNotified` INTEGER, `reminders` INTEGER NOT NULL DEFAULT 0, `paused` INTEGER NOT NULL DEFAULT 0, `created` INTEGER NOT NULL, `everydaySince` INTEGER, `seenUntil` INTEGER, `togetherDays` INTEGER NOT NULL DEFAULT 0, `isGroup` INTEGER NOT NULL DEFAULT 0, `oneForAll` INTEGER NOT NULL DEFAULT 1, `solo` INTEGER NOT NULL DEFAULT 0, `remindDates` INTEGER NOT NULL DEFAULT 1, `climb` INTEGER NOT NULL DEFAULT 1)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `contactId` INTEGER NOT NULL, `lookupKey` TEXT NOT NULL, `name` TEXT NOT NULL, `photoUri` TEXT, `goalMode` TEXT NOT NULL, `goalDays` INTEGER NOT NULL, `counts` TEXT NOT NULL, `countIncoming` INTEGER NOT NULL, `snoozeUntil` INTEGER, `lastNotified` INTEGER, `reminders` INTEGER NOT NULL DEFAULT 0, `paused` INTEGER NOT NULL DEFAULT 0, `created` INTEGER NOT NULL, `everydaySince` INTEGER, `seenUntil` INTEGER, `togetherDays` INTEGER NOT NULL DEFAULT 0, `isGroup` INTEGER NOT NULL DEFAULT 0, `oneForAll` INTEGER NOT NULL DEFAULT 1, `solo` INTEGER NOT NULL DEFAULT 0, `remindDates` INTEGER NOT NULL DEFAULT 1, `holidays` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -137,11 +137,11 @@
             "defaultValue": "1"
           },
           {
-            "fieldPath": "climb",
-            "columnName": "climb",
-            "affinity": "INTEGER",
+            "fieldPath": "holidays",
+            "columnName": "holidays",
+            "affinity": "TEXT",
             "notNull": true,
-            "defaultValue": "1"
+            "defaultValue": "''"
           }
         ],
         "primaryKey": {
@@ -570,7 +570,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '21756c09e7bca3530babff18957b38b7')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6c25156b27f0199f35a8d49893b40216')"
     ]
   }
 }

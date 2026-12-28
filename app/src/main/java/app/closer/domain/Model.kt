@@ -83,6 +83,8 @@ data class Person(
     @ColumnInfo(defaultValue = "0") val solo: Boolean = false,
     /** Whether to remind of their birthday and other dates on the contact card, on the day. */
     @ColumnInfo(defaultValue = "1") val remindDates: Boolean = true,
+    /** On which holidays to invite the user to greet them, by name and with commas between. See [greetedOn]. */
+    @ColumnInfo(defaultValue = "") val holidays: String = "",
     /** Whether to suggest a next small step on the ladder. Off once the user said that it is fine as it is. */
     @ColumnInfo(defaultValue = "1") val climb: Boolean = true,
 ) {

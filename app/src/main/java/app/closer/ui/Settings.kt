@@ -33,7 +33,7 @@ import app.closer.domain.nameLikeness
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, onImport: (Uri) -> Unit, onSetup: () -> Unit, onBack: () -> Unit) {
+fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, onImport: (Uri) -> Unit, onSetup: () -> Unit, onBack: () -> Unit, onHolidays: () -> Unit = {}) {
     var restoring by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -45,6 +45,7 @@ fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, o
                 Stepper("%02d:00".format(hour), "Earlier", "Later",
                     if (hour > 0) ({ onHour(hour - 1) }) else null, if (hour < 23) ({ onHour(hour + 1) }) else null)
             }
+            Line("Holidays", "Whom to greet, and when", onClick = onHolidays)
             Line("Access", onClick = onSetup)
             Line("Back up", onClick = { export.launch("closer-backup.json") })
             Line("Restore", onClick = { restoring = true })

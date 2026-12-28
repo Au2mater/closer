@@ -63,6 +63,7 @@ import app.closer.domain.Event
 import app.closer.domain.GoalMode
 import app.closer.domain.Kind
 import app.closer.domain.Person
+import app.closer.domain.shownOccasions
 import app.closer.domain.callLabel
 import app.closer.domain.chatLabel
 import app.closer.domain.date
@@ -105,6 +106,7 @@ fun PersonContent(
     state: PersonState, onMessage: (ChatWith) -> Unit, warmUp: Person?, onOpen: (Long) -> Unit, onPause: (Boolean) -> Unit, onRelax: () -> Unit,
     onAnswer: (Plan, List<Long>?) -> Unit, onNotThem: (Plan) -> Unit, onPlan: () -> Unit, onFromCalendar: () -> Unit,
     onLog: (Kind, LocalDate, List<Long>) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit,
+    region: String = "", onEdit: (Person.() -> Person) -> Unit = {},
     onStay: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -122,6 +124,7 @@ fun PersonContent(
     val history = remember(state) { state.history() }
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     var checking by rememberSaveable { mutableStateOf<String?>(null) }
     val chat = state.chat.takeIf { it.possible(context) }
     val write = chat != null && state.writeFirst
@@ -170,9 +173,8 @@ fun PersonContent(
                     Text(shortDate(n.date, s.today), color = MaterialTheme.colorScheme.primary)
                 }
             }
-            // For a group only whoever is next, so a large one stays short.
-            items(if (state.person.isGroup) state.occasions.take(1) else state.occasions, key = { "o${it.person.id}${it.label}${it.date}" }) { o ->
-                Line(if (state.person.isGroup) o.title() else o.label) {
+            items(state.shownOccasions(), key = { "o${it.person.id}${it.label}${it.date}" }) { o ->
+                Line(if (o.person.id != state.person.id) o.title() else o.label, onClick = if (o.holiday != null && o.person.id == state.person.id) ({ choosing = true }) else null) {
                     Text(o.on(s.today), color = if (o.date == s.today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -221,6 +223,7 @@ fun PersonContent(
             dismissButton = { if (step != null) TextButton(onClick = go(onStay)) { Text("Fine as it is") } },
         )
     }
+    if (choosing) HolidaysDialog(state.person, s.today, region, onEdit) { choosing = false }
     if (asking) state.toConfirm?.let { p ->
         var absent by rememberSaveable { mutableStateOf(emptyList<Long>()) }
         val present = p.with.map { it.id } - absent.toSet()
@@ -318,8 +321,9 @@ fun HelloDialog(name: String, onAnswer: (Boolean) -> Unit) = AlertDialog(
     dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text("Not yet") } },
 )
 
-fun open(context: Context, intent: Intent) = try { context.startActivity(intent) }
-    catch (e: ActivityNotFoundException) { Toast.makeText(context, "No app on this phone can do that.", Toast.LENGTH_LONG).show() }
+/** Whether there was an app for it. */
+fun open(context: Context, intent: Intent): Boolean = try { context.startActivity(intent); true }
+    catch (e: ActivityNotFoundException) { Toast.makeText(context, "No app on this phone can do that.", Toast.LENGTH_LONG).show(); false }
 
 @Composable
 private fun WhoWasThere(people: List<Person>, absent: List<Long>, modifier: Modifier = Modifier, onChange: (List<Long>) -> Unit) = FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

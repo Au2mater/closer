@@ -25,6 +25,9 @@ import app.closer.domain.Person
 import app.closer.domain.Seen
 import app.closer.domain.Sender
 import app.closer.domain.Setting
+import app.closer.domain.greetAlso
+import app.closer.domain.greetOn
+import app.closer.domain.greetedOn
 import app.closer.domain.Stage
 import app.closer.domain.Sighting
 import app.closer.domain.Watched
@@ -35,10 +38,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class, Membership::class],
-    version = 8,
+    version = 9,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class), AutoMigration(from = 5, to = 6),
-        AutoMigration(from = 6, to = 7, spec = NoAverageGoals::class), AutoMigration(from = 7, to = 8)],
+        AutoMigration(from = 6, to = 7, spec = NoAverageGoals::class), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): CloserDao
@@ -118,6 +121,12 @@ abstract class CloserDao {
         if (now.none { it.personId == first }) edit(first) {
             copy(paused = false, everydaySince = null, togetherDays = 0, seenUntil = if (everydaySince != null && everydaySince < today) today else seenUntil)
         }
+        // Greeted together from now on, except for what is about one of them.
+        for (member in listOf(first, second)) if (now.none { it.personId == member }) person(member)?.let { m ->
+            val shared = m.greetedOn.filter { !it.personal }
+            edit(id) { shared.fold(this) { g, h -> g.greetOn(h, true) } }
+            edit(member) { shared.fold(this) { p, h -> p.greetOn(h, false) } }
+        }
         for (member in listOf(first, second)) join(id, member, now, today)
         return id
     }
@@ -166,8 +175,9 @@ abstract class CloserDao {
         val g = person(groupId) ?: return
         if (g.everyday) markSeen(g, leaving, today)
         val others = memberships().filter { it.groupId != groupId }.map { it.personId }.toSet()
-        for (m in leaving) if (m.personId !in others) edit(m.personId) {
-            if (solo) this else copy(goalDays = maxOf(goalDays, g.goalDays), goalMode = if (g.goalMode == GoalMode.NONE) g.goalMode else goalMode)
+        // The holidays also for someone still in another group, as they were chosen for them too.
+        for (m in leaving) edit(m.personId) {
+            (if (solo || m.personId in others) this else copy(goalDays = maxOf(goalDays, g.goalDays), goalMode = if (g.goalMode == GoalMode.NONE) g.goalMode else goalMode)).greetAlso(g.holidays)
         }
     }
 
@@ -393,11 +403,14 @@ abstract class CloserDao {
                 moveEvents(extra.id, order.first().id)
                 moveNames(extra.id, order.first().id)
                 if (listed) edit(order.first().id) { copy(solo = true) }
+                edit(order.first().id) { greetAlso(extra.holidays) }
                 for (s in settings("calendar.%")) if (s.key.endsWith(".${extra.id}")) put(s.copy(key = s.key.removeSuffix("${extra.id}") + order.first().id))
                 moveMemberships(extra.id, order.first().id)
                 deletePerson(extra.id)
             }
         }
+        // Both of a couple can turn out to be the same person, who is then greeted as the couple was.
+        for ((g, left) in memberships().groupBy { it.groupId }) if (left.size < 2) person(g)?.let { was -> for (m in left) edit(m.personId) { greetAlso(was.holidays) } }
         dissolveSmallGroups()
         if (same.isNotEmpty()) claimSenders()
     }
@@ -431,6 +444,7 @@ abstract class CloserDao {
         pruneSettings("creating.%", Long.MAX_VALUE)
         pruneSettings("hello.%", Long.MAX_VALUE)
         pruneSettings("stage.%", Long.MAX_VALUE)
+        pruneSettings("${Repository.SKIPPED}%", Long.MAX_VALUE)
         claimSenders()
         forgetSync()
     }
