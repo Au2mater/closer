@@ -28,7 +28,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **One person, many names.** Phone numbers and names linked in the phone's Contacts are used automatically. A chat name that matches nobody shows up under *Match chat names*; matching it also credits messages already seen.
 
-**Goals.** Someone is due that many days after the last contact: weekly, every other week, monthly, every season, twice a year, or any number in between. After adding someone, *Done* leads to their page, with *Message* ready. Turn off *Remind me to be in touch*, under *Edit > More options*, to have no goal: days and history are still kept, but they are never due. Birthdays have their own switch.
+**Goals.** Someone is due that many days after the last contact: weekly, every other week, monthly, every season, twice a year, or any number of days up to a year. After adding someone, *Done* leads to their page, with *Message* ready. Turn off *Remind me to be in touch*, under *Edit > More options*, to have no goal: days and history are still kept, but they are never due. Birthdays have their own switch.
 
 **Calls, meetings and messages.** A call or a meeting lasts the whole goal, a message half of it. A message never shortens what a call gave.
 

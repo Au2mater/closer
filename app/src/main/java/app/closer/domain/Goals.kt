@@ -69,7 +69,7 @@ fun inviteTogether(p: Person, s: Status, zone: ZoneId): Boolean {
     if (since == null || p.paused || p.togetherDays <= 0) return false
     val today = s.today.toEpochDay()
     val met = s.last?.date(zone)?.toEpochDay() ?: since
-    val asked = p.lastNotified ?: since
+    val asked = p.lastNotified?.takeIf { it <= today } ?: since
     if (p.snoozeUntil != null && p.snoozeUntil > asked && met < asked) return today >= p.snoozeUntil
     return today >= maxOf(met, asked) + p.togetherDays
 }

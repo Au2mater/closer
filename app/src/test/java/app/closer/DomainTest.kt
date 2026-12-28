@@ -47,6 +47,7 @@ class DomainTest {
         assertTrue(shouldNotify(asking, s, zone))
         assertFalse(shouldNotify(asking.copy(lastNotified = d - 29), s, zone))
         assertTrue(shouldNotify(asking.copy(lastNotified = d - 30), s, zone))
+        assertTrue(shouldNotify(asking.copy(lastNotified = d + 300), s, zone))
         assertFalse(shouldNotify(asking.copy(paused = true), s, zone))
         assertFalse(shouldNotify(asking, check(asking, event(20, Kind.MEET)), zone))
         val later = asking.copy(lastNotified = d - 3, snoozeUntil = d)

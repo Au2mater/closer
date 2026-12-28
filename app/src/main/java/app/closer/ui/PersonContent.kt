@@ -57,6 +57,7 @@ import app.closer.domain.PersonState
 import app.closer.domain.Channel
 import app.closer.domain.Counts
 import app.closer.domain.Event
+import app.closer.domain.GoalMode
 import app.closer.domain.Kind
 import app.closer.domain.Person
 import app.closer.domain.callLabel
@@ -104,7 +105,7 @@ fun PersonContent(
     val phone = lead.phone
     val visits = state.person.counts == Counts.VISITS && !everyday
     // Wanting to is strongest on the day someone is added.
-    val new = !everyday && !state.person.isGroup && state.person.created == s.today.toEpochDay() && state.events.none { it.isHello && it.date(state.zone) == s.today }
+    val new = !everyday && !paused && state.person.goalMode != GoalMode.NONE && !state.person.isGroup && state.person.created == s.today.toEpochDay() && state.events.none { it.isHello && it.date(state.zone) == s.today }
     val invite = (s.isDue || new) && !visits && state.planned == null
     val history = remember(state) { state.history() }
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -166,7 +167,7 @@ fun PersonContent(
             if (state.members.isNotEmpty() && history.isNotEmpty()) item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) }
             for ((from, to, days) in history.stretches()) {
                 item(key = "$to") {
-                    Text(monthsName(from, to) + if (days.isEmpty()) " · Nothing seen" else "", Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+                    Text(monthsName(from, to) + if (days.isNotEmpty() || everyday) "" else if (state.needed > 1) " · Nothing together" else " · Nothing seen", Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(days, key = { "${it.date}" }) { d ->
