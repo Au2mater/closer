@@ -35,7 +35,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 **The next step.** *How you keep in touch* on someone's page shows where you are on the [ladder of kindness](MANIFESTO.md#the-ladder-of-kindness): how often you wrote, talked, met and did something for them, going by the last three months, or the past year for what is rarer. It is about the two of you only; nobody is compared. Now and then it suggests one small step, such as *Maybe a call?*, and the invitation on the home screen may say so too. Never an extra reminder.
 - Only with someone you are steadily in touch with, who takes part as well, and at the earliest two months after the last new step.
 - *Fine as it is* ends it for that person. *Edit > More options > Suggest a next step* turns it on again.
-- Where there is a lot already, it suggests nothing more. The page says so, and that someone else may be glad of a hello, if anyone is due.
+- Where there is a lot already, it simply suggests nothing more. How much is much is for the two of you to say, so Closer does not comment on it.
 - *Been in touch → I did something for them* is for a meal, a helping hand or a gift. It does not count as meeting up; note that as well if you did.
 - Voice notes, pictures and video calls count as messages and calls, since Closer often cannot tell them apart. Groups get suggestions only if *One of them is enough*.
 

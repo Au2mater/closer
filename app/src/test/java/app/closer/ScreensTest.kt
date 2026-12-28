@@ -70,8 +70,8 @@ class ScreensTest {
     @Composable
     private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
         warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}, onAnswer: (Plan, List<Long>?) -> Unit = { _, _ -> }, onNotThem: (Plan) -> Unit = {},
-        onStay: () -> Unit = {}, othersWait: Boolean = false) =
-        PersonContent(state, {}, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack, onStay, othersWait)
+        onStay: () -> Unit = {}) =
+        PersonContent(state, {}, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack, onStay)
 
     private fun PersonState.with(change: Person.() -> Person): PersonState = watched.person.change().let { p ->
         copy(watched = watched.copy(person = p), events = visible(p, events, zone), status = status(p, events, today, zone)) }
@@ -478,11 +478,13 @@ class ScreensTest {
         assertEquals(true, stayed)
         rule.onAllNodes(isDialog()).assertCountEquals(0)
     }
-    @Test fun personPlenty() {
-        show("person-plenty") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 2, Kind.MEET to 5, Kind.DO to 60), othersWait = true) }
+    /** Closer has no opinion on how much is much. */
+    @Test fun personWithALotIsOnlyShown() {
+        show("person-often") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 2, Kind.MEET to 5)) }
+        rule.onNodeWithText("Maybe", substring = true).assertDoesNotExist()
         rule.onNodeWithText("How you keep in touch").performClick()
-        shot("ladder-plenty")
-        rule.onNodeWithText("You see each other a lot. Good, if it suits you both. Someone else may be glad of a hello too.").assertExists()
+        shot("ladder-often")
+        rule.onNodeWithText("As far as Closer can see.").assertExists()
         rule.onNodeWithText("Fine as it is").assertDoesNotExist()
     }
     @Test fun homeStep() {

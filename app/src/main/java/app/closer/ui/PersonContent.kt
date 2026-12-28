@@ -78,8 +78,6 @@ import app.closer.domain.Often
 import app.closer.domain.explain
 import app.closer.domain.ladder
 import app.closer.domain.often
-import app.closer.domain.plenty
-import app.closer.domain.plentyText
 import app.closer.domain.rungName
 import app.closer.domain.step
 import app.closer.domain.title
@@ -107,7 +105,7 @@ fun PersonContent(
     state: PersonState, onMessage: (ChatWith) -> Unit, warmUp: Person?, onOpen: (Long) -> Unit, onPause: (Boolean) -> Unit, onRelax: () -> Unit,
     onAnswer: (Plan, List<Long>?) -> Unit, onNotThem: (Plan) -> Unit, onPlan: () -> Unit, onFromCalendar: () -> Unit,
     onLog: (Kind, LocalDate, List<Long>) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit,
-    onStay: () -> Unit = {}, othersWait: Boolean = false,
+    onStay: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val s = state.status
@@ -199,7 +197,6 @@ fun PersonContent(
         }
     }
     if (looking) {
-        val plenty = state.plenty()
         /** Closes, and does what the step says. */
         fun go(to: () -> Unit): () -> Unit = { looking = false; to() }
         val next = when (step?.kind) {
@@ -215,7 +212,7 @@ fun PersonContent(
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     for (kind in ladder.reversed()) Rung(rungName(kind), state.often(kind))
                     Text("As far as Closer can see.", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
-                    (plenty?.let { plentyText(it, othersWait) } ?: step?.explain())?.let {
+                    step?.explain()?.let {
                         Text(it, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
                     }
                 }

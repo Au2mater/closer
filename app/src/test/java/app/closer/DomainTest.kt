@@ -595,14 +595,11 @@ class DomainTest {
         assertNull(ladderOf(*(100L..300 step 14).map { event(it, Kind.TEXT, Direction.UNKNOWN) }.toTypedArray()).step())
     }
 
-    @Test fun thereIsSuchAThingAsPlenty() {
-        assertNull(ladderOf(*every(1, Kind.TEXT)).plenty())
-        assertNull(ladderOf(*every(7, Kind.CALL)).plenty())
-        assertEquals(Kind.CALL, ladderOf(*every(3, Kind.CALL)).plenty())
-        assertEquals(Kind.MEET, ladderOf(*every(7, Kind.MEET)).plenty())
+    @Test fun nothingMoreIsSuggestedWhereThereIsALot() {
+        assertEquals(Step(Kind.MEET, false), ladderOf(*every(7, Kind.CALL)).step())
+        assertNull(ladderOf(*every(3, Kind.CALL)).step())
+        assertEquals(Step(Kind.DO, false), ladderOf(*every(12, Kind.MEET)).step())
         assertNull(ladderOf(*every(7, Kind.MEET)).step())
-        assertTrue("Someone else" in plentyText(Kind.MEET, true))
-        assertFalse("Someone else" in plentyText(Kind.MEET, false))
     }
 
     @Test fun doingSomethingForThemCountsButIsNoVisit() {

@@ -104,8 +104,7 @@ fun Closer(model: MainViewModel) {
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
                             onAnswer = { plan, who -> model.answer(plan, key.id, who) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
                             onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
-                            onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back, onStay = { model.edit(key.id) { copy(climb = false) } },
-                            othersWait = people.orEmpty().any { it.listed && it.status.isDue && it.planned == null && it != p && it !in p.members })
+                            onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back, onStay = { model.edit(key.id) { copy(climb = false) } })
                     } ?: Gone(::back)
                 }
                 entry<CalendarScreen> { key ->

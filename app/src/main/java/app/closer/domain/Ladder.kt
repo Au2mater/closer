@@ -19,7 +19,7 @@ private const val RECENT_DAYS = 90
 /** A new step needs time to settle, and the other person time to answer it. */
 private const val SETTLE_DAYS = 60
 
-/** Up to here it suits many people. More can be lovely, or a strain, and it takes time from others. The higher the rung, the sooner. */
+/** From here on Closer suggests nothing more. It never says so: whether it is much is not for an app to judge. The higher the rung, the sooner. */
 private fun enough(kind: Kind) = when (kind) { Kind.TEXT -> Often.DAILY; Kind.CALL -> Often.WEEK; Kind.MEET -> Often.MONTHLY; Kind.DO -> Often.MONTH }
 
 private fun PersonState.daysAgo(kind: Kind) = events.filter { it.kind == kind }.map { DAYS.between(it.date(zone), status.today).toInt() }.filter { it in 0..365 }.distinct()
@@ -41,8 +41,7 @@ fun PersonState.often(kind: Kind): Often {
     }
 }
 
-/** The highest rung with more on it than suits many people, if there is one. */
-fun PersonState.plenty(): Kind? = if (person.paused || person.everyday) null else ladder.lastOrNull { often(it) > enough(it) }
+private fun PersonState.plenty() = ladder.any { often(it) > enough(it) }
 
 /** Something to try: a rung not used before, or the highest one once more. */
 data class Step(val kind: Kind, val again: Boolean)
@@ -53,7 +52,7 @@ data class Step(val kind: Kind, val again: Boolean)
  */
 fun PersonState.step(): Step? {
     if (!person.climb || !listed || person.paused || person.everyday || person.goalMode == GoalMode.NONE || needed > 1) return null
-    if (planned != null || toConfirm != null || ranOut(person, status) || plenty() != null) return null
+    if (planned != null || toConfirm != null || ranOut(person, status) || plenty()) return null
     if ((status.daysSince ?: return null) > maxOf(person.goalDays * 2, 30)) return null
     val top = ladder.lastOrNull { often(it) != Often.NEVER } ?: return null
     val days = daysAgo(top)
@@ -77,15 +76,10 @@ fun Step.aside() = when (kind) { Kind.CALL -> "Maybe a call this time"; Kind.MEE
 
 fun Step.explain() = when (kind) {
     Kind.TEXT -> "A small hello, for no reason at all, could be the next step."
-    Kind.CALL -> if (again) "It has been a while since you talked. Another call could be nice." else "The next small step could be a call now and then."
-    Kind.MEET -> if (again) "It has been a while since you met. Another coffee could be nice." else "The next small step could be meeting up. Once is a fine start."
-    Kind.DO -> "It could be a meal, a helping hand, or something small you thought of. Now and then is plenty."
+    Kind.CALL -> if (again) "Another call could be nice." else "The next small step could be a call now and then."
+    Kind.MEET -> if (again) "Another coffee could be nice." else "The next small step could be meeting up. Once is a fine start."
+    Kind.DO -> "It could be a meal, a helping hand, or something small you thought of."
 }
-
-/** An observation, not a warning: only the two of them know whether it is too much. */
-fun plentyText(kind: Kind, othersWait: Boolean) = when (kind) {
-    Kind.MEET -> "You see each other a lot."; Kind.DO -> "You do a lot for them."; else -> "You talk a lot."
-} + " Good, if it suits you both." + if (othersWait) " Someone else may be glad of a hello too." else ""
 
 fun rungName(kind: Kind) = when (kind) { Kind.TEXT -> "Writing"; Kind.CALL -> "Talking"; Kind.MEET -> "Meeting up"; Kind.DO -> "Doing something for them" }
 
