@@ -261,13 +261,23 @@ class DomainTest {
         assertEquals(null, choose(no, mum(69)).id)
         assertEquals(1L, choose(no, mum(70)).id)
         assertEquals(emptyMap<Long, Long>(), choose(no, mum(45, hello(-45))).aside)
-        assertEquals(day + 48, choose(no, mum(41) { copy(reminders = 0) }).aside[1L])
+        assertEquals(1L, choose(no, mum(41) { copy(reminders = 0) }).id)
+        // One of the three days, until it is time for someone who has reminders left. Also after the turn of the longest silence.
+        fun jonas(d: Long) = due(2, "Jonas", hello(-22), on = today.plusDays(d))
+        val back = choose(choose(Stage(), mum(31), jonas(31)), mum(32), jonas(32))
+        assertEquals(2L to null, back.id to back.aside[1L])
+        fun ida(d: Long) = due(3, "Ida", hello(5), on = today.plusDays(d))
+        val hard = choose(Stage(day + 30, 9, day + 30, hello = true, quiet = true), mum(31), ida(31))
+        assertEquals(1L to true, hard.id to hard.hard)
+        assertEquals(3L, choose(hard, mum(32), ida(32)).id)
+        // "In 3 days", on a question after the last reminder, is still a date.
+        assertEquals(1L, choose(Stage(), mum(3) { copy(snoozeUntil = day + 3) }).id)
     }
 
     @Test fun aClockThatWasWrongIsForgotten() {
         val day = today.toEpochDay()
         val s = choose(Stage(day + 300, 1, day + 300, aside = mapOf(2L to day + 307)), due(1, "Mum", hello(20)), due(2, "Jonas", hello(40)))
-        assertEquals(listOf(day, day), listOf(s.day, s.since)); assertEquals(day + 7, s.aside[2L])
+        assertEquals(listOf(day, day), listOf(s.day, s.since)); assertEquals(null, s.aside[2L])
     }
 
     @Test fun anOldQuestionStandsBehindAHello() {

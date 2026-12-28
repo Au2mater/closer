@@ -471,6 +471,24 @@ class RepositoryTest {
         assertEquals(null, repo.stage(repo.states()).closing)
     }
 
+    @Test fun aNewGoalEndsThePauseAndAGroupTakesItOver() = runBlocking {
+        calls = listOf(call("12345678", ago(100), 60, 2), call("87654321", ago(90), 60, 2))
+        val mum = add(1); val bo = add(2); repo.sync()
+        val day = repo.today().toEpochDay()
+        for (id in listOf(mum, bo)) { dao.edit(id) { copy(goalDays = 30, reminders = 2, lastNotified = day - 40) }; dao.put(Setting("stage.aside.$id", day + 20)) }
+        // Someone back after a pause is on the home screen, never in a reminder.
+        dailyCheck(); assertEquals(null, repo.stage(repo.states()).id); assertEquals(0, shown.size)
+        dao.edit(mum) { copy(name = "Mum") }; assertEquals(day + 20, dao.setting("stage.aside.$mum"))
+        dao.deleteSetting("stage.aside.$bo"); dailyCheck()
+        assertEquals(bo, repo.stage(repo.states()).id); assertEquals(0, shown.size)
+        val both = repo.group(mum, bo)!!
+        assertEquals(day + 20, dao.setting("stage.aside.$both"))
+        dao.edit(both) { copy(goalDays = 45, reminders = 0) }
+        assertNull(dao.setting("stage.aside.$both"))
+        nextDay(); dailyCheck()
+        assertEquals(1, shown.size)
+    }
+
     /** What the check at nine does, at whatever hour the tests run. */
     private suspend fun morningCheck() { repo.sync(); Reminders(app).occasions(repo, app.clock.zone) }
 
@@ -749,6 +767,8 @@ class RepositoryTest {
             // Bo seems to have been there too, so the page asks who was.
             assertFalse(it.actions.any { a -> a.title == "We met" })
         }
+        // But no new round of reminders: nobody was in touch yet.
+        assertEquals(2, dao.person(mum)!!.reminders)
         repo.setAbout(state(mum).toConfirm!!.entry, bo, false)
         dao.edit(mum) { copy(lastNotified = null, reminders = 0) }
         dailyCheck()

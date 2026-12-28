@@ -34,7 +34,7 @@ data class Stage(
 
     companion object {
         const val KEY = "stage."
-        private const val ASIDE = "stage.aside."
+        const val ASIDE = "stage.aside."
         private val Boolean.long get() = if (this) 1L else 0L
         fun of(rows: List<Setting>): Stage {
             val v = rows.associate { it.key to it.value }
@@ -69,9 +69,9 @@ fun chooseStage(was: Stage, states: List<PersonState>): Stage {
     val today = states.firstOrNull()?.status?.today?.toEpochDay() ?: return was
     // Around midnight one of those asking can still be in yesterday.
     if (was.day == today + 1) return was
-    // Over once they were in touch, and sooner if the goal was changed. Nothing of it can be later than that, unless the clock was wrong.
+    // Over once they were in touch. Longer than it can be now means that the reason is gone, or that the clock was wrong.
     val due = states.filter { it.status.isDue }.associateBy { it.person.id }
-    val old = was.copy(since = minOf(was.since, today), aside = was.aside.filterKeys { it in due }.mapValues { (id, until) -> minOf(until, today + due[id]!!.stepBack()) }.filterValues { it > today },
+    val old = was.copy(since = minOf(was.since, today), aside = was.aside.filter { (id, until) -> id in due && until > today && until <= today + due[id]!!.stepBack() },
         closing = was.closing?.takeIf { id -> states.any { it.person.id == id && !it.status.isDue } })
     // Whoever it was, invited or not, seen by Closer at once or only now: that was the hello for today.
     if (old.day != today || !old.hello) states.filter { it.reached() }.let { all -> all.firstOrNull { it.person.id == old.id } ?: all.firstOrNull() }?.let {
@@ -99,7 +99,9 @@ fun chooseStage(was: Stage, states: List<PersonState>): Stage {
     val pool = able.filter { it.person.id !in aside }
     // "In 3 days" is a date, whatever was said before it.
     val asked = able.firstOrNull { it.asked(today) && (it in pool || it.person.snoozeUntil == today) }
-    if ((asked == null || asked === last) && stands && !passed && !hello) return before.copy(day = today, quiet = false)
+    // Whoever came back after a pause makes room for someone who has not been asked about yet.
+    val yields = before.day != today && last != null && ranOut(last.person, last.status) && pool.any { !ranOut(it.person, it.status) }
+    if ((asked == null || asked === last) && stands && !passed && !hello && !yields) return before.copy(day = today, quiet = false)
     val hard = hello && !before.hard
     val easiest = compareBy<PersonState>({ ranOut(it.person, it.status) }, { !it.waiting }, { it.silence() }, { it.person.name.lowercase() })
     val next = asked ?: if (hard) pool.maxWithOrNull(compareBy({ it.silence() }, { it.person.name.lowercase() })) else pool.minWithOrNull(easiest)

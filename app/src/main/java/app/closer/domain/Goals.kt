@@ -107,7 +107,9 @@ fun restDays(p: Person) = p.goalDays.coerceIn(14, 60)
 fun resting(p: Person, s: Status): Boolean {
     if (!s.isDue || answered(p, s)) return false
     val today = s.today.toEpochDay()
-    return (p.snoozeUntil ?: 0) > today || p.reminders >= MAX_REMINDERS && p.lastNotified != null && today - p.lastNotified in 1..restDays(p)
+    return (p.snoozeUntil ?: 0) > today || p.reminders >= MAX_REMINDERS && p.lastNotified != null &&
+        // Asked for later, and that is now.
+        (p.snoozeUntil ?: 0) <= p.lastNotified && today - p.lastNotified in 1..restDays(p)
 }
 
 /** No contact from longer ago is kept. */

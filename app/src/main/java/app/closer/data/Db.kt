@@ -113,6 +113,7 @@ abstract class CloserDao {
         val id = insert(Person(name = "", isGroup = true, goalMode = p.goalMode, goalDays = p.goalDays, counts = p.counts, countIncoming = p.countIncoming,
             paused = p.paused, everydaySince = p.everydaySince?.let { today }, togetherDays = p.togetherDays, seenUntil = p.seenUntil,
             snoozeUntil = p.snoozeUntil, lastNotified = p.lastNotified, reminders = p.reminders, created = today))
+        setting("${Stage.ASIDE}$first")?.let { put(Setting("${Stage.ASIDE}$id", it)) }
         // Moved to the group rather than copied, so that changing the group later changes it for them too.
         if (now.none { it.personId == first }) edit(first) {
             copy(paused = false, everydaySince = null, togetherDays = 0, seenUntil = if (everydaySince != null && everydaySince < today) today else seenUntil)
@@ -366,7 +367,14 @@ abstract class CloserDao {
     }
 
     @Transaction
-    open suspend fun edit(id: Long, change: Person.() -> Person) { person(id)?.let { update(it.change()) } }
+    open suspend fun edit(id: Long, change: Person.() -> Person) {
+        val was = person(id) ?: return
+        val now = was.change()
+        update(now)
+        // A new goal starts afresh, also on the home screen.
+        fun Person.goal() = listOf(goalMode, goalDays, counts, countIncoming, oneForAll)
+        if (was.goal() != now.goal()) deleteSetting("${Stage.ASIDE}$id")
+    }
 
     @Query("UPDATE OR IGNORE event SET personId = :to WHERE personId = :from")
     abstract suspend fun moveEvents(from: Long, to: Long)

@@ -92,8 +92,9 @@ class Reminders(private val context: Context) {
             // One reminder about someone is enough for a day.
             if (!news && state.near?.date?.toEpochDay() == today) continue
             if (news || shouldNotify(p, state.status, zone)) {
-                val number = if (news) 1 else nextReminder(p, state.status)
-                if (show(state, last = !p.everyday && number >= MAX_REMINDERS)) {
+                // A question about a plan is no new start: nobody was in touch as far as we know.
+                val number = if (news) nextReminder(p, state.status).coerceAtMost(MAX_REMINDERS) else nextReminder(p, state.status)
+                if (show(state, last = !news && !p.everyday && number >= MAX_REMINDERS)) {
                     repository.dao.setNotified(p.id, today, number)
                     repository.dao.put(Setting("$REMINDED${p.id}", today))
                     return
