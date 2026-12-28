@@ -446,7 +446,7 @@ class RepositoryTest {
     private suspend fun nextDay() {
         for (w in dao.people()) dao.edit(w.person.id) { copy(lastNotified = lastNotified?.minus(1), snoozeUntil = snoozeUntil?.minus(1)) }
         for (s in dao.settings("reminded.%")) dao.put(s.copy(value = s.value - 1))
-        for (s in dao.settings("stage.%")) if (s.key in setOf("stage.day", "stage.since") || "aside" in s.key) dao.put(s.copy(value = s.value - 1))
+        for (s in dao.settings("stage.%")) if (s.key in setOf("stage.day", "stage.since", "stage.seenOn") || "aside" in s.key) dao.put(s.copy(value = s.value - 1))
         app.getSystemService(NotificationManager::class.java).cancelAll()
     }
 
@@ -458,8 +458,9 @@ class RepositoryTest {
         assertEquals(listOf("Say hello to Mum"), reminded())
         assertEquals(mum, repo.stage(repo.states()).id)
         // Asked once and still invited to, for three days. Then the other has their turn.
-        nextDay(); assertEquals(emptyList<String>(), reminded())
-        nextDay(); assertEquals(emptyList<String>(), reminded())
+        repo.shown(mum); repo.shown(mum)
+        nextDay(); assertEquals(emptyList<String>(), reminded()); repo.shown(mum)
+        nextDay(); assertEquals(emptyList<String>(), reminded()); repo.shown(mum)
         nextDay(); assertEquals(listOf("Say hello to Bo"), reminded())
         // The user asked for this one, today.
         nextDay(); dao.setSnooze(mum, repo.today().toEpochDay()); repo.notToday(bo)
@@ -469,6 +470,13 @@ class RepositoryTest {
         repo.log(mum, Kind.CALL, repo.today()); assertEquals(emptyList<String>(), reminded())
         repo.closed(mum)
         assertEquals(null, repo.stage(repo.states()).closing)
+    }
+
+    @Test fun whileCloserStaysClosedTheTurnPassesWithTheLastReminder() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2), call("87654321", ago(30), 60, 2))
+        add(1); add(2)
+        val titles = (0..8).map { if (it > 0) nextDay(); dailyCheck(); shown.singleOrNull()?.extras?.getString(Notification.EXTRA_TITLE)?.substringAfterLast(' ') }
+        assertEquals(listOf("Mum", null, null, "Mum", "Bo", null, null, "Bo", null), titles)
     }
 
     @Test fun aNewGoalEndsThePauseAndAGroupTakesItOver() = runBlocking {

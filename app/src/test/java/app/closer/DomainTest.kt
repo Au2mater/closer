@@ -161,6 +161,9 @@ class DomainTest {
     /** As the app does, and checks that asking again changes nothing. */
     private fun choose(was: Stage, vararg s: PersonState) = chooseStage(was, s.toList()).also { once -> assertEquals(once, chooseStage(once, s.toList())); assertEquals(once, Stage.of(once.rows().map { Setting(it.key, it.value) })) }
 
+    /** The same, on a day that Closer is opened. */
+    private fun open(was: Stage, vararg s: PersonState) = choose(was, *s).let { it.shown(s[0].status.today.toEpochDay()) }.also { assertEquals(it, choose(it, *s)); assertEquals(it, it.shown(s[0].status.today.toEpochDay())) }
+
     @Test fun invitesWhoeverIsEasiestAndAfterAHelloWhoeverWaitedLongest() {
         val day = today.toEpochDay()
         val jonas = due(1, "Jonas", hello(200)); val sofie = due(2, "Sofie", hello(20)); val emil = due(3, "Emil", hello(60))
@@ -184,13 +187,15 @@ class DomainTest {
         val s = arrayOf(due(1, "Mum", hello(20)), due(2, "Jonas", hello(40)))
         val no = choose(choose(Stage(), *s).notToday(s[0]), *s)
         assertEquals(Card.Quiet, card(no, s.toList()))
-        fun on(later: Long, was: Stage) = choose(was, due(1, "Mum", hello(20), on = today.plusDays(later)), due(2, "Jonas", hello(40), on = today.plusDays(later)))
+        fun on(later: Long, was: Stage) = open(was, due(1, "Mum", hello(20), on = today.plusDays(later)), due(2, "Jonas", hello(40), on = today.plusDays(later)))
         val next = on(1, no)
         assertEquals(2L to false, next.id to next.hard)
         // Nobody took it up for three days, so someone else gets their turn. By then only the first is left.
-        assertEquals(2L, on(3, on(2, next)).id)
-        assertEquals(null, on(4, on(3, next)).id)
-        assertEquals(1L, on(7, on(4, next)).id)
+        val third = on(3, on(2, next))
+        assertEquals(2L, third.id)
+        val fourth = on(4, third)
+        assertEquals(null, fourth.id)
+        assertEquals(1L, on(7, fourth).id)
     }
 
     @Test fun aMessageReceivedClosesTheRingWithoutCeremony() {
@@ -240,8 +245,8 @@ class DomainTest {
         fun mum(d: Long, vararg e: Event) = due(1, "Mum", *e, on = today.plusDays(d)) { copy(snoozeUntil = day, lastNotified = day - 3, reminders = 1) }
         fun jonas(d: Long) = due(2, "Jonas", hello(100), on = today.plusDays(d))
         // Reminders cannot be shown, so nothing marks it as done.
-        var s = choose(Stage(), mum(0, hello(120)), jonas(0))
-        for (d in 1L..2) { s = choose(s, mum(d, hello(120)), jonas(d)); assertEquals(1L, s.id) }
+        var s = open(Stage(), mum(0, hello(120)), jonas(0))
+        for (d in 1L..2) { s = open(s, mum(d, hello(120)), jonas(d)); assertEquals(1L, s.id) }
         assertEquals(2L, choose(s, mum(3, hello(120)), jonas(3)).id)
         // Answered since, and due again a round later.
         assertFalse(mum(16, hello(-1)).asked(day + 16))
@@ -252,8 +257,14 @@ class DomainTest {
         // The last reminder was on the first day, and the goal is every 30 days.
         fun mum(d: Long, vararg e: Event = arrayOf(hello(40)), change: Person.() -> Person = { this }) = due(1, "Mum", *e, on = today.plusDays(d)) { copy(goalDays = 30, reminders = 2, lastNotified = day).change() }
         var s = Stage()
-        val shown = (1L..100).filter { d -> s = choose(s, mum(d)); (card(s, listOf(mum(d))) is Card.Invite).also { if (it) assertFalse(shouldNotify(mum(d).person, mum(d).status, zone)) } }
+        val shown = (1L..100).filter { d -> s = open(s, mum(d)); (card(s, listOf(mum(d))) is Card.Invite).also { if (it) assertFalse(shouldNotify(mum(d).person, mum(d).status, zone)) } }
         assertEquals(listOf(31L, 32, 33, 64, 65, 66, 97, 98, 99), shown)
+        // Opened only now and then, they are still there: three days that were seen, not three that went by.
+        var t = Stage()
+        val rarely = setOf(35L, 50, 51, 90)
+        val seen = (1L..95).filter { d -> t = if (d in rarely) open(t, mum(d)) else choose(t, mum(d)); d in rarely && card(t, listOf(mum(d))) is Card.Invite }
+        assertEquals(listOf(35L, 50, 51, 90), seen)
+        assertEquals(1 to day + 90, t.seen to t.seenOn)
         // Behind whoever has not been asked about yet.
         assertEquals(2L, choose(Stage(), mum(40), due(2, "Jonas", hello(90), on = today.plusDays(40))).id)
         // "Not today" is as long, but not once they were in touch, and a new goal starts afresh.

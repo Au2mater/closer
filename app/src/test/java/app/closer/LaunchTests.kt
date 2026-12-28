@@ -241,6 +241,18 @@ class DidYouMeetTest : LaunchTest() {
 }
 
 @RunWith(RobolectricTestRunner::class)
+class InvitationSeenTest : LaunchTest() {
+    @Test fun openingCloserCountsAsSeeingIt() {
+        val day = app.repository.today().toEpochDay()
+        runBlocking { app.repository.dao.add(Person(name = "Sofie", created = day - 30), emptyList()) }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor(hasText("Say hello to Sofie?"))
+            eventually { runBlocking { app.repository.dao.setting("stage.seen") == 1L } }
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
 class PullDownTest : LaunchTest() {
     @Test fun pullingDownReadsWhatIsNew() {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)

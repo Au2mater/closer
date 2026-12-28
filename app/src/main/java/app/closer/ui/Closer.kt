@@ -87,7 +87,7 @@ fun Closer(model: MainViewModel) {
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) },
                         updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update,
                         act = HomeActions(message = { model.messaging(it) { ways -> openFirst(context, ways) } }, call = { open(context, callIntent(it)) },
-                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, closed = { model.closed(it) }))
+                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
                 }
                 entry<Setup> { SetupContent(rememberSetup(), off, model.beeperRead.collectAsStateWithLifecycle(true).value, onUse = model::use, onChanged = model::refresh, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back) }
                 entry<Settings> {

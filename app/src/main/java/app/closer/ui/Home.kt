@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.closer.R
 import app.closer.domain.Card
 import app.closer.domain.Counts
@@ -101,7 +102,7 @@ import kotlinx.coroutines.flow.first
 /** What can be done from the invitation. */
 class HomeActions(
     val message: (ChatWith) -> Unit = {}, val call: (String) -> Unit = {}, val plan: (Long) -> Unit = {},
-    val answer: (Plan, Long, List<Long>?) -> Unit = { _, _, _ -> }, val notToday: (Long) -> Unit = {}, val closed: (Long) -> Unit = {},
+    val answer: (Plan, Long, List<Long>?) -> Unit = { _, _, _ -> }, val notToday: (Long) -> Unit = {}, val closed: (Long) -> Unit = {}, val shown: (Long) -> Unit = {},
 )
 
 /** One person to say hello to, and below everyone in their own place. No days here: they are a prompt, not a measure. */
@@ -112,6 +113,10 @@ fun HomeContent(
     onAdd: () -> Unit, onOpen: (Long) -> Unit, onSetup: () -> Unit, onSettings: () -> Unit, onInbox: () -> Unit,
     updating: Boolean, onUpdate: () -> Unit, act: HomeActions = HomeActions(),
 ) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val invited = (card as? Card.Invite)?.state
+    // Each time it is looked at, also when Closer stayed open since yesterday.
+    if (invited != null) LaunchedEffect(invited.person.id, invited.status.today) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { act.shown(invited.person.id) } }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         floatingActionButton = {

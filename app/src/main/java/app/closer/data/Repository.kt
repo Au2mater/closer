@@ -32,6 +32,7 @@ import app.closer.domain.Stage
 import app.closer.domain.PersonState
 import app.closer.domain.chooseStage
 import app.closer.domain.notToday
+import app.closer.domain.shown
 import app.closer.domain.Watched
 import app.closer.domain.relax
 import kotlinx.coroutines.CoroutineDispatcher
@@ -257,9 +258,14 @@ class Repository(
         if (states.firstOrNull()?.status?.today != today()) was else chooseStage(was, states).also { if (it != was) dao.setStage(it) }
     }
     suspend fun notToday(id: Long) = states().firstOrNull { it.person.id == id }?.let { s -> changeStage { if (it.id == id) it.notToday(s) else it } }
+    /** The invitation was on screen. */
+    suspend fun shown(id: Long) = changeStage { if (it.id == id) it.shown(today().toEpochDay()) else it }
     /** The ring was seen to close. */
     suspend fun closed(id: Long) = changeStage { if (it.closing == id) it.copy(closing = null) else it }
-    private suspend fun changeStage(change: (Stage) -> Stage) = staging.withLock { dao.setStage(change(Stage.of(dao.settings("${Stage.KEY}%")))) }
+    private suspend fun changeStage(change: (Stage) -> Stage) = staging.withLock {
+        val was = Stage.of(dao.settings("${Stage.KEY}%"))
+        change(was).let { if (it != was) dao.setStage(it) }
+    }
 
     suspend fun group(first: Long, second: Long) = changing.withLock { dao.group(first, second, today().toEpochDay()) }
     suspend fun addMember(groupId: Long, personId: Long) = changing.withLock { dao.addMember(groupId, personId, today().toEpochDay()) }

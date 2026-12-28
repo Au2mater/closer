@@ -3,7 +3,7 @@ package app.closer.domain
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit.DAYS
 
-/** How long an invitation nobody takes up stays, before someone else gets their turn. */
+/** On how many days an invitation is seen and not taken up, before someone else gets their turn. */
 private const val STAY_DAYS = 3
 /** How long someone steps back after "Not today", or after being passed over that long. */
 private const val STEP_BACK_DAYS = 7
@@ -17,6 +17,8 @@ data class Stage(
     val day: Long = 0, val id: Long? = null,
     /** The first day of this invitation. */
     val since: Long = 0,
+    /** On how many days it was on screen, and the last of them. */
+    val seen: Int = 0, val seenOn: Long = 0,
     /** This was the turn of whoever waited longest. */
     val hard: Boolean = false,
     /** The invitation led to a hello. */
@@ -29,7 +31,7 @@ data class Stage(
     val aside: Map<Long, Long> = emptyMap(),
 ) {
     /** For the settings table. */
-    fun rows() = mapOf("day" to day, "id" to (id ?: 0), "since" to since, "hard" to hard.long, "hello" to hello.long, "quiet" to quiet.long, "closing" to (closing ?: 0))
+    fun rows() = mapOf("day" to day, "id" to (id ?: 0), "since" to since, "seen" to seen.toLong(), "seenOn" to seenOn, "hard" to hard.long, "hello" to hello.long, "quiet" to quiet.long, "closing" to (closing ?: 0))
         .mapKeys { "$KEY${it.key}" } + aside.mapKeys { "$ASIDE${it.key}" }
 
     companion object {
@@ -39,7 +41,7 @@ data class Stage(
         fun of(rows: List<Setting>): Stage {
             val v = rows.associate { it.key to it.value }
             fun get(name: String) = v["$KEY$name"] ?: 0
-            return Stage(get("day"), get("id").takeIf { it != 0L }, get("since"), get("hard") == 1L, get("hello") == 1L, get("quiet") == 1L, get("closing").takeIf { it != 0L },
+            return Stage(get("day"), get("id").takeIf { it != 0L }, get("since"), get("seen").toInt(), get("seenOn"), get("hard") == 1L, get("hello") == 1L, get("quiet") == 1L, get("closing").takeIf { it != 0L },
                 v.filterKeys { it.startsWith(ASIDE) }.mapKeys { it.key.removePrefix(ASIDE).toLong() })
         }
     }
@@ -93,7 +95,7 @@ fun chooseStage(was: Stage, states: List<PersonState>): Stage {
     }
     // Heard from them today, or written to them where a call was wanted.
     else if (last != null && (last.greeted() || !last.status.isDue && since.any { it.date(last.zone).toEpochDay() == today })) return before.copy(day = today, quiet = true)
-    val passed = before.day != today && stands && !hello && today - before.since >= STAY_DAYS
+    val passed = before.day != today && stands && !hello && before.seen >= STAY_DAYS
     val aside = if (passed) before.aside + (last!!.person.id to today + last.stepBack()) else before.aside
     val able = states.filter { it.inviting() && !it.greeted() }
     val pool = able.filter { it.person.id !in aside }
@@ -107,8 +109,11 @@ fun chooseStage(was: Stage, states: List<PersonState>): Stage {
     val next = asked ?: if (hard) pool.maxWithOrNull(compareBy({ it.silence() }, { it.person.name.lowercase() })) else pool.minWithOrNull(easiest)
     // With nobody to invite, the hello is remembered until there is.
     return if (next == null) before.copy(day = today, id = null, since = today, quiet = false, aside = aside)
-        else Stage(today, next.person.id, today, hard && asked == null, closing = before.closing, aside = aside - next.person.id)
+        else Stage(today, next.person.id, today, hard = hard && asked == null, closing = before.closing, aside = aside - next.person.id)
 }
+
+/** Seen by the user, which counts once a day. While Closer stays closed, nobody loses their turn. */
+fun Stage.shown(today: Long) = if (day != today || quiet || seenOn == today) this else copy(seen = seen + 1, seenOn = today)
 
 /** The user is not up to it today. That is an answer, and it is not asked again tomorrow. */
 fun Stage.notToday(s: PersonState) = s.status.today.toEpochDay().let { today -> copy(day = today, quiet = true, aside = aside + (s.person.id to today + s.stepBack())) }

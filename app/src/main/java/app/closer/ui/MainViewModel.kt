@@ -74,6 +74,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null as Card?)
     fun notToday(id: Long) = run { repository.notToday(id); Reminders(app).cancel(id) }
+    fun shown(id: Long) = run { repository.shown(id) }
     fun closed(id: Long) = run { repository.closed(id) }
 
     val senders = dao.watchSenders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
