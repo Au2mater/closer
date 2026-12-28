@@ -86,6 +86,24 @@ All of this is association. People who are well also find it easier to keep frie
 - Practice did: after first messaging current friends, 53% wrote to the old friend, against 31% [9, **read**; one study, 194 people].
 - This is about *lapsed* friends. It does not show why current ties slip. Difficulty remembering things at the right time is documented in ADHD [16, *summary*], where a reminder has its best case.
 
+### 6. The ladder and the circles
+
+**We assumed:** ways of being in touch form a ladder, from a message up to a meal or a helping hand. Each rung has a frequency that is comfortable, lower the higher you go. A tie warms by climbing gradually, and only a few can be at the top.
+
+**We now say:** this is a picture to think with, put together from parts that have support and parts that are our judgement. The [manifesto](../MANIFESTO.md#the-ladder-of-kindness) describes it.
+
+| Part | What supports it |
+|---|---|
+| Warm ties use more rungs, rather than swapping one for another | Closer ties tend to use more ways of communicating, while weak ties lean on one or two [28, *summary*]. Which causes which is open. |
+| Voice is above text, meeting is above both | See the table under 4 [10, 11, *summary*]. |
+| Video is above a call | Weak. In experiments, video added little beyond voice [10, *summary*]. It sits higher because it asks more, and because it is the nearest thing to meeting for people far apart. |
+| Doing something for them is at the top | Givers underestimate how much a kind act means to the other person [29, *summary*]. That it means more than a visit is our judgement. Costly gifts can feel like a debt (see 4), one reason the top rung is comfortable less often. |
+| The comfortable frequencies in the figure | Our judgement. We found no study that measures them, and they differ from person to person. |
+| One step at a time | Our judgement, meant for the climber's nerves as much as the other person's. Not a reason to wait: people expected calling an old friend to be more awkward than it was [10, *summary*]. |
+| Few at the top, more further out | Time is limited and contact concentrates on a few people [20, 21, **read**]. Three circles is a simplification, and the number of dots in the figure is not a target. |
+
+**Two ways to misread it.** That a tie on a low rung is a failure: a yearly message can be all that both want. And that kindness has to be earned in order: when someone needs help, help.
+
 ## Where an app like this can do harm
 
 - **Counting can spoil things.** Measuring enjoyable activities made people do more and enjoy them less [17, *summary*; not tested on friendship].
@@ -152,3 +170,5 @@ After three months, ask: have I had more real conversations with these people? D
 25. Shen et al. 2023, [close friends in adolescence](https://pmc.ncbi.nlm.nih.gov/articles/PMC10317501)
 26. Bruine de Bruin et al. 2019, [age, close friends and wellbeing](https://pmc.ncbi.nlm.nih.gov/articles/PMC7122684)
 27. American Friendship Project 2024, [states of American friendship](https://pmc.ncbi.nlm.nih.gov/articles/PMC11288408)
+28. Haythornthwaite 2002, [strong, weak, and latent ties](https://tisj.sitehost.iu.edu/readers/abstracts/18/18-5-Haythornthwaite.html), and an overview of [media multiplexity theory](https://en.wikipedia.org/wiki/Media_multiplexity_theory)
+29. Kumar & Epley 2022, [a little good goes an unexpectedly long way](https://pubmed.ncbi.nlm.nih.gov/35980709/)

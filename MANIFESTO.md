@@ -8,7 +8,7 @@ Losing touch is not a failure of love. Life moves, time blurs, and the longer it
 
 Closer is for people who care and lose track. It does two small things: it notices when it has been a while, and it makes the next hello easier.
 
-**We believe**
+## We believe
 
 1. **Close friendships need tending.** Being close does not keep a friendship close. Talking and doing things together does.
 2. **A small hello is enough to begin.** It is usually more welcome than we fear.
@@ -16,7 +16,33 @@ Closer is for people who care and lose track. It does two small things: it notic
 4. **You choose your people.** There is no right number of friends, no right rhythm, and time alone can be good.
 5. **Letting go is allowed.** Some ties rest, some end, and some are better at a distance.
 
-**So we promise**
+## The ladder of kindness
+
+There are many ways to be kind to someone from a distance. Some take a minute, some take a day. We think of them as rungs on a ladder.
+
+![The six rungs, from the bottom: write, send a voice note or picture, call, video call, meet up, do something for them. The higher the rung, the less often it is comfortable.](docs/ladder.svg)
+
+At the bottom is a plain message. At the top is something you do for them: cook a meal, help with a move, bring a gift you thought about. The lower rungs are light, and most people enjoy them often. The higher ones say more and ask more, of you and of them, so a little goes a long way. Dinner a few times a year is a lot of kindness. Dinner a few times a week can be too much.
+
+**What makes it warm is the mix.** If you never write, call or meet, it has gone cold. If you write often, call now and then, meet a few times a month and cook for each other a few times a year, it is very warm. New rungs come on top of the old ones and do not replace them.
+
+**Climb one step at a time.** A step is either the same thing a little more often, or the next rung once in a while.
+
+![One friendship in five stages: a card a year, writing more and sending pictures, calling, a video call and a coffee once a year, and very warm.](docs/climb.svg)
+
+If you write once a year, at the holidays, the next step is not a weekend together. It is a message in March, perhaps with a picture. Then a call. Then a coffee. Give each step time, and see if they step towards you. A ladder is climbed by two.
+
+**It is not a rule.** When someone is ill or grieving, go straight to the top and bring soup. If calling an old friend feels right, call. If you live far apart, a video call may be as high as it goes for years, and that can be plenty. Stepping down is fine too.
+
+**Nobody can be at the top with everyone.** Time and energy run out. So picture three circles around you.
+
+![Three circles around you: a small inner one with room for a few people, a middle one with room for some, and a large outer one with room for many.](docs/circles.svg)
+
+The inner circle is small, and it holds the few you climb all the way with. Each circle further out has more room and asks less of you. The outer one is not a waiting room: a hello once a year is a real tie. People move in and out as life does. The aim is not to make every tie as warm as it can be, but to keep a few very warm and let the rest be what they are.
+
+The ladder is a picture to think with. It is not a grade, for you or for them.
+
+## So we promise
 
 - To invite, never to scold. No scores, streaks, rankings or alarms.
 - To stay quiet when you need quiet.
