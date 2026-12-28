@@ -78,7 +78,7 @@ import app.closer.domain.Often
 import app.closer.domain.explain
 import app.closer.domain.ladder
 import app.closer.domain.often
-import app.closer.domain.rungName
+import app.closer.domain.rung
 import app.closer.domain.step
 import app.closer.domain.title
 import app.closer.domain.whereYouAre
@@ -210,7 +210,7 @@ fun PersonContent(
             title = { Text("You and ${state.person.name}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    for (kind in ladder.reversed()) Rung(rungName(kind), state.often(kind))
+                    for (kind in ladder.reversed()) Rung(state.rung(kind), state.often(kind))
                     Text("As far as Closer can see.", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
                     step?.explain()?.let {
                         Text(it, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)

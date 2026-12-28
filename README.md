@@ -36,7 +36,8 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 - Only with someone you are steadily in touch with, who takes part as well, and at the earliest two months after the last new step.
 - *Fine as it is* ends it for that person. *Edit > More options > Suggest a next step* turns it on again.
 - Where there is a lot already, it simply suggests nothing more. How much is much is for the two of you to say, so Closer does not comment on it.
-- *Been in touch → I did something for them* is for a meal, a helping hand or a gift. It does not count as meeting up; note that as well if you did.
+- *Been in touch → I did something for them* is for a meal, a helping hand or a gift. It counts as meeting up too.
+- What is higher up always stands in for what is below it. A day you met needs no call or message, so meeting every week also shows as talking and writing every week, and a message from them on that day does not wait for a reply. A goal of calls is met by meeting up, but not by writing.
 - Voice notes, pictures and video calls count as messages and calls, since Closer often cannot tell them apart. Groups get suggestions only if *One of them is enough*.
 
 **Together with.** People who come as a couple, a family or a circle get one row and one goal. *One of them is enough* suits couples and families; without it, only what you log for at least two of them together counts, such as a dinner or a group call, or a message you send to a small group chat with them. Everyone keeps their own history, and can also have a goal of their own.

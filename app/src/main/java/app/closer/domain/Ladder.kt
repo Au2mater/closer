@@ -9,6 +9,10 @@ import java.time.temporal.ChronoUnit.DAYS
  */
 val ladder = listOf(Kind.TEXT, Kind.CALL, Kind.MEET, Kind.DO)
 
+/** What is higher up always stands in for what is below it: whoever met has no need to call or write as well. */
+infix fun Kind.covers(other: Kind) = ladder.indexOf(this) >= ladder.indexOf(other)
+fun Iterable<Event>.highest() = maxByOrNull { ladder.indexOf(it.kind) }?.kind
+
 /** How often, from never to nearly daily. */
 enum class Often(val label: String) {
     NEVER("not in the past year"), ONCE("once or twice a year"), YEARLY("a few times a year"), MONTH("about once a month"),
@@ -22,11 +26,14 @@ private const val SETTLE_DAYS = 60
 /** From here on Closer suggests nothing more. It never says so: whether it is much is not for an app to judge. The higher the rung, the sooner. */
 private fun enough(kind: Kind) = when (kind) { Kind.TEXT -> Often.DAILY; Kind.CALL -> Often.WEEK; Kind.MEET -> Often.MONTHLY; Kind.DO -> Often.MONTH }
 
-private fun PersonState.daysAgo(kind: Kind) = events.filter { it.kind == kind }.map { DAYS.between(it.date(zone), status.today).toInt() }.filter { it in 0..365 }.distinct()
+/** The days of the past year with contact, counted back from today, and the highest rung of each. */
+private fun PersonState.days(): Map<Int, Kind> = events.groupBy { DAYS.between(it.date(zone), status.today).toInt() }.filterKeys { it in 0..365 }.mapValues { (_, same) -> same.highest()!! }
+
+/** On how many days it was this or something higher. */
+fun PersonState.often(kind: Kind) = often(days().filterValues { it covers kind }.keys)
 
 /** As it is now: what was frequent long ago, and no longer is, counts as a few times a year. */
-fun PersonState.often(kind: Kind): Often {
-    val days = daysAgo(kind)
+private fun often(days: Set<Int>): Often {
     val recent = days.count { it < RECENT_DAYS }
     val aYear = if (recent >= 3) recent * 4 else days.size.coerceAtMost(11)
     return when {
@@ -41,7 +48,7 @@ fun PersonState.often(kind: Kind): Often {
     }
 }
 
-private fun PersonState.plenty() = ladder.any { often(it) > enough(it) }
+private fun PersonState.plenty() = days().let { all -> ladder.any { kind -> often(all.filterValues { it == kind }.keys) > enough(kind) } }
 
 /** Something to try: a rung not used before, or the highest one once more. */
 data class Step(val kind: Kind, val again: Boolean)
@@ -54,8 +61,8 @@ fun PersonState.step(): Step? {
     if (!person.climb || !listed || person.paused || person.everyday || person.goalMode == GoalMode.NONE || needed > 1) return null
     if (planned != null || toConfirm != null || ranOut(person, status) || plenty()) return null
     if ((status.daysSince ?: return null) > maxOf(person.goalDays * 2, 30)) return null
-    val top = ladder.lastOrNull { often(it) != Often.NEVER } ?: return null
-    val days = daysAgo(top)
+    val top = events.filter { it.date(zone) >= historyStart(status.today) }.highest() ?: return null
+    val days = days().filterValues { it == top }.keys.ifEmpty { return null }
     if (often(top) == Often.ONCE) return Step(top, again = true).takeIf { days.min() >= SETTLE_DAYS }
     val next = ladder.getOrNull(ladder.indexOf(top) + 1) ?: return null
     // Reaching out without an answer is no reason to reach further.
@@ -83,6 +90,9 @@ fun Step.explain() = when (kind) {
 
 fun rungName(kind: Kind) = when (kind) { Kind.TEXT -> "Writing"; Kind.CALL -> "Talking"; Kind.MEET -> "Meeting up"; Kind.DO -> "Doing something for them" }
 
-/** In one line, highest rung first. */
-fun PersonState.whereYouAre() = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }.take(2)
-    .joinToString(" · ") { (kind, often) -> "${rungName(kind)} ${often.label}" }
+/** Says so where something higher is counted in. */
+fun PersonState.rung(kind: Kind) = rungName(kind) + if (kind != Kind.DO && often(ladder[ladder.indexOf(kind) + 1]) != Often.NEVER) " or more" else ""
+
+/** In one line, highest rung first. A lower one only where it adds something. */
+fun PersonState.whereYouAre() = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }.distinctBy { it.second }.take(2)
+    .joinToString(" · ") { (kind, often) -> "${rung(kind)} ${often.label}" }

@@ -95,6 +95,7 @@ All of this is association. People who are well also find it easier to keep frie
 | Part | What supports it |
 |---|---|
 | Warm ties use more rungs, rather than swapping one for another | Closer ties tend to use more ways of communicating, while weak ties lean on one or two [28, *summary*]. Which causes which is open. |
+| On a given day, a higher rung stands in for the lower ones | Our judgement, in line with the order below. |
 | Voice is above text, meeting is above both | See the table under 4 [10, 11, *summary*]. |
 | Video is above a call | Weak. In experiments, video added little beyond voice [10, *summary*]. It sits higher because it asks more, and because it is the nearest thing to meeting for people far apart. |
 | Doing something for them is at the top | Givers underestimate how much a kind act means to the other person [29, *summary*]. That it means more than a visit is our judgement. Costly gifts can feel like a debt (see 4), one reason the top rung is comfortable less often. |

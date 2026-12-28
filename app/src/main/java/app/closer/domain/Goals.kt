@@ -22,8 +22,8 @@ fun Event.date(zone: ZoneId): LocalDate = Instant.ofEpochMilli(time).atZone(zone
 
 fun Person.countsEvent(e: Event) = when (counts) {
     Counts.ANY -> e.kind != Kind.TEXT || e.direction != Direction.IN || countIncoming
-    Counts.CALLS -> e.kind != Kind.TEXT
-    Counts.VISITS -> e.kind == Kind.MEET
+    Counts.CALLS -> e.kind covers Kind.CALL
+    Counts.VISITS -> e.kind covers Kind.MEET
 }
 
 /** Calls, meetings and what was done for them last the whole goal, a message half of it. Our judgement; research gives a direction, no number. */
@@ -39,13 +39,15 @@ fun status(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Stat
         daysSince = listOfNotNull(days.firstOrNull(), p.seenUntil?.let(LocalDate::ofEpochDay)).maxOrNull()?.takeIf { !p.everyday && it >= historyStart(today) }?.let { DAYS.between(it, today).toInt().coerceAtLeast(0) },
         due = dueDate(p, counted, zone),
         today = today,
-        theyWroteLast = last?.kind == Kind.TEXT && last.direction == Direction.IN && !seenSince,
+        theyWroteLast = last?.kind == Kind.TEXT && last.direction == Direction.IN && !seenSince &&
+            // Whoever talked or met that day owes no reply.
+            counted.none { it.kind != Kind.TEXT && it.date(zone) == last.date(zone) },
     )
 }
 
 /** What may be shown and used. For someone seen every day, only the time set aside for each other since then. */
 fun visible(p: Person, events: List<Event>, zone: ZoneId) = if (p.everydaySince == null) events
-    else events.filter { it.kind == Kind.MEET && it.date(zone).toEpochDay() >= p.everydaySince }
+    else events.filter { it.kind covers Kind.MEET && it.date(zone).toEpochDay() >= p.everydaySince }
 
 /** When the contact that lasts longest runs out. */
 fun dueDate(p: Person, newestFirst: List<Event>, zone: ZoneId): LocalDate? {

@@ -98,7 +98,7 @@ fun states(all: List<Watched>, memberships: List<Membership>, events: List<Event
         val members = memberIds[w.person.id].orEmpty().mapNotNull { byId[it] }.sortedBy { it.person.name.lowercase() }
         val shown = w.person.copy(name = label(w.person))
         // A meeting with others stays theirs too, even if one of them has become everyday since.
-        val stored = members.flatMap { m -> if (m.person.everyday) byPerson[m.person.id].orEmpty().filter { it.kind == Kind.MEET } else m.events }.groupBy { it.moment }
+        val stored = members.flatMap { m -> if (m.person.everyday) byPerson[m.person.id].orEmpty().filter { it.kind covers Kind.MEET } else m.events }.groupBy { it.moment }
         val open = members.flatMap { it.events }.map { it.moment }.toSet()
         val moments = stored.filter { (moment, same) -> moment in open || same.size > 1 }
         val history = groupEvents(shown.oneForAll || shown.everyday, moments)
