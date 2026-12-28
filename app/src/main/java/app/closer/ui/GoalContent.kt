@@ -131,6 +131,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 if (!p.everyday && state.listed) SwitchLine("Remind me to be in touch", null, mode != GoalMode.NONE) { goal { copy(goalMode = if (it) GoalMode.MAX else GoalMode.NONE) } }
                 if (!p.everyday && state.listed) Segments("What counts", listOf(Counts.ANY to "Anything", Counts.CALLS to "Calls", Counts.VISITS to "Meeting up"), p.counts) { goal { copy(counts = it) } }
                 if (!p.everyday && state.listed && p.counts == Counts.ANY && state.needed == 1) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
+                if (!p.everyday && state.listed && mode != GoalMode.NONE && state.needed == 1) SwitchLine("Suggest a next step", "Now and then, such as a call when you mostly write", p.climb) { act.edit { copy(climb = it) } }
                 for (i in state.watched.identities.filter { it.origin == Origin.USER && it.kind == IdentityKind.NAME })
                     Line(i.value, i.channel.label) { IconButton(onClick = { act.unlink(i) }) { Glyph(R.drawable.ic_close, "Unlink ${i.value}") } }
                 if (p.isGroup) Line("Name", if (state.named) p.name else "Uses their names", onClick = { naming = true })

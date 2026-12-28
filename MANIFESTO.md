@@ -32,6 +32,8 @@ At the bottom is a plain message. At the top is something you do for them: cook 
 
 If you write once a year, at the holidays, the next step is not a weekend together. It is a message in March, perhaps with a picture. Then a call. Then a coffee. Give each step time, and see if they step towards you. A ladder is climbed by two.
 
+**There is too little, and there is too much.** Too little, and it goes cold. Too much, and it can wear a friendship out, or take the time that others were waiting for. In between is a lot of room, and only the two of you know where you are comfortable.
+
 **It is not a rule.** When someone is ill or grieving, go straight to the top and bring soup. If calling an old friend feels right, call. If you live far apart, a video call may be as high as it goes for years, and that can be plenty. Stepping down is fine too.
 
 **Nobody can be at the top with everyone.** Time and energy run out. So picture three circles around you.
@@ -40,7 +42,7 @@ If you write once a year, at the holidays, the next step is not a weekend togeth
 
 The inner circle is small, and it holds the few you climb all the way with. Each circle further out has more room and asks less of you. The outer one is not a waiting room: a hello once a year is a real tie. People move in and out as life does. The aim is not to make every tie as warm as it can be, but to keep a few very warm and let the rest be what they are.
 
-The ladder is a picture to think with. It is not a grade, for you or for them.
+The ladder is a picture to think with. It is not a grade, for you or for them. Closer uses it for two things: to show you where you are with someone, and now and then to suggest one small step. "Fine as it is" is always a good answer.
 
 ## So we promise
 

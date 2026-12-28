@@ -8,6 +8,7 @@ fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
 fun Event.describe(): String {
     val what = when (kind) {
+        Kind.DO -> "You did something for them"
         Kind.MEET -> "Met up"
         Kind.CALL -> when (direction) {
             Direction.OUT -> "You called"; Direction.IN -> "They called"; Direction.UNKNOWN -> "Talked"

@@ -83,16 +83,19 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.closer.R
 import app.closer.domain.Card
 import app.closer.domain.Counts
+import app.closer.domain.Kind
 import app.closer.domain.PersonState
 import app.closer.domain.Plan
 import app.closer.domain.callLabel
 import app.closer.domain.chatLabel
+import app.closer.domain.aside
 import app.closer.domain.near
 import app.closer.domain.note
 import app.closer.domain.plural
 import app.closer.domain.reminderTitle
 import app.closer.domain.shortDate
 import app.closer.domain.spoken
+import app.closer.domain.step
 import app.closer.notify.ChatWith
 import app.closer.notify.chat
 import app.closer.notify.possible
@@ -205,7 +208,9 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                         }
                     }
                     is Card.Invite -> {
-                        Someone(card.state, card.state.person.reminderTitle() + "?", "They wrote last".takeIf { card.state.waiting }, onOpen) { Hello(card.state, act) }
+                        // A goal of calls or visits already says what to do.
+                        val step = card.state.step().takeIf { card.state.person.counts == Counts.ANY }
+                        Someone(card.state, card.state.person.reminderTitle() + "?", if (card.state.waiting) "They wrote last" else step?.aside(), onOpen) { Hello(card.state, act, plan = step?.kind == Kind.MEET) }
                         TextButton({ declined = true; act.notToday(card.state.person.id) }, Modifier.padding(bottom = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = ink)) { Text("Not today") }
                     }
                     Card.Quiet -> Text("Nothing for today", Modifier.padding(top = 64.dp, bottom = 36.dp).semantics { heading(); if (declined) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall)
@@ -237,7 +242,7 @@ private fun Someone(state: PersonState, title: String, sub: String?, onOpen: (Lo
 
 /** Writing first and calling next to it, unless the goal asks for a call or a visit. */
 @Composable
-private fun Hello(state: PersonState, act: HomeActions) {
+private fun Hello(state: PersonState, act: HomeActions, plan: Boolean = false) {
     val chat = state.chat.takeIf { it.possible(LocalContext.current) }
     val phone = state.lead.phone
     val ways = listOfNotNull(
@@ -245,6 +250,7 @@ private fun Hello(state: PersonState, act: HomeActions) {
         ("Plan" to { act.plan(state.person.id) }).takeIf { state.person.counts == Counts.VISITS },
         phone?.let { state.callLabel() to { act.call(it) } },
         chat?.let { state.chatLabel() to { act.message(it) } }.takeIf { !state.writeFirst && state.person.counts != Counts.VISITS },
+        ("Plan" to { act.plan(state.person.id) }).takeIf { plan && state.person.counts != Counts.VISITS },
     ).ifEmpty { listOf("Plan" to { act.plan(state.person.id) }) }
     ways.forEachIndexed { i, (label, go) -> if (i == 0) Strong(label, go) else Soft(label, go) }
 }

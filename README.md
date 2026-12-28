@@ -30,7 +30,14 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Goals.** Someone is due that many days after the last contact: weekly, every other week, monthly, every 3 months, twice a year, or any number of days up to a year. After adding someone, *Done* leads to their page, with *Message* ready. Turn off *Remind me to be in touch*, under *Edit > More options*, to have no goal: days and history are still kept, but they are never due. Birthdays have their own switch.
 
-**Calls, meetings and messages.** A call or a meeting lasts the whole goal, a message half of it. A message never shortens what a call gave.
+**Calls, meetings and messages.** A call, a meeting or something you did for them lasts the whole goal, a message half of it. A message never shortens what a call gave.
+
+**The next step.** *How you keep in touch* on someone's page shows where you are on the [ladder of kindness](MANIFESTO.md#the-ladder-of-kindness): how often you wrote, talked, met and did something for them, going by the last three months, or the past year for what is rarer. It is about the two of you only; nobody is compared. Now and then it suggests one small step, such as *Maybe a call?*, and the invitation on the home screen may say so too. Never an extra reminder.
+- Only with someone you are steadily in touch with, who takes part as well, and at the earliest two months after the last new step.
+- *Fine as it is* ends it for that person. *Edit > More options > Suggest a next step* turns it on again.
+- Where there is a lot already, it suggests nothing more. The page says so, and that someone else may be glad of a hello, if anyone is due.
+- *Been in touch → I did something for them* is for a meal, a helping hand or a gift. It does not count as meeting up; note that as well if you did.
+- Voice notes, pictures and video calls count as messages and calls, since Closer often cannot tell them apart. Groups get suggestions only if *One of them is enough*.
 
 **Together with.** People who come as a couple, a family or a circle get one row and one goal. *One of them is enough* suits couples and families; without it, only what you log for at least two of them together counts, such as a dinner or a group call, or a message you send to a small group chat with them. Everyone keeps their own history, and can also have a goal of their own.
 
@@ -52,7 +59,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Reminders.** One person a day at most, the same one the home screen invites you to say hello to. Two per goal, at least three days apart, then no more until you are in touch or change the goal. They are left alone for one round of the goal, at least two weeks and at most two months. After that the home screen invites you to say hello again, until you saw it on three days, and with the same pause in between, after those it has not reminded you of twice yet, and without a reminder. The day after a hello they can come first, if they have waited longest. A reminder offers *Message* first and *Call* next to it, unless the goal asks for calls or meeting up. The second one offers *Less often*. *In 3 days* shows where there is room for it, and always brings one more.
 
-**History.** The last twelve months, one row a day with what mattered most: meeting, then talking, then writing. Tap a day to see the rest, or to delete what you noted. Months without contact are still there, for the whole year, but several in a row are one line. Nothing older is kept, read or can be added, so goals go up to 365 days. Someone new shows as *Nothing noted yet* until there is something. Someone without contact in that time shows as *More than a year ago*, or as *Nothing that counts* if there is something in the history that does not count toward the goal.
+**History.** The last twelve months, one row a day with what mattered most: something you did for them, then meeting, then talking, then writing. Tap a day to see the rest, or to delete what you noted. Months without contact are still there, for the whole year, but several in a row are one line. Nothing older is kept, read or can be added, so goals go up to 365 days. Someone new shows as *Nothing noted yet* until there is something. Someone without contact in that time shows as *More than a year ago*, or as *Nothing that counts* if there is something in the history that does not count toward the goal.
 
 **Updating.** Closer updates when opened and before reminders, at 9:00 and at your own hour. Pull down on the home screen to do it now.
 

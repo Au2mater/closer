@@ -543,4 +543,71 @@ class DomainTest {
         assertEquals(3, of(events.take(3), day.minusMonths(2)).size)
         assertEquals(0, of(events.takeLast(1)).size)
     }
+
+    /** Someone in the app for long, with these moments of contact. */
+    private fun ladderOf(vararg e: Event, change: Person.() -> Person = { this }): PersonState {
+        val p = person(days = 30).copy(created = today.toEpochDay() - 400).change()
+        return PersonState(Watched(p, emptyList()), e.toList(), status(p, e.toList(), today, zone), zone)
+    }
+    private fun every(days: Int, kind: Kind, until: Int = 360, direction: Direction = Direction.UNKNOWN) =
+        (1L..until step days.toLong()).map { event(it, kind, direction) }.toTypedArray()
+
+    @Test fun howOftenIsAboutNow() {
+        fun often(vararg e: Event) = ladderOf(*e).often(Kind.TEXT)
+        assertEquals(Often.NEVER, often(event(3, Kind.CALL)))
+        assertEquals(Often.ONCE, often(event(300, Kind.TEXT)))
+        assertEquals(Often.YEARLY, often(*every(60, Kind.TEXT)))
+        assertEquals(Often.MONTH, often(*every(30, Kind.TEXT)))
+        assertEquals(Often.MONTHLY, often(*every(12, Kind.TEXT)))
+        assertEquals(Often.WEEK, often(*every(7, Kind.TEXT)))
+        assertEquals(Often.WEEKLY, often(*every(3, Kind.TEXT)))
+        assertEquals(Often.DAILY, often(*every(1, Kind.TEXT)))
+        // Much of it, but long ago. And several on one day are one time.
+        assertEquals(Often.YEARLY, often(*(200L..300).map { event(it, Kind.TEXT) }.toTypedArray()))
+        assertEquals(Often.ONCE, often(event(5, Kind.TEXT), event(5, Kind.TEXT), event(5, Kind.TEXT)))
+    }
+
+    @Test fun theLadderIsClimbedOneStepAtATime() {
+        val writing = every(14, Kind.TEXT)
+        assertEquals(Step(Kind.CALL, false), ladderOf(*writing).step())
+        // Just begun with, so it settles first.
+        assertNull(ladderOf(*writing, event(10)).step())
+        assertEquals(Step(Kind.CALL, true), ladderOf(*writing, event(70)).step())
+        val calling = writing + every(40, Kind.CALL)
+        assertEquals(Step(Kind.MEET, false), ladderOf(*calling).step())
+        assertNull(ladderOf(*writing, *every(10, Kind.CALL, 50)).step())
+        assertEquals(Step(Kind.DO, false), ladderOf(*calling, *every(50, Kind.MEET)).step())
+        assertNull(ladderOf(*calling, *every(50, Kind.DO)).step())
+        // A card once a year: a hello in between.
+        assertEquals(Step(Kind.TEXT, true), ladderOf(event(100, Kind.TEXT)) { copy(goalDays = 180) }.step())
+    }
+
+    @Test fun noStepWhereItWouldBeForced() {
+        val writing = every(14, Kind.TEXT)
+        assertNull(ladderOf(*writing) { copy(climb = false) }.step())
+        assertNull(ladderOf(*writing) { copy(paused = true) }.step())
+        assertNull(ladderOf(*writing) { copy(everydaySince = 1) }.step())
+        assertNull(ladderOf(*writing) { copy(goalMode = GoalMode.NONE) }.step())
+        assertNull(ladderOf().step())
+        // They never answer.
+        assertNull(ladderOf(*every(14, Kind.TEXT, direction = Direction.OUT)).step())
+        // After a long silence a first word is enough.
+        assertNull(ladderOf(*(100L..300 step 14).map { event(it, Kind.TEXT, Direction.UNKNOWN) }.toTypedArray()).step())
+    }
+
+    @Test fun thereIsSuchAThingAsPlenty() {
+        assertNull(ladderOf(*every(1, Kind.TEXT)).plenty())
+        assertNull(ladderOf(*every(7, Kind.CALL)).plenty())
+        assertEquals(Kind.CALL, ladderOf(*every(3, Kind.CALL)).plenty())
+        assertEquals(Kind.MEET, ladderOf(*every(7, Kind.MEET)).plenty())
+        assertNull(ladderOf(*every(7, Kind.MEET)).step())
+        assertTrue("Someone else" in plentyText(Kind.MEET, true))
+        assertFalse("Someone else" in plentyText(Kind.MEET, false))
+    }
+
+    @Test fun doingSomethingForThemCountsButIsNoVisit() {
+        assertEquals(9, check(person(), event(1, Kind.DO)).daysUntilDue)
+        assertTrue(check(person(counts = Counts.VISITS), event(1, Kind.DO), event(12, Kind.MEET)).isDue)
+        assertEquals("You did something for them", Day(today, listOf(event(0, Kind.MEET), event(0, Kind.DO))).describe())
+    }
 }

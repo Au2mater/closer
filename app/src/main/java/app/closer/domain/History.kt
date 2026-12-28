@@ -3,9 +3,9 @@ package app.closer.domain
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** Everything that happened on one day, shown as what mattered most: meeting, then talking, then writing. */
+/** Everything that happened on one day, shown as what mattered most: something done for them, then meeting, then talking, then writing. */
 data class Day(val date: LocalDate, val events: List<Event>) {
-    val main = events.groupBy { it.kind }.let { it[Kind.MEET] ?: it[Kind.CALL] ?: it.getValue(Kind.TEXT) }
+    val main = events.groupBy { it.kind }.let { it[Kind.DO] ?: it[Kind.MEET] ?: it[Kind.CALL] ?: it.getValue(Kind.TEXT) }
 
     fun describe(): String {
         val ways = main.map { it.direction }.toSet() - Direction.UNKNOWN

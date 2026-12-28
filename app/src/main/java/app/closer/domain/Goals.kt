@@ -26,7 +26,7 @@ fun Person.countsEvent(e: Event) = when (counts) {
     Counts.VISITS -> e.kind == Kind.MEET
 }
 
-/** Calls and meetings last the whole goal, a message half of it. Our judgement; research gives a direction, no number. */
+/** Calls, meetings and what was done for them last the whole goal, a message half of it. Our judgement; research gives a direction, no number. */
 private fun lasts(kind: Kind, goal: Long) = if (kind == Kind.TEXT) (goal + 1) / 2 else goal
 
 fun status(p: Person, events: List<Event>, today: LocalDate, zone: ZoneId): Status {

@@ -69,8 +69,9 @@ class ScreensTest {
 
     @Composable
     private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
-        warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}, onAnswer: (Plan, List<Long>?) -> Unit = { _, _ -> }, onNotThem: (Plan) -> Unit = {}) =
-        PersonContent(state, {}, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack)
+        warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}, onAnswer: (Plan, List<Long>?) -> Unit = { _, _ -> }, onNotThem: (Plan) -> Unit = {},
+        onStay: () -> Unit = {}, othersWait: Boolean = false) =
+        PersonContent(state, {}, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack, onStay, othersWait)
 
     private fun PersonState.with(change: Person.() -> Person): PersonState = watched.person.change().let { p ->
         copy(watched = watched.copy(person = p), events = visible(p, events, zone), status = status(p, events, today, zone)) }
@@ -460,4 +461,34 @@ class ScreensTest {
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
     @Test fun personLargeText() = show("person-large") { page(mum) }
+
+    /** Every so many days for a year, starting some days ago. */
+    private fun steady(id: Long, name: String, from: Long, goal: Int, vararg every: Pair<Kind, Int>) = state(id, name, emptyList(), goal).let { s ->
+        val all = every.flatMap { (kind, n) -> (from..350 step n.toLong()).map { d -> Event(id = id * 10000 + kind.ordinal * 1000 + d, personId = id, kind = kind, channel = Channel.ANY, direction = Direction.UNKNOWN,
+            time = today.minusDays(d).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli(), source = "manual", sourceKey = "$id-$kind-$d") } }.sortedByDescending { it.time }
+        s.copy(events = all, status = status(s.person, all, today, s.zone)) }
+
+    @Test fun personNextStep() {
+        var stayed = false
+        show("person-step") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 12), onStay = { stayed = true }) }
+        rule.onNodeWithText("Maybe a call?").performClick()
+        shot("ladder-step")
+        rule.onNodeWithText("Call").assertExists()
+        rule.onNodeWithText("Fine as it is").performClick()
+        assertEquals(true, stayed)
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+    }
+    @Test fun personPlenty() {
+        show("person-plenty") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 2, Kind.MEET to 5, Kind.DO to 60), othersWait = true) }
+        rule.onNodeWithText("How you keep in touch").performClick()
+        shot("ladder-plenty")
+        rule.onNodeWithText("You see each other a lot. Good, if it suits you both. Someone else may be glad of a hello too.").assertExists()
+        rule.onNodeWithText("Fine as it is").assertDoesNotExist()
+    }
+    @Test fun homeStep() {
+        show("home-step", content = home(listOf(steady(1, "Mum", 15, 14, Kind.TEXT to 20, Kind.CALL to 30), state(3, "Sofie", listOf(2)))))
+        rule.onNodeWithText("Say hello to Mum?").assertExists()
+        rule.onNodeWithText("Maybe meet up this time").assertExists()
+        rule.onNodeWithText("Plan").assertExists()
+    }
 }

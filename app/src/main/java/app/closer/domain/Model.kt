@@ -11,7 +11,8 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNames
 
-enum class Kind { CALL, TEXT, MEET }
+/** DO is something the user did for them: a meal, a helping hand, a gift. */
+enum class Kind { CALL, TEXT, MEET, DO }
 enum class Direction { OUT, IN, UNKNOWN }
 /** Whether there is a goal to be reminded of. Backups from before version 0.22 may say AVERAGE, a kind of goal there no longer is. */
 @OptIn(ExperimentalSerializationApi::class)
@@ -82,6 +83,8 @@ data class Person(
     @ColumnInfo(defaultValue = "0") val solo: Boolean = false,
     /** Whether to remind of their birthday and other dates on the contact card, on the day. */
     @ColumnInfo(defaultValue = "1") val remindDates: Boolean = true,
+    /** Whether to suggest a next small step on the ladder. Off once the user said that it is fine as it is. */
+    @ColumnInfo(defaultValue = "1") val climb: Boolean = true,
 ) {
     val everyday get() = everydaySince != null
 }
