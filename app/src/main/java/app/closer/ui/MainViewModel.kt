@@ -156,15 +156,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val agenda = repository.agenda.asStateFlow()
     val now get() = app.clock.millis()
     fun met(e: Entry, people: Collection<Long>) = run { repository.met(e, people); clearAnswered() }
-    /** Answers "Did you meet?" for everyone in the plan, also where the same question is showing as a notification. Null is a plain no, for this page alone. */
-    fun answer(p: Plan, id: Long, who: List<Long>?) = run {
+    /** Answers "Did you meet?", or "Were you in touch?", for everyone in the plan, also where the same question is showing as a notification. Null is a plain no, for this page alone. */
+    fun answer(p: Plan, id: Long, who: List<Long>?, kind: Kind) = run {
         val all = people.value.orEmpty()
         val page = all.firstOrNull { it.person.id == id }
         val own = page?.members?.map { it.person.id }?.ifEmpty { null } ?: listOf(id)
         // Whoever was not there has answered too, and so has this page if too few of its own were.
         for (absent in if (who == null) emptyList() else p.with.map { it.id } - who.toSet()) repository.notMet(p.entry, absent)
         if (who == null || who.count { it in own } < (page?.needed ?: 1)) repository.notMet(p.entry, id)
-        if (who != null) repository.met(p.entry, who)
+        if (who != null) repository.met(p.entry, who, kind)
         val asked = (if (who == null) emptyList() else p.with.map { it.id }) + id
         for (s in all) if (s.person.id in asked || who != null && s.members.any { it.person.id in asked }) Reminders(app).cancel(s.person.id)
     }

@@ -144,7 +144,7 @@ fun card(stage: Stage, states: List<PersonState>): Card {
 /** A short line under a face, only when there is something to know. No days: the ring says enough. */
 fun PersonState.note(): String? = near.let { near ->
     if (person.paused) "Paused"
-    else if (toConfirm != null && near?.date != status.today) "Did you meet?"
+    else if (toConfirm != null && near?.date != status.today) person.askedAbout()
     else if (near != null) "${if (person.isGroup && near.person.id != person.id) near.title(near.person.name.substringBefore(' ')) else near.label}${if (near.date == status.today) "" else " · ${near.on(status.today)}"}"
     else if (planned != null && status.isDue) "Planned: ${shortDate(planned!!.date, status.today)}"
     else if (waiting) "They wrote last" else null

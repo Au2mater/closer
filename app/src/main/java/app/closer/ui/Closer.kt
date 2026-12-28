@@ -96,7 +96,7 @@ fun Closer(model: MainViewModel) {
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) },
                         updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update,
                         act = HomeActions(message = { to, then -> model.messaging(to, then) { ways -> openFirst(context, ways) } }, call = { phone, then -> if (open(context, callIntent(phone))) then() },
-                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, greeting = { model.greeting(it) }, skip = { o, id -> model.skipHoliday(o, id) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
+                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who, kind -> model.answer(plan, id, who, kind) }, notToday = { model.notToday(it) }, greeting = { model.greeting(it) }, skip = { o, id -> model.skipHoliday(o, id) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
                 }
                 entry<Setup> { SetupContent(rememberSetup(), off, model.beeperRead.collectAsStateWithLifecycle(true).value, onUse = model::use, onChanged = model::refresh, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back) }
                 entry<Settings> {
@@ -110,10 +110,10 @@ fun Closer(model: MainViewModel) {
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
                         PersonContent(p, onMessage = { model.messaging(it) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
-                            onAnswer = { plan, who -> model.answer(plan, key.id, who) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
+                            onAnswer = { plan, who, kind -> model.answer(plan, key.id, who, kind) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
                             onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
                             onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back, region = model.region, onEdit = { model.edit(key.id, it) },
-                            onStay = { model.edit(key.id) { copy(climb = false) } },
+                            onStay = { model.edit(key.id) { copy(climb = false) } }, onAfar = { model.edit(key.id) { copy(afar = true) } },
                             // Once, with the first person of all.
                             explainRing = people?.size == 1 && !p.person.everyday && !p.person.paused && p.person.created == p.status.today.toEpochDay())
                     } ?: Gone(::back)

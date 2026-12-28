@@ -97,7 +97,8 @@ fun withPlans(states: List<PersonState>, agenda: Agenda, now: Long): List<Person
             // Someone seen every day is part of many entries; only a chosen one is time set aside for them.
             (p.id in r.chosen || !p.everyday && agenda.about(r.entry, p.id) != false) && r.who.count { it in own } >= s.needed
         }.map { r -> Plan(r.entry, r.who.map { byId.getValue(it).person }.sortedBy { it.name.lowercase() }, r.entry.date(s.zone)) }
-        val met = s.events.filter { it.kind covers Kind.MEET }.maxOfOrNull { it.date(s.zone) }
+        // From afar a call is what it was about.
+        val met = s.events.filter { it.kind covers if (p.apart) Kind.CALL else Kind.MEET }.maxOfOrNull { it.date(s.zone) }
         val known = listOfNotNull(met, p.seenUntil?.let(LocalDate::ofEpochDay), p.everydaySince?.let { LocalDate.ofEpochDay(it - 1) }).maxOrNull()
         s.copy(plans = mine.filter { it.entry.end > now }.distinctBy { it.entry.series },
             toConfirm = mine.lastOrNull { it.entry.end <= now && !agenda.notMet(it.entry, p.id) }?.takeIf { known == null || it.date > known })

@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.closer.R
+import app.closer.domain.askedAbout
 import app.closer.domain.PersonState
 import app.closer.domain.Channel
 import app.closer.domain.Counts
@@ -100,20 +101,23 @@ private const val DAY = 86_400_000L
 @Composable
 fun PersonContent(
     state: PersonState, onMessage: (ChatWith) -> Unit, warmUp: Person?, onOpen: (Long) -> Unit, onPause: (Boolean) -> Unit, onRelax: () -> Unit,
-    onAnswer: (Plan, List<Long>?) -> Unit, onNotThem: (Plan) -> Unit, onPlan: () -> Unit, onFromCalendar: () -> Unit,
+    onAnswer: (Plan, List<Long>?, Kind) -> Unit, onNotThem: (Plan) -> Unit, onPlan: () -> Unit, onFromCalendar: () -> Unit,
     onLog: (Kind, LocalDate, List<Long>) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit,
     region: String = "", onEdit: (Person.() -> Person) -> Unit = {},
-    onStay: () -> Unit = {}, explainRing: Boolean = false,
+    onStay: () -> Unit = {}, onAfar: () -> Unit = {}, explainRing: Boolean = false,
 ) {
     val context = LocalContext.current
     val s = state.status
     val paused = state.person.paused
     val everyday = state.person.everyday
     var logging by rememberSaveable { mutableStateOf(false) }
+    var did by rememberSaveable { mutableStateOf(false) }
+    /** One answer is enough: nothing else is suggested in its place while the page is open. */
+    var answered by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Event?>(null) }
     val lead = state.lead
     val phone = lead.phone
-    val visits = state.person.counts == Counts.VISITS && !everyday
+    val visits = state.person.counting == Counts.VISITS && !everyday
     // Wanting to is strongest on the day someone is added.
     val new = !everyday && !paused && state.person.goalMode != GoalMode.NONE && !state.person.isGroup && state.person.created == s.today.toEpochDay() && state.events.none { it.isHello && it.date(state.zone) == s.today }
     val invite = (s.isDue || new) && !visits && state.planned == null
@@ -137,34 +141,35 @@ fun PersonContent(
                     Spacer(Modifier.height(20.dp))
                     Text(state.person.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     Text(if (paused) "Paused" else if (everyday) "See every day" else if (state.unknown) "Nothing noted yet" else s.daysSince?.let(state::lastTime)
-                        ?: when (state.person.counts) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" },
+                        ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
-                    else AssistChip(onGoal, { Text(state.goalText()) }, Modifier.padding(top = 4.dp))
+                    else AssistChip(onGoal, { Text(state.goalText() + if (state.person.apart && state.listed) " · from afar" else "") }, Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(16.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(if (phone != null && chat != null && !paused) 16.dp else 24.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Always in the same place; only the colour says which one the goal is about.
                         if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }
                         if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { open(context, callIntent(phone)) }
-                        if (!paused && (everyday || !state.person.afar)) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
+                        if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
                         Action(R.drawable.ic_check, if (everyday) "Made time" else "Been in touch") { logging = true }
                     }
                     if (explainRing) Text("The ring closes when you are in touch, and slowly opens again as time passes.", Modifier.padding(top = 24.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     // One suggestion at most.
-                    if (state.toConfirm != null) Suggestion("Did you meet ${shortDate(state.toConfirm.date, s.today).let { if (it == "Today" || it == "Yesterday") it.lowercase() else "on $it" }}?") {
+                    if (state.toConfirm != null) Suggestion(state.person.askedAbout(day = shortDate(state.toConfirm.date, s.today).let { if (it == "Today" || it == "Yesterday") it.lowercase() else "on $it" })) {
                         TextButton({ asking = true }) { Text("Answer") }
                     }
                     else if (state.planned != null) Unit
                     else if (warmUp != null) Suggestion("Hard to start?", "Saying hello to ${warmUp.name} first can make it easier.") { TextButton({ onOpen(warmUp.id) }) { Text("Go to ${warmUp.name}") } }
                     else if (goalTooTight(state.person, s)) Suggestion("Is ${every(state.person.goalDays)} too often?") { TextButton(onRelax) { Text("Try ${every(relaxedDays(state.person.goalDays))}") } }
-                    else if (step != null) Suggestion(step.title(), step.explain(state.person.afar)) {
-                        TextButton(onStay) { Text("Fine as it is") }
+                    else if (step != null && !answered) Suggestion(step.title(), step.explain(state.person.apart)) {
+                        if (step.kind == Kind.MEET) TextButton({ answered = true; onAfar() }) { Text("Not meeting up") }
+                        else TextButton(onStay) { Text("Fine as it is") }
                         when (step.kind) {
                             Kind.TEXT -> if (chat != null) TextButton({ onMessage(chat) }) { Text(state.chatLabel()) }
                             Kind.CALL -> if (phone != null) TextButton({ open(context, callIntent(phone)) }) { Text(state.callLabel()) }
                             Kind.MEET -> TextButton(onPlan) { Text("Plan") }
-                            Kind.DO -> Unit
+                            Kind.DO -> TextButton({ did = true }) { Text("I did") }
                         }
                     }
                     Spacer(Modifier.height(28.dp))
@@ -206,15 +211,18 @@ fun PersonContent(
         val present = p.with.map { it.id } - absent.toSet()
         AlertDialog(
             onDismissRequest = { asking = false },
-            title = { Text("Did you meet?") },
+            title = { Text(state.person.askedAbout()) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("${p.entry.title.ifBlank { "In your calendar" }}, ${shortDate(p.date, s.today)}")
                     if (p.with.size > 1) WhoWasThere(p.with, absent, Modifier.padding(top = 12.dp)) { absent = it }
                 }
             },
-            confirmButton = { TextButton(onClick = { asking = false; onAnswer(p, present) }, enabled = present.isNotEmpty()) { Text("We met") } },
-            dismissButton = { TextButton(onClick = { asking = false; onAnswer(p, null) }) { Text("No") } },
+            confirmButton = {
+                if (state.person.apart) TextButton(onClick = { asking = false; onAnswer(p, present, Kind.CALL) }, enabled = present.isNotEmpty()) { Text("We talked") }
+                TextButton(onClick = { asking = false; onAnswer(p, present, Kind.MEET) }, enabled = present.isNotEmpty()) { Text("We met") }
+            },
+            dismissButton = { TextButton(onClick = { asking = false; onAnswer(p, null, Kind.MEET) }) { Text("No") } },
         )
     }
     state.plans.firstOrNull { it.entry.key == checking }?.let { n ->
@@ -259,6 +267,8 @@ fun PersonContent(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
+    if (did) LogDialog(s.today, listOf(Kind.DO to "I did something for them"), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }) { kind, date, who ->
+        did = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
     if (logging) LogDialog(s.today,
         if (everyday) listOf(Kind.MEET to "We made time") else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote", Kind.DO to "I did something for them"),
         state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }

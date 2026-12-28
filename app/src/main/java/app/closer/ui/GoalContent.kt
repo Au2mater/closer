@@ -99,7 +99,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
         Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
             if (state.listed) Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (p.everyday) Text("See every day", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
-                else if (mode != GoalMode.NONE) Text(if (p.counts == Counts.VISITS) "See each other" else "Be in touch", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (mode != GoalMode.NONE) Text(if (p.counting == Counts.VISITS) "See each other" else "Be in touch", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 if (p.everyday) Text("You see each other anyway, so nothing is counted or stored.", textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -134,7 +134,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 if (!state.listed && p.everyday && !state.everydayViaGroup) SwitchLine("See every day", "Nothing about ${p.name} is counted or stored", true) { act.everyday(it) }
                 SwitchLine("Also on their own", "A separate goal for ${p.name}", p.solo) { act.edit { copy(solo = it) } }
             }
-            if (!p.everyday && state.listed) SwitchLine("Stay close from afar", "Closer won't suggest meeting up", p.afar) { act.edit { fromAfar(it) } }
+            if (!p.everyday && state.listed) SwitchLine("Stay close from afar", "Closer won't suggest meeting up", p.afar) { act.edit { copy(afar = it) } }
             if (!p.isGroup) SwitchLine("Birthday reminder", state.occasions.filter { it.holiday == null }.joinToString { "${it.label} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
                 .ifEmpty { "Add the date to ${p.name} in Contacts" }, p.remindDates) { act.edit { copy(remindDates = it) } }
             if (isNew && usual.isNotEmpty()) Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
@@ -151,8 +151,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                         if (days > 1) ({ pickDays { it - 1 } }) else null, if (days < MAX_GOAL_DAYS) ({ pickDays { it + 1 } }) else null)
                 }
                 if (!p.everyday && state.listed) SwitchLine("Remind me to be in touch", null, mode != GoalMode.NONE) { goal { copy(goalMode = if (it) GoalMode.MAX else GoalMode.NONE) } }
-                if (!p.everyday && state.listed) Segments("What counts", listOfNotNull(Counts.ANY to "Anything", Counts.CALLS to "Calls", (Counts.VISITS to "Meeting up").takeIf { !p.afar }), p.counts) { goal { copy(counts = it) } }
-                if (!p.everyday && state.listed && p.counts == Counts.ANY && state.needed == 1) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
+                if (!p.everyday && state.listed) Segments("What counts", listOfNotNull(Counts.ANY to "Anything", Counts.CALLS to "Calls", (Counts.VISITS to "Meeting up").takeIf { !p.afar }), p.counting) { goal { copy(counts = it) } }
+                if (!p.everyday && state.listed && p.counting == Counts.ANY && state.needed == 1) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
                 if (!p.everyday && state.listed && mode != GoalMode.NONE && state.needed == 1) SwitchLine("Suggest a next step", "Now and then, such as a call when you mostly write", p.climb) { act.edit { copy(climb = it) } }
                 for (i in state.watched.identities.filter { it.origin == Origin.USER && it.kind == IdentityKind.NAME })
                     Line(i.value, i.channel.label) { IconButton(onClick = { act.unlink(i) }) { Glyph(R.drawable.ic_close, "Unlink ${i.value}") } }

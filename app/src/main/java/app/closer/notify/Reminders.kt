@@ -18,6 +18,7 @@ import app.closer.R
 import app.closer.app
 import app.closer.data.Repository
 import app.closer.data.has
+import app.closer.domain.askedAbout
 import app.closer.domain.Counts
 import app.closer.domain.Holiday
 import app.closer.domain.Kind
@@ -48,6 +49,7 @@ private const val SNOOZE = "app.closer.SNOOZE"
 private const val RELAX = "app.closer.RELAX"
 private const val DONE = "app.closer.DONE"
 private const val MET = "app.closer.MET"
+private const val TALKED = "app.closer.TALKED"
 /** Marks the dates already mentioned today. */
 private const val SHOWN = "occasion."
 /** Marks who was reminded of today. */
@@ -56,6 +58,8 @@ private const val REMINDED = "reminded."
 private const val EVERYONE = 0
 private const val EXTRA_KEY = "key"
 private const val EXTRA_TIME = "time"
+private const val EXTRA_SERIES = "series"
+private const val EXTRA_BEGIN = "begin"
 private const val EXTRA_WITH = "with"
 private const val IMMUTABLE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -208,19 +212,22 @@ class Reminders(private val context: Context) {
         val id = p.id.toInt()
         val asked = state.toConfirm
         fun action(name: String) = PendingIntent.getBroadcast(context, id, Intent(context, ReminderActions::class.java).setAction(name).putExtra(EXTRA_PERSON, p.id).apply {
-            if (asked != null) putExtra(EXTRA_KEY, asked.entry.key).putExtra(EXTRA_TIME, asked.entry.metAt(state.zone)).putExtra(EXTRA_WITH, asked.with.map { it.id }.toLongArray())
+            if (asked != null) putExtra(EXTRA_KEY, asked.entry.key).putExtra(EXTRA_TIME, asked.entry.metAt(state.zone)).putExtra(EXTRA_SERIES, asked.entry.series).putExtra(EXTRA_BEGIN, asked.entry.begin).putExtra(EXTRA_WITH, asked.with.map { it.id }.toLongArray())
         }, IMMUTABLE)
 
         val text = listOfNotNull(asked?.let { "It was planned for ${shortDate(it.date, s.today).replaceFirstChar(Char::lowercase)}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
-        val b = builder(if (asked != null) "Did you meet ${p.name}?" else p.reminderTitle(), p.id).setContentText(text)
+        val b = builder(if (asked != null) p.askedAbout(p.name) else p.reminderTitle(), p.id).setContentText(text)
         val chat = state.chat.takeIf { !p.everyday && asked == null && state.writeFirst && it.possible(context) }
         chat?.let { b.addAction(0, state.chatLabel(), PendingIntent.getActivity(context, id, MessageActivity.intent(context, p.id, it), IMMUTABLE)) }
         if (!p.everyday && asked == null) lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
         if (asked != null) {
             // If others seem to have been there too, the page shows who before anything is noted.
-            if (asked.with.map { it.id }.toSet() == state.own) b.addAction(0, "We met", action(MET))
+            if (asked.with.map { it.id }.toSet() == state.own) {
+                if (p.apart) b.addAction(0, "We talked", action(TALKED))
+                b.addAction(0, "We met", action(MET))
+            }
         // There is room for three, and opening the reminder offers the rest.
-        } else if (!last || chat == null || lead.phone == null) b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Been in touch", action(DONE))
+        } else if (!last || chat == null || lead.phone == null) b.addAction(0, if (p.everyday) "We did" else if (p.counting == Counts.VISITS) "We met" else "Been in touch", action(DONE))
         if (last) b.addAction(0, "Less often", action(RELAX)) else if (chat == null || lead.phone == null) b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
         return post(null, p.id, b)
     }
@@ -246,9 +253,11 @@ class ReminderActions : BroadcastReceiver() {
                 if (intent.action == SNOOZE) dao.setSnooze(p.id, today.toEpochDay() + REPEAT_REMINDER_DAYS)
                 else if (intent.action == MET) app.repository.met(intent.getStringExtra(EXTRA_KEY)!!, intent.getLongExtra(EXTRA_TIME, 0),
                     intent.getLongArrayExtra(EXTRA_WITH)!!.filter { dao.person(it) != null })
+                else if (intent.action == TALKED) app.repository.talked(intent.getStringExtra(EXTRA_KEY)!!, intent.getLongExtra(EXTRA_SERIES, 0), intent.getLongExtra(EXTRA_BEGIN, 0),
+                    intent.getLongExtra(EXTRA_TIME, 0), intent.getLongArrayExtra(EXTRA_WITH)!!.filter { dao.person(it) != null })
                 else if (intent.action == RELAX) app.repository.relax(p.id)
                 else {
-                    val kind = if (p.everyday) Kind.MEET else when (p.counts) {
+                    val kind = if (p.everyday) Kind.MEET else when (p.counting) {
                         Counts.ANY, Counts.CALLS -> Kind.CALL; Counts.VISITS -> Kind.MEET
                     }
                     // A call was with one of them, unless it takes more to count; a meeting with everyone.

@@ -508,6 +508,15 @@ class DomainTest {
         assertEquals(mapOf(2L to setOf(2L)), next(1L to 0L, about = named))
     }
 
+    /** "Bo 17:00" was a video call, most likely. */
+    @Test fun fromAfarACallIsAnAnswerToo() {
+        fun ask(afar: Boolean, kind: Kind) = withPlans(listOf(row(1, "Sofie", event(1, kind)) { copy(afar = afar) }), Agenda(listOf(entry("Sofie", -2))), noon).single().toConfirm != null
+        assertTrue(ask(false, Kind.CALL)); assertFalse(ask(false, Kind.MEET))
+        assertFalse(ask(true, Kind.CALL)); assertFalse(ask(true, Kind.MEET)); assertTrue(ask(true, Kind.TEXT))
+        assertEquals("Were you in touch with Sofie?", named(1, "Sofie").copy(afar = true).askedAbout("Sofie"))
+        assertEquals("Did you meet Sofie?", named(1, "Sofie").copy(afar = true, everydaySince = 1).askedAbout("Sofie"))
+    }
+
     @Test fun aNoCountsForTheGroupAndForEarlierDates() {
         fun ask(oneForAll: Boolean, vararg answers: Pair<String, Long>) = withPlans(group(named(1, "Sofie"), named(2, "Jonas"), named(3, "Emil"), oneForAll = oneForAll, events = emptyList()).values.toList(),
             Agenda(listOf(entry("Sofie and Jonas", -9), entry("Sofie and Jonas", -2)), answers.toMap()), noon).associate { it.person.id to it.toConfirm }
@@ -707,7 +716,7 @@ class DomainTest {
     @Test fun fromAfarNobodyIsAskedToMeet() {
         val writing = every(14, Kind.TEXT)
         val calling = writing + every(40, Kind.CALL)
-        fun step(vararg e: Event) = ladderOf(*e) { fromAfar(true) }.step()
+        fun step(vararg e: Event) = ladderOf(*e) { copy(afar = true) }.step()
         assertEquals(Step(Kind.CALL, false), step(*writing))
         assertEquals(Step(Kind.DO, false), step(*calling))
         assertEquals("It could be a letter, a parcel, or something small you thought of.", step(*calling)!!.explain(afar = true))
@@ -715,10 +724,12 @@ class DomainTest {
         assertEquals(Step(Kind.MEET, true), ladderOf(*writing, event(150, Kind.MEET)).step())
         assertEquals(Step(Kind.CALL, false), step(*writing, event(150, Kind.MEET)))
         assertNull(step(*every(30, Kind.MEET)))
-        // Nor is it the goal, while a goal of calls stays.
-        assertEquals("Say hello to Mum", person(counts = Counts.VISITS).copy(name = "Mum").fromAfar(true).reminderTitle())
-        assertEquals(Counts.CALLS, person(counts = Counts.CALLS).fromAfar(true).counts)
-        assertEquals(Counts.VISITS, person(counts = Counts.VISITS).fromAfar(false).counts)
+        // Nor is it the goal, which only rests. A goal of calls stays.
+        val visits = person(counts = Counts.VISITS).copy(name = "Mum", afar = true)
+        assertEquals("Say hello to Mum", visits.reminderTitle())
+        assertEquals(9, check(visits, event(1, Kind.CALL)).daysUntilDue)
+        assertEquals("Plan to meet Mum", visits.copy(afar = false).reminderTitle())
+        assertEquals(Counts.CALLS, person(counts = Counts.CALLS).copy(afar = true).counting)
     }
 
     @Test fun aLongTimeAgoIsAMonthAndNoCount() {

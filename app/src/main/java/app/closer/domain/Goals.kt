@@ -20,7 +20,7 @@ data class Status(
 
 fun Event.date(zone: ZoneId): LocalDate = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
 
-fun Person.countsEvent(e: Event) = when (counts) {
+fun Person.countsEvent(e: Event) = when (counting) {
     Counts.ANY -> e.kind != Kind.TEXT || e.direction != Direction.IN || countIncoming
     Counts.CALLS -> e.kind covers Kind.CALL
     Counts.VISITS -> e.kind covers Kind.MEET

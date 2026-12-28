@@ -212,10 +212,16 @@ class Repository(
     /** It did not happen, or not with them. Later dates of the same entry may. */
     suspend fun notMet(e: Entry, id: Long) = answer(Agenda.notMetKey(e.series, id), e.begin)
 
-    /** A calendar entry became a meeting, for everyone who was part of it. */
-    suspend fun met(e: Entry, people: Collection<Long>) = met(e.key, e.metAt(clock.zone), people)
-    suspend fun met(key: String, time: Long, people: Collection<Long>) = dao.insertAll(people.map {
-        Event(personId = it, kind = Kind.MEET, channel = Channel.ANY, direction = Direction.UNKNOWN, time = time, source = Event.MANUAL, sourceKey = key) })
+    /** A calendar entry became a meeting, or a call, for everyone who was part of it. */
+    suspend fun met(e: Entry, people: Collection<Long>, kind: Kind = Kind.MEET) =
+        if (kind == Kind.CALL) talked(e.key, e.series, e.begin, e.metAt(clock.zone), people) else met(e.key, e.metAt(clock.zone), people)
+    /** Then nobody met, which answers the question for those who are not far away as well. */
+    suspend fun talked(key: String, series: Long, begin: Long, time: Long, people: Collection<Long>) {
+        met(key, time, people, Kind.CALL)
+        for (id in people) answer(Agenda.notMetKey(series, id), begin)
+    }
+    suspend fun met(key: String, time: Long, people: Collection<Long>, kind: Kind = Kind.MEET) = dao.insertAll(people.map {
+        Event(personId = it, kind = kind, channel = Channel.ANY, direction = Direction.UNKNOWN, time = time, source = Event.MANUAL, sourceKey = key) })
 
     /** Adds the picked contact, or finds it if already watched. Returns the person and whether they are new. */
     suspend fun add(picked: Uri): Pair<Long, Boolean>? = withContext(io) {

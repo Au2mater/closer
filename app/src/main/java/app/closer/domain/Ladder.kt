@@ -65,7 +65,7 @@ fun PersonState.step(): Step? {
     // Seen every day until lately, of which nothing was stored: what is known does not tell what is new to them.
     if ((person.seenUntil ?: 0) >= since.toEpochDay()) return null
     // From afar there is no such rung, also after a visit: the next step goes by the others.
-    val rungs = if (person.afar) ladder - Kind.MEET else ladder
+    val rungs = if (person.apart) ladder - Kind.MEET else ladder
     val top = events.filter { it.date(zone) >= since && it.kind in rungs }.highest() ?: return null
     val days = days().filterValues { it == top }.keys.ifEmpty { return null }
     // Reaching out without an answer is no reason to reach further, nor to do it once more.

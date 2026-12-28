@@ -1133,18 +1133,53 @@ class RepositoryTest {
         assertFalse(dao.people().single().person.climb)
     }
 
-    @Test fun fromAfarHoldsTogetherAndApart() = runBlocking {
+    @Test fun aGroupIsFromAfarOnceSomeoneInItIs() = runBlocking {
         val mum = add(1); val bo = add(2)
         dao.edit(mum) { copy(counts = Counts.VISITS) }
-        dao.edit(bo) { fromAfar(true) }
+        dao.edit(bo) { copy(afar = true) }
         val g = repo.group(mum, bo)!!
-        assertEquals(true to Counts.ANY, dao.person(g)!!.let { it.afar to it.counts })
-        assertFalse(dao.person(mum)!!.afar)
+        assertEquals(true to Counts.ANY, dao.person(g)!!.let { it.afar to it.counting })
+        // Apart again, Mum is as near as before.
         repo.remove(g)
-        assertEquals(true to Counts.ANY, dao.person(mum)!!.let { it.afar to it.counts })
-        dao.edit(mum) { fromAfar(false) }
+        assertEquals(listOf(false, true), listOf(mum, bo).map { dao.person(it)!!.afar })
+        assertEquals(Counts.VISITS, dao.person(mum)!!.counting)
+        // Said of the group alone, it was about both.
+        dao.edit(bo) { copy(afar = false) }
+        val h = repo.group(mum, bo)!!
+        assertFalse(dao.person(h)!!.afar)
+        dao.edit(h) { copy(afar = true) }
+        repo.remove(h)
+        assertEquals(listOf(true, true), listOf(mum, bo).map { dao.person(it)!!.afar })
+        dao.edit(mum) { copy(afar = false) }
         dao.edit(bo) { copy(lookupKey = "k1", contactId = 1) }; repo.sync()
         assertTrue(dao.people().single().person.afar)
+    }
+
+    @Test fun whoeverJoinsFromAfarBringsItToTheGroup() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val far = dao.insert(Person(name = "Eva", afar = true, created = 0))
+        val g = repo.group(mum, bo)!!
+        repo.addMember(g, far)
+        assertTrue(dao.person(g)!!.afar)
+        assertFalse(dao.person(mum)!!.afar)
+    }
+
+    @Test fun fromAfarTheReminderAsksIfYouTalked() = runBlocking {
+        val mum = add(1)
+        dao.edit(mum) { copy(created = 0, afar = true, counts = Counts.VISITS) }
+        instances = listOf(instance(1, "Mum", -2))
+        calendar(); dailyCheck()
+        shown.single().let {
+            assertEquals("Were you in touch with Mum?", it.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals(listOf("We talked", "We met"), it.actions.map { a -> a.title }.take(2))
+        }
+        ReminderActions().onReceive(app, Intent(shadowOf(shown.single().actions.first { it.title == "We talked" }.actionIntent).savedIntent))
+        eventually { events(mum).size == 1 && shown.isEmpty() }
+        assertEquals(Kind.CALL, events(mum).single().kind)
+        eventually { state(mum).toConfirm == null }
+        // Nobody met, which holds without the switch as well.
+        dao.edit(mum) { copy(afar = false) }
+        eventually { state(mum).toConfirm == null }
     }
 
     @Test fun removingOneOfAnEverydayPairKeepsTheOtherInTouch() = runBlocking {

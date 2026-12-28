@@ -119,7 +119,9 @@ abstract class CloserDao {
             paused = p.paused, everydaySince = p.everydaySince?.let { today }, togetherDays = p.togetherDays, seenUntil = p.seenUntil,
             snoozeUntil = p.snoozeUntil, lastNotified = p.lastNotified, reminders = p.reminders, created = today,
             // "Fine as it is", said of either of them, still holds.
-            climb = p.climb && other.climb).fromAfar(p.afar || other.afar))
+            climb = p.climb && other.climb,
+            // Nor can they all meet if one of them is far away.
+            afar = p.afar || other.afar))
         setting("${Stage.ASIDE}$first")?.let { put(Setting("${Stage.ASIDE}$id", it)) }
         // Moved to the group rather than copied, so that changing the group later changes it for them too.
         if (now.none { it.personId == first }) edit(first) {
@@ -142,6 +144,7 @@ abstract class CloserDao {
         val members = now.filter { it.groupId == groupId }
         if (members.any { it.personId == personId }) return
         join(groupId, personId, now, today)
+        if (person(personId)?.afar == true) edit(groupId) { copy(afar = true) }
         if (members.size == 2) edit(groupId) { copy(oneForAll = false) }
     }
 
@@ -178,11 +181,13 @@ abstract class CloserDao {
     private suspend fun release(groupId: Long, leaving: List<Membership>, today: Long) {
         val g = person(groupId) ?: return
         if (g.everyday) markSeen(g, leaving, today)
+        // Everyone keeps their own. Said of the group alone, it was about all of them.
+        val far = g.afar && memberships().none { it.groupId == groupId && person(it.personId)?.afar == true }
         val others = memberships().filter { it.groupId != groupId }.map { it.personId }.toSet()
         // The holidays also for someone still in another group, as they were chosen for them too.
         for (m in leaving) edit(m.personId) {
             (if (solo || m.personId in others) this else copy(goalDays = maxOf(goalDays, g.goalDays), goalMode = if (g.goalMode == GoalMode.NONE) g.goalMode else goalMode,
-                climb = climb && g.climb).fromAfar(afar || g.afar)).greetAlso(g.holidays)
+                climb = climb && g.climb, afar = afar || far)).greetAlso(g.holidays)
         }
     }
 
@@ -408,7 +413,7 @@ abstract class CloserDao {
                 moveEvents(extra.id, order.first().id)
                 moveNames(extra.id, order.first().id)
                 if (listed) edit(order.first().id) { copy(solo = true) }
-                edit(order.first().id) { copy(climb = climb && extra.climb).fromAfar(afar || extra.afar).greetAlso(extra.holidays) }
+                edit(order.first().id) { copy(climb = climb && extra.climb, afar = afar || extra.afar).greetAlso(extra.holidays) }
                 for (s in settings("calendar.%")) if (s.key.endsWith(".${extra.id}")) put(s.copy(key = s.key.removeSuffix("${extra.id}") + order.first().id))
                 moveMemberships(extra.id, order.first().id)
                 deletePerson(extra.id)

@@ -81,6 +81,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.closer.R
+import app.closer.domain.askedAbout
 import app.closer.domain.Card
 import app.closer.domain.Counts
 import app.closer.domain.Kind
@@ -108,7 +109,7 @@ import kotlinx.coroutines.flow.first
 class HomeActions(
     /** What comes last is done once the other app opened. */
     val message: (ChatWith, () -> Unit) -> Unit = { _, _ -> }, val call: (String, () -> Unit) -> Unit = { _, _ -> }, val plan: (Long) -> Unit = {},
-    val answer: (Plan, Long, List<Long>?) -> Unit = { _, _, _ -> }, val notToday: (Long) -> Unit = {}, val greeting: (Long) -> Unit = {}, val skip: (Occasion, Long) -> Unit = { _, _ -> }, val closed: (Long) -> Unit = {}, val shown: (Long) -> Unit = {},
+    val answer: (Plan, Long, List<Long>?, Kind) -> Unit = { _, _, _, _ -> }, val notToday: (Long) -> Unit = {}, val greeting: (Long) -> Unit = {}, val skip: (Occasion, Long) -> Unit = { _, _ -> }, val closed: (Long) -> Unit = {}, val shown: (Long) -> Unit = {},
 )
 
 /** One person to say hello to, and below everyone in their own place. No days here: they are a prompt, not a measure. */
@@ -200,7 +201,7 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                         val holiday = card.occasion.holiday != null
                         Someone(card.state, card.occasion.headline() + if (holiday) "?" else "", null, onOpen) {
                             // For a group, whoever has the birthday.
-                            Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act, greeting = card.occasion.person.id.takeIf { holiday })
+                            Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act, onOpen, greeting = card.occasion.person.id.takeIf { holiday })
                         }
                         // There can be others to greet, who should not have to wait behind this one.
                         if (holiday) NotToday(ink) { declined = true; act.skip(card.occasion, card.state.person.id) }
@@ -208,17 +209,21 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                     is Card.Confirm -> {
                         val s = card.state
                         val day = shortDate(card.plan.date, s.status.today)
-                        Someone(s, "Did you meet ${s.person.name}?", if (day == "Today" || day == "Yesterday") day else "On $day", onOpen) {
+                        Someone(s, s.person.askedAbout(s.person.name), if (day == "Today" || day == "Yesterday") day else "On $day", onOpen) {
                             // If others seem to have been there too, the page asks who.
-                            if (card.plan.with.map { it.id }.toSet() == s.own) Strong("We met") { act.answer(card.plan, s.person.id, s.own.toList()) }
+                            if (card.plan.with.map { it.id }.toSet() == s.own) {
+                                val met = { act.answer(card.plan, s.person.id, s.own.toList(), Kind.MEET) }
+                                if (s.person.apart) { Strong("We talked") { act.answer(card.plan, s.person.id, s.own.toList(), Kind.CALL) }; Soft("We met", met) }
+                                else Strong("We met", met)
+                            }
                             else Strong("Who was there?") { onOpen(s.person.id) }
-                            Soft("No") { act.answer(card.plan, s.person.id, null) }
+                            Soft("No") { act.answer(card.plan, s.person.id, null, Kind.MEET) }
                         }
                     }
                     is Card.Invite -> {
                         // A goal of calls or visits already says what to do, and so does a message that waits for a reply.
-                        val step = card.state.step().takeIf { card.state.person.counts == Counts.ANY && !card.state.waiting }
-                        Someone(card.state, card.state.person.reminderTitle() + "?", if (card.state.waiting) "They wrote last" else step?.aside(), onOpen) { Hello(card.state, act, plan = step?.kind == Kind.MEET) }
+                        val step = card.state.step().takeIf { card.state.person.counting == Counts.ANY && !card.state.waiting }
+                        Someone(card.state, card.state.person.reminderTitle() + "?", if (card.state.waiting) "They wrote last" else step?.aside(), onOpen) { Hello(card.state, act, onOpen, plan = step?.kind == Kind.MEET) }
                         NotToday(ink) { declined = true; act.notToday(card.state.person.id) }
                     }
                     Card.Quiet -> Text("Nothing for today", Modifier.padding(top = 64.dp, bottom = 36.dp).semantics { heading(); if (declined) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall)
@@ -254,9 +259,9 @@ private fun Someone(state: PersonState, title: String, sub: String?, onOpen: (Lo
 
 /** Writing first and calling next to it, unless the goal asks for a call or a visit. A holiday greeting asks for neither; [greeting] is whom it is for. */
 @Composable
-private fun Hello(state: PersonState, act: HomeActions, greeting: Long? = null, plan: Boolean = false) {
+private fun Hello(state: PersonState, act: HomeActions, onOpen: (Long) -> Unit, greeting: Long? = null, plan: Boolean = false) {
     val opened = { if (greeting != null) act.greeting(greeting) }
-    val visit = state.person.counts == Counts.VISITS && greeting == null
+    val visit = state.person.counting == Counts.VISITS && greeting == null
     val writeFirst = state.writeFirst || greeting != null
     val chat = state.chat.takeIf { it.possible(LocalContext.current) }
     val phone = state.lead.phone
@@ -267,7 +272,7 @@ private fun Hello(state: PersonState, act: HomeActions, greeting: Long? = null, 
         phone?.let { state.callLabel() to { act.call(it, opened) } }.takeIf { !plan || chat == null },
         chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { !writeFirst && !visit },
         ("Plan" to { act.plan(state.person.id) }).takeIf { plan && !visit },
-    ).ifEmpty { if (state.person.afar) emptyList() else listOf("Plan" to { act.plan(state.person.id) }) }
+    ).ifEmpty { listOf(if (state.person.apart) "Been in touch" to { onOpen(state.person.id) } else "Plan" to { act.plan(state.person.id) }) }
     ways.forEachIndexed { i, (label, go) -> if (i == 0) Strong(label, go) else Soft(label, go) }
 }
 
@@ -320,4 +325,4 @@ private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: (
 }
 
 /** For the people within a group, on its page. */
-fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "See every day" else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing that counts" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "Not met" }; 0 -> "Today"; else -> longAgo(d, status.today) ?: plural(d, "day") }
+fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "See every day" else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counting) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing that counts" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "Not met" }; 0 -> "Today"; else -> longAgo(d, status.today) ?: plural(d, "day") }

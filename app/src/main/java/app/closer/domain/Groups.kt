@@ -40,7 +40,7 @@ data class PersonState(
     /** How many of a group have to take part before it counts. */
     val needed get() = if (person.isGroup && !person.oneForAll && !person.everyday) 2 else 1
     /** A small hello is enough to begin, unless the goal asks for a call or a visit, or for more than one of them. */
-    val writeFirst get() = person.counts == Counts.ANY && needed == 1
+    val writeFirst get() = person.counting == Counts.ANY && needed == 1
     /** Nothing was seen, and the app has not looked for a year yet: they may well be in touch in a way it cannot see. */
     val unknown get() = events.isEmpty() && status.daysSince == null && person.created > historyStart(status.today).toEpochDay()
     val phone get() = watched.phones.firstOrNull()

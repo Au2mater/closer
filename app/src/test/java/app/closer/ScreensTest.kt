@@ -69,9 +69,9 @@ class ScreensTest {
 
     @Composable
     private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
-        warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}, onAnswer: (Plan, List<Long>?) -> Unit = { _, _ -> }, onNotThem: (Plan) -> Unit = {},
-        onStay: () -> Unit = {}) =
-        PersonContent(state, {}, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack, onStay = onStay)
+        warmUp: Person? = null, onOpen: (Long) -> Unit = {}, onPause: (Boolean) -> Unit = {}, onRelax: () -> Unit = {}, onAnswer: (Plan, List<Long>?, Kind) -> Unit = { _, _, _ -> }, onNotThem: (Plan) -> Unit = {},
+        onStay: () -> Unit = {}, onAfar: () -> Unit = {}) =
+        PersonContent(state, {}, warmUp, onOpen, onPause, onRelax, onAnswer, onNotThem, {}, {}, onLog, onDelete, onGoal, onBack, onStay = onStay, onAfar = onAfar)
 
     private fun PersonState.with(change: Person.() -> Person): PersonState = watched.person.change().let { p ->
         copy(watched = watched.copy(person = p), events = visible(p, events, zone), status = status(p, events, today, zone)) }
@@ -155,7 +155,7 @@ class ScreensTest {
     }
     @Test fun personJustAdded() {
         var wrote = false
-        rule.setContent { CloserTheme { PersonContent(state(6, "Freja", emptyList()), { wrote = true }, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}) } }
+        rule.setContent { CloserTheme { PersonContent(state(6, "Freja", emptyList()), { wrote = true }, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}) } }
         shot("person-just-added")
         rule.onNodeWithContentDescription("Message").performClick()
         assertEquals(true, wrote)
@@ -269,7 +269,7 @@ class ScreensTest {
     }
     @Test fun personHoliday() {
         var now by mutableStateOf(withOccasions(listOf(mum.with { greetOn(Holiday.CHRISTMAS, true).greetOn(Holiday.EASTER, true) }), emptyMap(), today, "DK").single())
-        show("person-holiday") { PersonContent(now, {}, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, "DK", { change -> now = now.with(change) }) }
+        show("person-holiday") { PersonContent(now, {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, "DK", { change -> now = now.with(change) }) }
         rule.onNodeWithText("Easter").assertDoesNotExist()
         rule.onNodeWithText("Christmas").performClick()
         rule.onNodeWithText("Easter").performClick()
@@ -440,7 +440,7 @@ class ScreensTest {
     }
     @Test fun personAsksIfYouMet() {
         var met: List<Long>? = null
-        show("person-did-you-meet") { page(mum.copy(toConfirm = plan("Lunch with Mum and Sofie", -1, 1, 3)), onAnswer = { _, who -> met = who }) }
+        show("person-did-you-meet") { page(mum.copy(toConfirm = plan("Lunch with Mum and Sofie", -1, 1, 3)), onAnswer = { _, who, _ -> met = who }) }
         rule.onNodeWithText("Did you meet yesterday?").assertExists()
         rule.onNodeWithText("Answer").performClick()
         shot("did-you-meet")
@@ -561,27 +561,74 @@ class ScreensTest {
         rule.onNodeWithText("Call").assertDoesNotExist()
     }
     @Test fun homeFromAfar() {
-        show("home-afar", content = home(listOf(steady(1, "Mum", 15, 14, Kind.TEXT to 20, Kind.CALL to 30).with { fromAfar(true) }, state(3, "Sofie", listOf(2)))))
+        show("home-afar", content = home(listOf(steady(1, "Mum", 15, 14, Kind.TEXT to 20, Kind.CALL to 30).with { copy(afar = true) }, state(3, "Sofie", listOf(2)))))
         rule.onNodeWithText("Say hello to Mum?").assertExists()
         rule.onNodeWithText("Call").assertExists()
         rule.onNodeWithText("meet", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Plan").assertDoesNotExist()
     }
+    @Test fun homeFromAfarWithoutAPhone() {
+        var opened = 0L
+        val mum = steady(1, "Mum", 15, 14, Kind.MEET to 30).with { copy(afar = true) }.let { it.copy(watched = it.watched.copy(identities = emptyList())) }
+        show("home-afar-no-phone", content = home(listOf(mum)) { opened = it })
+        rule.onNodeWithText("Plan").assertDoesNotExist()
+        rule.onNodeWithText("Been in touch").performClick()
+        assertEquals(1L, opened)
+    }
+    @Test fun homeAsksIfYouWereInTouch() {
+        var said: Pair<List<Long>?, Kind>? = null
+        val asked = listOf(people[2].with { copy(afar = true) }.copy(toConfirm = plan("Sofie", -1, 3)))
+        show("home-afar-asks") { HomeContent(asked, card(Stage(), asked), 0, true, true, {}, {}, {}, {}, {}, false, {}, HomeActions(answer = { _, _, who, kind -> said = who to kind })) }
+        rule.onNodeWithText("Were you in touch with Sofie?").assertExists()
+        rule.onNodeWithText("We met").assertExists()
+        rule.onNodeWithText("We talked").performClick()
+        assertEquals(listOf(3L) to Kind.CALL, said)
+    }
     @Test fun personFromAfar() {
-        show("person-afar") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 20, Kind.CALL to 30).with { fromAfar(true) }) }
+        var logged: Kind? = null
+        show("person-afar") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 20, Kind.CALL to 30).with { copy(afar = true) }, onLog = { kind, _, _ -> logged = kind }) }
+        rule.onNodeWithText("Every other week · from afar").assertExists()
         rule.onNodeWithText("Maybe do something for them?").assertExists()
         rule.onNodeWithText("It could be a letter", substring = true).assertExists()
-        rule.onNodeWithText("Plan").assertDoesNotExist()
+        // For a visit, if there is one. It is not suggested.
+        rule.onNodeWithContentDescription("Plan").assertExists()
+        rule.onNodeWithText("I did").performClick()
+        shot("person-afar-did")
+        rule.onNodeWithText("I did something for them").performClick()
+        assertEquals(Kind.DO, logged)
+    }
+    @Test fun personFromAfarAsksIfYouWereInTouch() {
+        var said: Kind? = null
+        show("person-afar-asks") { page(mum.with { copy(afar = true) }.copy(toConfirm = plan("Mum", -1, 1)), onAnswer = { _, _, kind -> said = kind }) }
+        rule.onNodeWithText("Were you in touch yesterday?").assertExists()
+        rule.onNodeWithText("Answer").performClick()
+        shot("were-you-in-touch")
+        rule.onNodeWithText("We talked").performClick()
+        assertEquals(Kind.CALL, said)
+    }
+    /** The answer where the need shows. Nothing else is suggested right away. */
+    @Test fun personNotMeetingUp() {
+        var now by mutableStateOf(steady(1, "Mum", 3, 14, Kind.TEXT to 20, Kind.CALL to 30))
+        show("person-meet-step") { page(now, onAfar = { now = now.with { copy(afar = true) } }) }
+        rule.onNodeWithText("Maybe meet up?").assertExists()
+        rule.onNodeWithText("Fine as it is").assertDoesNotExist()
+        rule.onNodeWithText("Not meeting up").performClick()
+        shot("person-meet-step-answered")
+        assertEquals(true to true, now.person.let { it.afar to it.climb })
+        rule.onNodeWithText("Maybe", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Every other week · from afar").assertExists()
     }
     @Test fun goalFromAfar() {
         val saved = goalScreen("goal-visits", mum.with { copy(counts = Counts.VISITS) }, false)
         rule.onNodeWithText("Stay close from afar").performScrollTo().performClick()
-        assertEquals(true to Counts.ANY, saved().let { it.afar to it.counts })
+        assertEquals(Counts.ANY, saved().counting)
         rule.onNodeWithText("Be in touch").assertExists()
         rule.onNodeWithText("More options").performScrollTo().performClick()
         rule.onNodeWithText("Meeting up").assertDoesNotExist()
         shot("goal-afar")
         rule.onNodeWithText("Stay close from afar").performScrollTo().performClick()
+        // Back home, the goal is what it was.
+        assertEquals(Counts.VISITS, saved().counting)
         rule.onNodeWithText("Meeting up").assertExists()
     }
     /** A reply is what is asked for then, so nothing else is suggested and the call stays. */
@@ -597,7 +644,7 @@ class ScreensTest {
     }
     /** Only with the first person of all, on the day they are added. */
     @Test fun personFirst() {
-        show("person-first") { PersonContent(state(6, "Freja", emptyList()), {}, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, explainRing = true) }
+        show("person-first") { PersonContent(state(6, "Freja", emptyList()), {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, explainRing = true) }
         rule.onNodeWithText("The ring closes", substring = true).assertExists()
     }
 }

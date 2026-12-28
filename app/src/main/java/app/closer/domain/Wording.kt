@@ -34,17 +34,21 @@ fun Person.goalText() = if (everyday) (if (togetherDays > 0) "Make time ${every(
 }.replaceFirstChar { it.uppercase() }
 
 /** The invitation shown when it is time. */
-fun Person.nudge() = when (counts) {
+fun Person.nudge() = when (counting) {
     Counts.ANY -> "Say hello"
     Counts.CALLS -> "Call to catch up"
     Counts.VISITS -> "Plan to meet"
 }
 
-fun Person.reminderTitle() = if (everyday) "Make time for $name?" else when (counts) {
+fun Person.reminderTitle() = if (everyday) "Make time for $name?" else when (counting) {
     Counts.ANY -> "Say hello to $name"
     Counts.CALLS -> "Call $name to catch up"
     Counts.VISITS -> "Plan to meet $name"
 }
+
+/** After something in the calendar. From afar it was probably a call. */
+fun Person.askedAbout(name: String? = null, day: String? = null) = (if (apart) "Were you in touch" else "Did you meet") +
+    (if (name == null) "" else if (apart) " with $name" else " $name") + (if (day == null) "" else " $day") + "?"
 
 /** For a group it says whom the button reaches. */
 fun PersonState.callLabel() = if (person.isGroup) "Call ${lead.person.name.substringBefore(' ')}" else "Call"
@@ -68,7 +72,7 @@ fun longAgo(days: Int, today: LocalDate): String? = if (days <= COUNTED_DAYS) nu
 /** When they were last in touch, on their own page. */
 fun PersonState.lastTime(days: Int): String {
     val month = longAgo(days, status.today)
-    val did = when (person.counts) { Counts.ANY -> if (needed > 1) "together" else "in touch"; Counts.CALLS -> "talked"; Counts.VISITS -> "met" }
+    val did = when (person.counting) { Counts.ANY -> if (needed > 1) "together" else "in touch"; Counts.CALLS -> "talked"; Counts.VISITS -> "met" }
     return when {
         // "They wrote" stays true even when a reply in a chat app went unseen.
         status.theyWroteLast -> "They wrote " + if (days == 0) "today" else if (month != null) "in $month" else "${plural(days, "day")} ago"
