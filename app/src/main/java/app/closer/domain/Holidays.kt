@@ -14,12 +14,13 @@ enum class Holiday(val label: String, /** About one person rather than everyone 
     /** Follows the moon as it is seen locally, so it can be a day off. */ val approximate: Boolean = false) {
     CHRISTMAS("Christmas"), NEW_YEAR("New Year"), VALENTINES_DAY("Valentine's Day", personal = true), EASTER("Easter"),
     MOTHERS_DAY("Mother's Day", personal = true), FATHERS_DAY("Father's Day", personal = true),
-    EID_AL_FITR("Eid al-Fitr", approximate = true), EID_AL_ADHA("Eid al-Adha", approximate = true);
+    EID_AL_FITR("Eid al-Fitr", approximate = true), EID_AL_ADHA("Eid al-Adha", approximate = true),
+    HANUKKAH("Hanukkah");
 
     /** The next time it comes around, today included. [region] is a country code; an unknown one gets the most common day. */
     fun next(today: LocalDate, region: String): LocalDate =
         // The Islamic year is shorter, so its days move through ours. The last one can have been in the year before.
-        if (approximate) HijrahDate.from(today).get(java.time.temporal.ChronoField.YEAR).let { y -> (y..y + 1).map { islamic(it) } }.first { it >= today }
+        if (this == EID_AL_FITR || this == EID_AL_ADHA) HijrahDate.from(today).get(java.time.temporal.ChronoField.YEAR).let { y -> (y..y + 1).map { islamic(it) } }.first { it >= today }
         else (today.year..today.year + 1).map { on(it, region) }.first { it >= today }
 
     private fun islamic(year: Int) = LocalDate.from(if (this == EID_AL_FITR) HijrahDate.of(year, 10, 1) else HijrahDate.of(year, 12, 10))
@@ -57,6 +58,7 @@ enum class Holiday(val label: String, /** About one person rather than everyone 
                 in arab -> day(6, 21)
                 else -> sunday(3, 6)
             }
+            HANUKKAH -> hanukkah(year)
             EID_AL_FITR, EID_AL_ADHA -> error("Not in our calendar")
         }
     }
@@ -68,6 +70,24 @@ enum class Holiday(val label: String, /** About one person rather than everyone 
         private val arab = setOf("EG", "AE", "SA", "JO", "LB", "SY", "IQ", "KW", "QA", "BH", "OM", "PS", "YE", "LY", "SD")
     }
 }
+
+/** The first whole day, 25 Kislev; it begins the evening before. By the rules of the Hebrew calendar (Dershowitz and Reingold). */
+internal fun hanukkah(year: Int): LocalDate {
+    /** Days from the start of the calendar to the new year, before the last two corrections. */
+    fun elapsed(y: Int): Long {
+        val months = (235L * y - 234) / 19
+        val day = months * 29 + (12084 + 13753 * months) / 25920
+        return if (3 * (day + 1) % 7 < 3) day + 1 else day
+    }
+    fun newYear(y: Int): Long = elapsed(y).let { it + if (elapsed(y + 1) - it == 356L) 2 else if (it - elapsed(y - 1) == 382L) 1 else 0 }
+    // The Hebrew year that began this autumn.
+    val y = year + 3761
+    // The month before it is a day longer in a long year.
+    val long = (newYear(y + 1) - newYear(y)) % 10 == 5L
+    return LocalDate.ofEpochDay(newYear(y) - HEBREW_EPOCH + 30 + (if (long) 30 else 29) + 24)
+}
+/** From the start of the Hebrew calendar to 1970. */
+private const val HEBREW_EPOCH = 1373427L + 719163
 
 /** When it is next, as far as that can be known. */
 fun Holiday.nextText(today: LocalDate, region: String) = next(today, region).let { (if (approximate && it != today) "About " else "") + shortDate(it, today) }

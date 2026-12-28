@@ -373,6 +373,7 @@ class DomainTest {
         assertEquals(listOf("2026-06-05", "2026-06-21", "2026-05-14", "2026-11-08"), listOf("DK", "US", "DE", "NO").map { next(Holiday.FATHERS_DAY, "2026-01-01", it) })
         assertEquals(listOf("2025-03-30", "2026-03-20"), listOf(2025, 2026).map { next(Holiday.EID_AL_FITR, "$it-01-01") })
         assertEquals(listOf("2025-06-06", "2026-05-27"), listOf(2025, 2026).map { next(Holiday.EID_AL_ADHA, "$it-01-01") })
+        assertEquals(listOf("2024-12-26", "2025-12-15", "2026-12-05", "2027-12-25", "2028-12-13", "2029-12-02", "2030-12-21", "2031-12-10", "2032-11-28", "2033-12-17", "2034-12-07", "2035-12-26"), (2024..2035).map { next(Holiday.HANUKKAH, "$it-01-01") })
         // Always there, never in the past, and on the day itself it is today.
         for (h in Holiday.entries) for (d in 0L..4000 step 7) LocalDate.of(2026, 1, 1).plusDays(d).let { on ->
             val next = h.next(on, "DK"); assertTrue("$h $on", next >= on && next <= on.plusDays(400)); assertEquals(next, h.next(next, "DK")) }
@@ -449,7 +450,7 @@ class DomainTest {
         assertEquals(listOf(Holiday.CHRISTMAS, Holiday.EASTER), usualHolidays(some))
         assertEquals(emptyList<Holiday>(), usualHolidays(listOf(person())))
         // One from a newer version survives a change here.
-        assertEquals("DIWALI,EASTER", person().copy(holidays = "DIWALI").greetOn(Holiday.EASTER, true).holidays)
+        assertEquals("SOMEDAY,EASTER", person().copy(holidays = "SOMEDAY").greetOn(Holiday.EASTER, true).holidays)
     }
 
     // Calendar
