@@ -90,6 +90,9 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
     }
     Scaffold(topBar = { TopAppBar(title = { Text("Access") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
         Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
+            // Before anything is asked for.
+            Text("Everything stays on this phone. The app has no internet access.", Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             /** On means that Android allows it and the user wants it. Turning it on only asks for what is missing. */
             @Composable
             fun Use(a: Access, text: String, allowed: Boolean, allow: () -> Unit) = SwitchLine(a.title, text, allowed && a !in off) { on ->
@@ -114,8 +117,6 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
                     else Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
             if (!state.essentialsDone(off)) TextButton(onClick = { helping = true }, Modifier.padding(horizontal = 12.dp)) { Text("Blocked or greyed out?") }
-            Text("Everything stays on this phone. The app has no internet access.", Modifier.padding(24.dp),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     stopping?.let { a ->

@@ -56,6 +56,7 @@ import app.closer.domain.Origin
 import app.closer.domain.Person
 import app.closer.domain.Sender
 import app.closer.domain.nameLikeness
+import app.closer.domain.every
 import app.closer.domain.on
 import app.closer.domain.plural
 import app.closer.domain.rhythms
@@ -98,13 +99,12 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
         Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
             if (state.listed) Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (p.everyday) Text("See every day", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
-                else if (mode != GoalMode.NONE) Text(if (p.counts == Counts.VISITS) "See each other every" else "Be in touch every", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (mode != GoalMode.NONE) Text(if (p.counts == Counts.VISITS) "See each other" else "Be in touch", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 if (p.everyday) Text("You see each other anyway, so nothing is counted or stored.", textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else if (mode == GoalMode.NONE) Text("No goal", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
-                else Stepper(plural(days, "day"), "Fewer days", "More days",
-                    if (days > 1) ({ pickDays { it - 1 } }) else null, if (days < MAX_GOAL_DAYS) ({ pickDays { it + 1 } }) else null, big = true)
+                else Text(every(days).replaceFirstChar(Char::uppercase), Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 if (!state.everydayViaGroup) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     for ((n, name) in rhythms)
@@ -145,6 +145,10 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
             } else Line("Holidays", p.greetedOn.joinToString { it.label }.ifEmpty { "None" }, onClick = { greeting = true })
             if (!more) TextButton(onClick = { more = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("More options") }
             else {
+                if (!p.everyday && state.listed && mode != GoalMode.NONE) Line("Exactly") {
+                    Stepper(plural(days, "day"), "Fewer days", "More days",
+                        if (days > 1) ({ pickDays { it - 1 } }) else null, if (days < MAX_GOAL_DAYS) ({ pickDays { it + 1 } }) else null)
+                }
                 if (!p.everyday && state.listed) SwitchLine("Remind me to be in touch", null, mode != GoalMode.NONE) { goal { copy(goalMode = if (it) GoalMode.MAX else GoalMode.NONE) } }
                 if (!p.everyday && state.listed) Segments("What counts", listOf(Counts.ANY to "Anything", Counts.CALLS to "Calls", Counts.VISITS to "Meeting up"), p.counts) { goal { copy(counts = it) } }
                 if (!p.everyday && state.listed && p.counts == Counts.ANY && state.needed == 1) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
@@ -156,7 +160,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 if (state.groups.isNotEmpty()) Line("Together with others too", onClick = { joining = true })
                 if (p.everyday && !state.everydayViaGroup) Line("Delete earlier history", onClick = { forgetting = true })
             }
-            Line(if (p.isGroup) "Show them separately" else "Remove ${p.name}", onClick = { removing = true })
+            // Not the first thing to offer about someone just added.
+            if (!isNew) Line(if (p.isGroup) "Show them separately" else "Remove ${p.name}", onClick = { removing = true })
         }
     }
 

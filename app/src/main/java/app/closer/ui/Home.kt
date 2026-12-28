@@ -90,6 +90,7 @@ import app.closer.domain.callLabel
 import app.closer.domain.chatLabel
 import app.closer.domain.aside
 import app.closer.domain.Occasion
+import app.closer.domain.longAgo
 import app.closer.domain.near
 import app.closer.domain.note
 import app.closer.domain.plural
@@ -309,6 +310,8 @@ private fun Small(state: PersonState, onOpen: (Long) -> Unit) {
 private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Text("Who do you want to stay close to?", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text("Closer notices when it has been a while, and makes the next hello easier. Everything stays on this phone.", Modifier.padding(top = 16.dp),
+            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(32.dp))
         // Only contacts are needed to begin; the rest makes the app see more.
         if (canAdd) Button(onClick = onAdd) { Text("Add person") } else Button(onClick = onSetup) { Text("Get started") }
@@ -317,4 +320,4 @@ private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: (
 }
 
 /** For the people within a group, on its page. */
-fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "See every day" else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing that counts" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "Not met" }; 0 -> "Today"; else -> plural(d, "day") }
+fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "See every day" else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing that counts" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "Not met" }; 0 -> "Today"; else -> longAgo(d, status.today) ?: plural(d, "day") }

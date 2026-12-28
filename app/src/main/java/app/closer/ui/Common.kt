@@ -145,11 +145,10 @@ fun Line(title: String, sub: String? = null, onClick: (() -> Unit)? = null, trai
 }
 
 @Composable
-fun Stepper(text: String, less: String, more: String, onLess: (() -> Unit)?, onMore: (() -> Unit)?, big: Boolean = false) {
+fun Stepper(text: String, less: String, more: String, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onLess?.invoke() }, enabled = onLess != null) { Glyph(R.drawable.ic_remove, less) }
-        Text(text, Modifier.padding(horizontal = if (big) 16.dp else 4.dp),
-            style = if (big) MaterialTheme.typography.displaySmall else MaterialTheme.typography.bodyLarge)
+        Text(text, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
         IconButton(onClick = { onMore?.invoke() }, enabled = onMore != null) { Glyph(R.drawable.ic_add, more) }
     }
 }

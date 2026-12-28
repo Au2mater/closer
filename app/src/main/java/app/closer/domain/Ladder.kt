@@ -96,4 +96,5 @@ private fun rungName(kind: Kind) = when (kind) { Kind.TEXT -> "writing"; Kind.CA
 
 /** In words, highest rung first. What did not happen is not mentioned: it is no gap to fill. */
 fun PersonState.whereYouAre() = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }
-    .joinToString(", ") { (kind, often) -> "${rungName(kind)} ${often.label}" }
+    .groupBy({ it.second }, { rungName(it.first) }).entries.joinToString(", ") { (often, names) ->
+        listOf(names.dropLast(1).joinToString(", "), names.last()).filter { it.isNotEmpty() }.joinToString(" and ") + " ${often.label}" }

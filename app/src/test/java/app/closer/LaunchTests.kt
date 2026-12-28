@@ -71,7 +71,7 @@ class OpenedFromReminderTest : LaunchTest() {
             rule.onNodeWithText("We talked").performClick()
             waitFor(hasText("In touch today"))
             rule.onNodeWithText("Every other week").performClick()
-            waitFor(hasText("Be in touch every"))
+            waitFor(hasText("Be in touch"))
             rule.onNodeWithText("Monthly").performClick()
             eventually { runBlocking { dao.person(id)!!.goalDays == 30 } }
         }
@@ -231,7 +231,7 @@ class DidYouMeetTest : LaunchTest() {
         val sofie = add("Sofie"); val bo = add("Bo")
         ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, sofie)).use {
             waitFor(hasText("Did you meet", substring = true))
-            rule.onNodeWithText("Did you meet", substring = true).performClick()
+            rule.onNodeWithText("Answer").performClick()
             rule.onNodeWithText("Bo").performClick()
             rule.onNodeWithText("We met").performClick()
             eventually { runBlocking { app.repository.states().all { it.toConfirm == null } } }

@@ -27,7 +27,9 @@ fun PersonState.history(): List<Pair<YearMonth, List<Day>>> {
     if (days.isEmpty()) return emptyList()
     val first = YearMonth.from(maxOf(since, person.everydaySince?.let(LocalDate::ofEpochDay) ?: since))
     return generateSequence(maxOf(YearMonth.from(status.today), days.keys.max())) { it.minusMonths(1) }
-        .takeWhile { it >= first }.map { it to days[it].orEmpty() }.toList()
+        .takeWhile { it >= first }.map { it to days[it].orEmpty() }
+        // With someone seen every day, a month without time set aside is nothing to mention.
+        .filter { (_, days) -> !person.everyday || days.isNotEmpty() }.toList()
 }
 
 /** One month with something in it, or several in a row without. Newest first, like the history itself. */

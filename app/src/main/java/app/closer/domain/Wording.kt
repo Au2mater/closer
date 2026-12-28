@@ -58,6 +58,26 @@ fun monthsName(from: YearMonth, to: YearMonth): String = if (from == to) monthNa
 
 fun monthName(month: YearMonth): String = month.format(DateTimeFormatter.ofPattern("LLLL yyyy"))
 
+/** Up to here a number of days says when it was. After that it would only say how much, so the month is enough. */
+private const val COUNTED_DAYS = 30
+
+/** The month of a day that long ago, or null while it is recent. With the year only where the month alone could be this one. */
+fun longAgo(days: Int, today: LocalDate): String? = if (days <= COUNTED_DAYS) null
+    else today.minusDays(days.toLong()).let { it.format(DateTimeFormatter.ofPattern(if (it.month == today.month) "LLLL yyyy" else "LLLL")) }
+
+/** When they were last in touch, on their own page. */
+fun PersonState.lastTime(days: Int): String {
+    val month = longAgo(days, status.today)
+    val did = when (person.counts) { Counts.ANY -> if (needed > 1) "together" else "in touch"; Counts.CALLS -> "talked"; Counts.VISITS -> "met" }
+    return when {
+        // "They wrote" stays true even when a reply in a chat app went unseen.
+        status.theyWroteLast -> "They wrote " + if (days == 0) "today" else if (month != null) "in $month" else "${plural(days, "day")} ago"
+        days == 0 -> "${did.replaceFirstChar { it.uppercase() }} today"
+        month != null -> "Last $did in $month"
+        else -> "${plural(days, "day")} ago"
+    }
+}
+
 fun shortDate(date: LocalDate, today: LocalDate): String = when (date) {
     today -> "Today"
     today.minusDays(1) -> "Yesterday"

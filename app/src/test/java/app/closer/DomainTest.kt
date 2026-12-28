@@ -387,7 +387,7 @@ class DomainTest {
     @Test fun holidaysAreOnlyForWhoeverTheyWereChosenFor() {
         val states = greeting(listOf(onChristmas(1, "Mum"), row(2, "Bo"), onChristmas(3, "Paused") { copy(paused = true) }, onChristmas(4, "Daily") { copy(everydaySince = 0, remindDates = false) }), christmas)
         assertEquals(mapOf(Holiday.CHRISTMAS to listOf("Daily", "Mum")), toGreet(states).mapValues { (_, v) -> v.map { it.person.name } })
-        assertEquals("Christmas · Today", states.first().note())
+        assertEquals("Christmas", states.first().note())
         // Not for a week before, as with birthdays.
         assertEquals(null, greeting(listOf(onChristmas(1, "Mum")), christmas.minusDays(1)).single().near)
     }
@@ -636,7 +636,8 @@ class DomainTest {
         assertEquals(13, of(events.take(5)).size)
         assertEquals(listOf("December 2026", "October to November 2026", "September 2026", "January to August 2026", "December 2025"), all.stretches().map { monthsName(it.from, it.to) })
         assertEquals("December 2025 to August 2026", of(events.take(5)).stretches().last().let { monthsName(it.from, it.to) })
-        assertEquals(3, of(events.take(3), day.minusMonths(2)).size)
+        // Quiet months with someone seen every day are left out.
+        assertEquals(1, of(events.take(3), day.minusMonths(2)).size)
         assertEquals(0, of(events.takeLast(1)).size)
     }
 
@@ -703,6 +704,20 @@ class DomainTest {
         assertEquals(Step(Kind.MEET, false), ladderOf(*calling) { copy(seenUntil = today.toEpochDay() - 380) }.step())
     }
 
+    @Test fun aLongTimeAgoIsAMonthAndNoCount() {
+        fun last(days: Long, counts: Counts = Counts.ANY, kind: Kind = Kind.MEET, direction: Direction = Direction.OUT) =
+            ladderOf(event(days, kind, direction)) { copy(counts = counts) }.let { it.lastTime(it.status.daysSince!!) }
+        assertEquals("In touch today", last(0))
+        assertEquals("30 days ago", last(30))
+        assertEquals("Last in touch in November", last(31))
+        assertEquals("Last met in August", last(120, Counts.VISITS))
+        assertEquals("Last talked in August", last(120, Counts.CALLS))
+        assertEquals("They wrote in August", last(120, kind = Kind.TEXT, direction = Direction.IN))
+        assertEquals("They wrote 1 day ago", last(1, kind = Kind.TEXT, direction = Direction.IN))
+        // Not this December.
+        assertEquals("Last in touch in December 2025", last(360))
+    }
+
     @Test fun nothingMoreIsSuggestedWhereThereIsALot() {
         assertEquals(Step(Kind.MEET, false), ladderOf(*every(7, Kind.CALL)).step())
         assertNull(ladderOf(*every(3, Kind.CALL)).step())
@@ -727,6 +742,8 @@ class DomainTest {
         assertEquals("meeting up about once a month", ladderOf(*every(30, Kind.MEET), *every(30, Kind.TEXT)).whereYouAre())
         assertEquals("meeting up about once a month, writing about once a week",
             ladderOf(*every(30, Kind.MEET), *every(7, Kind.TEXT)).let { s -> s.whereYouAre() })
+        // What is as frequent is said once.
+        assertEquals("meeting up, talking and writing once or twice a year", ladderOf(event(100, Kind.MEET), event(50), event(20, Kind.TEXT)).whereYouAre())
         // Calls and meetings together are not too much of either.
         assertEquals(Step(Kind.DO, false), ladderOf(*every(9, Kind.CALL), *every(14, Kind.MEET)).step())
         assertEquals("You did something for them", Day(today, listOf(event(0, Kind.MEET), event(0, Kind.DO))).describe())

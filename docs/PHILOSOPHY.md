@@ -123,7 +123,7 @@ All of this is association. People who are well also find it easier to keep frie
 |---|---|---|
 | Invite, never scold | No red, scores or streaks; "Say hello to Mum". Two reminders, then quiet and an offer to ask less often | |
 | Make the first step small | Call and message are one tap away. After a long silence, it suggests warming up with a hello to someone you are in touch with | No help with what to say |
-| Days are a prompt, not a verdict | The ring opens gently | A day count sits beside every face, and those due longest come first |
+| Days are a prompt, not a verdict | The ring opens gently, and is explained once. The home screen shows no days; someone's own page counts them for a month, and after that only names the month | |
 | Real exchange counts most | Missed calls and groups never count; goals can ask for calls or visits; a message lasts half as long as a call or a meeting (our judgement: research gives a direction, not a number); "They wrote last" shows when it is your turn | A message you *receive* still closes the ring by default. In chat apps your replies are invisible, so there it only says that they wrote |
 | Friends and family differ | Each person has their own number of days, chosen without having to label the relationship. People can be kept [together](PLAN-groups-and-everyday.md) as a couple, family or circle | |
 | Climb gently, and not with everyone | One small step at most, on their page or with an invitation that is there anyway. *Fine as it is* ends it until it is turned on again. Where there is a lot already it suggests nothing more, and does not comment | Contact in chat apps is only partly visible, so it can suggest what is already happening |

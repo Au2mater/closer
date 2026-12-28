@@ -91,13 +91,15 @@ class ScreensTest {
     @Test fun personLongSilence() {
         var opened = 0L
         show("person-warm-up") { page(state(2, "Jonas Berg", listOf(120, 160)), warmUp = people[2].person, onOpen = { opened = it }) }
-        rule.onNodeWithText("Hard to start? Say hello to Sofie first").performClick()
+        rule.onNodeWithText("Last in touch in August").assertExists()
+        rule.onNodeWithText("Go to Sofie").performClick()
         assertEquals(3L, opened)
     }
     @Test fun personRemindersRanOut() {
         var relaxed = false
         show("person-relax") { page(mum.with { copy(reminders = 2, lastNotified = today.toEpochDay() - 1) }, onRelax = { relaxed = true }) }
-        rule.onNodeWithText("Try every month instead").performClick()
+        rule.onNodeWithText("Is every other week too often?").assertExists()
+        rule.onNodeWithText("Try every month").performClick()
         assertEquals(true, relaxed)
     }
     @Test fun personPaused() {
@@ -350,7 +352,10 @@ class ScreensTest {
         rule.onNodeWithText("Monthly").performClick()
         assertEquals(30, saved().goalDays)
         shot("goal-new-picked")
-        rule.onNodeWithContentDescription("More days").performClick()
+        rule.onNodeWithText("Remove Freja").assertDoesNotExist()
+        rule.onNodeWithText("More options").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("More days").performScrollTo().performClick()
+        rule.onNodeWithText("Every 31 days").assertExists()
         assertEquals(31, saved().goalDays)
     }
     @Test fun goalMore() {
@@ -436,7 +441,8 @@ class ScreensTest {
     @Test fun personAsksIfYouMet() {
         var met: List<Long>? = null
         show("person-did-you-meet") { page(mum.copy(toConfirm = plan("Lunch with Mum and Sofie", -1, 1, 3)), onAnswer = { _, who -> met = who }) }
-        rule.onNodeWithText("Did you meet yesterday?").performClick()
+        rule.onNodeWithText("Did you meet yesterday?").assertExists()
+        rule.onNodeWithText("Answer").performClick()
         shot("did-you-meet")
         rule.onNodeWithText("Not with", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Sofie").performClick()
@@ -535,19 +541,17 @@ class ScreensTest {
     @Test fun personNextStep() {
         var stayed = false
         show("person-step") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 12), onStay = { stayed = true }) }
-        rule.onNodeWithText("Maybe a call?").performClick()
-        shot("ladder-step")
-        rule.onNodeWithText("As far as Closer can see, you keep in touch by writing a few times a month.", substring = true).assertExists()
+        rule.onNodeWithText("Maybe a call?").assertExists()
+        rule.onNodeWithText("Writing a few times a month").assertExists()
         rule.onNodeWithText("Call").assertExists()
         rule.onNodeWithText("Fine as it is").performClick()
         assertEquals(true, stayed)
-        rule.onAllNodes(isDialog()).assertCountEquals(0)
     }
     /** Closer has no opinion on how much is much, and does not list what did not happen. */
     @Test fun personWithALotIsOnlyShown() {
         show("person-often") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 2, Kind.MEET to 5)) }
         rule.onNodeWithText("Maybe", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Meeting up a few times a week, writing a few times a week").assertExists()
+        rule.onNodeWithText("Meeting up and writing a few times a week").assertExists()
     }
     @Test fun homeStep() {
         show("home-step", content = home(listOf(steady(1, "Mum", 15, 14, Kind.TEXT to 20, Kind.CALL to 30), state(3, "Sofie", listOf(2)))))
@@ -567,17 +571,9 @@ class ScreensTest {
         rule.onNodeWithText("Call").assertExists()
         rule.onNodeWithText("Plan").assertDoesNotExist()
     }
-    /** Without a step the dialog is over, and does not come back by itself with the next one. */
-    @Test fun personStepDialogDoesNotComeBack() {
-        var state by mutableStateOf(steady(1, "Mum", 3, 14, Kind.TEXT to 12))
-        val before = state
-        show("person-step-gone") { page(state) }
-        rule.onNodeWithText("Maybe a call?").performClick()
-        state = before.with { copy(climb = false) }
-        rule.waitForIdle()
-        state = before
-        rule.waitForIdle()
-        rule.onAllNodes(isDialog()).assertCountEquals(0)
-        rule.onNodeWithText("Maybe a call?").assertExists()
+    /** Only with the first person of all, on the day they are added. */
+    @Test fun personFirst() {
+        show("person-first") { PersonContent(state(6, "Freja", emptyList()), {}, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, explainRing = true) }
+        rule.onNodeWithText("The ring closes", substring = true).assertExists()
     }
 }

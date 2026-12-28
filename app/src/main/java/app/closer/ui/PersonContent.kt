@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRow
@@ -72,6 +74,7 @@ import app.closer.domain.historyStart
 import app.closer.domain.monthsName
 import app.closer.domain.stretches
 import app.closer.domain.isHello
+import app.closer.domain.lastTime
 import app.closer.domain.explain
 import app.closer.domain.step
 import app.closer.domain.title
@@ -100,7 +103,7 @@ fun PersonContent(
     onAnswer: (Plan, List<Long>?) -> Unit, onNotThem: (Plan) -> Unit, onPlan: () -> Unit, onFromCalendar: () -> Unit,
     onLog: (Kind, LocalDate, List<Long>) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit,
     region: String = "", onEdit: (Person.() -> Person) -> Unit = {},
-    onStay: () -> Unit = {},
+    onStay: () -> Unit = {}, explainRing: Boolean = false,
 ) {
     val context = LocalContext.current
     val s = state.status
@@ -122,7 +125,6 @@ fun PersonContent(
     val chat = state.chat.takeIf { it.possible(context) }
     val write = chat != null && state.writeFirst
     val step = remember(state) { state.step() }
-    var looking by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }, actions = {
         if (!paused) IconButton(onClick = { onPause(true) }) { Glyph(R.drawable.ic_pause, "Pause") }
@@ -134,30 +136,37 @@ fun PersonContent(
                     RingAvatar(state, 144.dp)
                     Spacer(Modifier.height(20.dp))
                     Text(state.person.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                    // "They wrote" stays true even when a reply in a chat app went unseen.
-                    val who = if (s.theyWroteLast) "They wrote " else ""
-                    Text(if (paused) "Paused" else if (everyday) "See every day" else if (state.unknown) "Nothing noted yet" else when (val d = s.daysSince) {
-                        null -> when (state.person.counts) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" }
-                        0 -> who.ifEmpty { when (state.person.counts) { Counts.ANY -> "In touch "; Counts.CALLS -> "Talked "; Counts.VISITS -> "Met " } } + "today"; else -> "$who${plural(d, "day")} ago"
-                    },
+                    Text(if (paused) "Paused" else if (everyday) "See every day" else if (state.unknown) "Nothing noted yet" else s.daysSince?.let(state::lastTime)
+                        ?: when (state.person.counts) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
                     else AssistChip(onGoal, { Text(state.goalText()) }, Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(16.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(if (phone != null && chat != null && !paused) 16.dp else 24.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val call = @Composable { if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { open(context, callIntent(phone)) } }
-                        if (!write) call()
+                        // Always in the same place; only the colour says which one the goal is about.
                         if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }
-                        if (write) call()
+                        if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { open(context, callIntent(phone)) }
                         if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
                         Action(R.drawable.ic_check, if (everyday) "Made time" else "Been in touch") { logging = true }
                     }
+                    if (explainRing) Text("The ring closes when you are in touch, and slowly opens again as time passes.", Modifier.padding(top = 24.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     // One suggestion at most.
-                    if (state.toConfirm != null) Suggestion("Did you meet ${shortDate(state.toConfirm.date, s.today).let { if (it == "Today" || it == "Yesterday") it.lowercase() else "on $it" }}?") { asking = true }
+                    if (state.toConfirm != null) Suggestion("Did you meet ${shortDate(state.toConfirm.date, s.today).let { if (it == "Today" || it == "Yesterday") it.lowercase() else "on $it" }}?") {
+                        TextButton({ asking = true }) { Text("Answer") }
+                    }
                     else if (state.planned != null) Unit
-                    else if (warmUp != null) Suggestion("Hard to start? Say hello to ${warmUp.name} first") { onOpen(warmUp.id) }
-                    else if (goalTooTight(state.person, s)) Suggestion("Try ${every(relaxedDays(state.person.goalDays))} instead", onRelax)
-                    else if (step != null) Suggestion(step.title()) { looking = true }
+                    else if (warmUp != null) Suggestion("Hard to start?", "Saying hello to ${warmUp.name} first can make it easier.") { TextButton({ onOpen(warmUp.id) }) { Text("Go to ${warmUp.name}") } }
+                    else if (goalTooTight(state.person, s)) Suggestion("Is ${every(state.person.goalDays)} too often?") { TextButton(onRelax) { Text("Try ${every(relaxedDays(state.person.goalDays))}") } }
+                    else if (step != null) Suggestion(step.title(), step.explain()) {
+                        TextButton(onStay) { Text("Fine as it is") }
+                        when (step.kind) {
+                            Kind.TEXT -> if (chat != null) TextButton({ onMessage(chat) }) { Text(state.chatLabel()) }
+                            Kind.CALL -> if (phone != null) TextButton({ open(context, callIntent(phone)) }) { Text(state.callLabel()) }
+                            Kind.MEET -> TextButton(onPlan) { Text("Plan") }
+                            Kind.DO -> Unit
+                        }
+                    }
                     Spacer(Modifier.height(28.dp))
                 }
             }
@@ -190,25 +199,6 @@ fun PersonContent(
                 }
             }
         }
-    }
-    // Gone once there is no step any more, so it does not open by itself with the next one.
-    LaunchedEffect(step) { if (step == null) looking = false }
-    if (looking && step != null) {
-        /** Closes, and does what the step says. */
-        fun go(to: () -> Unit): () -> Unit = { looking = false; to() }
-        val next = when (step.kind) {
-            Kind.TEXT -> chat?.let { state.chatLabel() to go { onMessage(it) } }
-            Kind.CALL -> phone?.let { state.callLabel() to go { open(context, callIntent(it)) } }
-            Kind.MEET -> "Plan" to go(onPlan)
-            Kind.DO -> null
-        }
-        AlertDialog(
-            onDismissRequest = { looking = false },
-            title = { Text(step.title()) },
-            text = { Text("As far as Closer can see, you keep in touch by ${state.whereYouAre()}. ${step.explain()}", Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { if (next != null) TextButton(onClick = next.second) { Text(next.first) } else TextButton(onClick = { looking = false }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = go(onStay)) { Text("Fine as it is") } },
-        )
     }
     if (choosing) HolidaysDialog(state.person, s.today, region, onEdit) { choosing = false }
     if (asking) state.toConfirm?.let { p ->
@@ -278,8 +268,16 @@ fun PersonContent(
 private fun PersonState.details(events: List<Event>) = (listOfNotNull(who(events)) + events.map { it.channel }.filter { it != Channel.PHONE }.map { it.label }.filter { it.isNotEmpty() }.distinct())
     .joinToString(" · ").ifEmpty { null }
 
+/** Set apart from the rest of the page, and soft: something to consider, with its answers right there. */
 @Composable
-private fun Suggestion(text: String, onClick: () -> Unit) = TextButton(onClick, Modifier.padding(top = 16.dp)) { Text(text, textAlign = TextAlign.Center) }
+private fun Suggestion(title: String, text: String? = null, answers: @Composable () -> Unit) =
+    Surface(Modifier.fillMaxWidth().padding(top = 24.dp), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (text != null) Text(text, Modifier.padding(top = 4.dp, end = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.End) { answers() }
+        }
+    }
 
 @Composable
 private fun Action(icon: Int, label: String, strong: Boolean = false, onClick: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
