@@ -34,6 +34,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **The next step.** *How you keep in touch* on someone's page says in words where you are on the [ladder of kindness](MANIFESTO.md#the-ladder-of-kindness): how often you write, talk, meet and do something for them, going by the last three months, or the past year for what is rarer. It is about the two of you only; nobody is compared. Now and then it suggests one small step, such as *Maybe a call?*, and the invitation on the home screen may say so too, with *Plan* in place of *Call* if it is to meet up. Never an extra reminder.
 - Only with someone you are steadily in touch with, who takes part as well, and at the earliest two months after the last new step.
+- *Edit > Stay close from afar* is for someone you want to be close to without meeting up, because they live abroad, for now or for good, or for any other reason. Closer then never suggests to meet: the step after a call is something you do for them, such as a letter or a parcel, *Plan* is not on their page, and meeting up cannot be the goal. If you do see each other, *Been in touch* and the calendar still note it. Turn it off when they are back.
 - *Fine as it is* ends it for that person. *Edit > More options > Suggest a next step* turns it on again.
 - Where there is a lot already, it simply suggests nothing more. How much is much is for the two of you to say, so Closer does not comment on it.
 - *Been in touch → I did something for them* is for a meal, a helping hand or a gift. It counts as meeting up too.

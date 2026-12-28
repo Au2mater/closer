@@ -34,7 +34,7 @@ If you write once a year, at the holidays, the next step is not a weekend togeth
 
 **There is too little, and there is too much.** Too little, and it goes cold. Too much, and it can wear a friendship out, or take the time that others were waiting for. In between is a lot of room, and only the two of you know where you are comfortable.
 
-**It is not a rule.** When someone is ill or grieving, go straight to the top and bring soup. If calling an old friend feels right, call. If you live far apart, a video call may be as high as it goes for years, and that can be plenty. Stepping down is fine too.
+**It is not a rule.** When someone is ill or grieving, go straight to the top and bring soup. If calling an old friend feels right, call. If you live far apart, a video call may be as high as it goes for years, and that can be plenty. Tell Closer, and it leaves meeting up out. Stepping down is fine too.
 
 **Nobody can be at the top with everyone.** Time and energy run out. So picture three circles around you.
 

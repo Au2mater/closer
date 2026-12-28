@@ -146,7 +146,7 @@ fun PersonContent(
                         // Always in the same place; only the colour says which one the goal is about.
                         if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }
                         if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { open(context, callIntent(phone)) }
-                        if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
+                        if (!paused && (everyday || !state.person.afar)) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
                         Action(R.drawable.ic_check, if (everyday) "Made time" else "Been in touch") { logging = true }
                     }
                     if (explainRing) Text("The ring closes when you are in touch, and slowly opens again as time passes.", Modifier.padding(top = 24.dp),
@@ -158,7 +158,7 @@ fun PersonContent(
                     else if (state.planned != null) Unit
                     else if (warmUp != null) Suggestion("Hard to start?", "Saying hello to ${warmUp.name} first can make it easier.") { TextButton({ onOpen(warmUp.id) }) { Text("Go to ${warmUp.name}") } }
                     else if (goalTooTight(state.person, s)) Suggestion("Is ${every(state.person.goalDays)} too often?") { TextButton(onRelax) { Text("Try ${every(relaxedDays(state.person.goalDays))}") } }
-                    else if (step != null) Suggestion(step.title(), step.explain()) {
+                    else if (step != null) Suggestion(step.title(), step.explain(state.person.afar)) {
                         TextButton(onStay) { Text("Fine as it is") }
                         when (step.kind) {
                             Kind.TEXT -> if (chat != null) TextButton({ onMessage(chat) }) { Text(state.chatLabel()) }

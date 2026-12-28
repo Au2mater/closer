@@ -1133,6 +1133,20 @@ class RepositoryTest {
         assertFalse(dao.people().single().person.climb)
     }
 
+    @Test fun fromAfarHoldsTogetherAndApart() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        dao.edit(mum) { copy(counts = Counts.VISITS) }
+        dao.edit(bo) { fromAfar(true) }
+        val g = repo.group(mum, bo)!!
+        assertEquals(true to Counts.ANY, dao.person(g)!!.let { it.afar to it.counts })
+        assertFalse(dao.person(mum)!!.afar)
+        repo.remove(g)
+        assertEquals(true to Counts.ANY, dao.person(mum)!!.let { it.afar to it.counts })
+        dao.edit(mum) { fromAfar(false) }
+        dao.edit(bo) { copy(lookupKey = "k1", contactId = 1) }; repo.sync()
+        assertTrue(dao.people().single().person.afar)
+    }
+
     @Test fun removingOneOfAnEverydayPairKeepsTheOtherInTouch() = runBlocking {
         val day = repo.today().toEpochDay()
         val mum = add(1); val bo = add(2)
@@ -1223,6 +1237,13 @@ class RepositoryTest {
     @Test fun updatingKeepsHolidaysAndSuggestsSteps() = runBlocking {
         val old = old(8, "INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created, holidays) VALUES (7, 1, 'k1', 'Mum', 'MAX', 21, 'ANY', 1, 0, 'EID')")
         assertEquals("EID" to true, old.dao().person(7)!!.let { it.holidays to it.climb })
+        old.close()
+    }
+
+    /** Until version 0.29 nobody was from afar. */
+    @Test fun updatingLeavesMeetingUpAsItWas() = runBlocking {
+        val old = old(9, "INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created) VALUES (7, 1, 'k1', 'Mum', 'MAX', 21, 'VISITS', 1, 0)")
+        assertEquals(false to Counts.VISITS, old.dao().person(7)!!.let { it.afar to it.counts })
         old.close()
     }
 

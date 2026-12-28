@@ -38,10 +38,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class, Membership::class],
-    version = 9,
+    version = 10,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class), AutoMigration(from = 5, to = 6),
-        AutoMigration(from = 6, to = 7, spec = NoAverageGoals::class), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
+        AutoMigration(from = 6, to = 7, spec = NoAverageGoals::class), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): CloserDao
@@ -118,7 +119,7 @@ abstract class CloserDao {
             paused = p.paused, everydaySince = p.everydaySince?.let { today }, togetherDays = p.togetherDays, seenUntil = p.seenUntil,
             snoozeUntil = p.snoozeUntil, lastNotified = p.lastNotified, reminders = p.reminders, created = today,
             // "Fine as it is", said of either of them, still holds.
-            climb = p.climb && other.climb))
+            climb = p.climb && other.climb).fromAfar(p.afar || other.afar))
         setting("${Stage.ASIDE}$first")?.let { put(Setting("${Stage.ASIDE}$id", it)) }
         // Moved to the group rather than copied, so that changing the group later changes it for them too.
         if (now.none { it.personId == first }) edit(first) {
@@ -181,7 +182,7 @@ abstract class CloserDao {
         // The holidays also for someone still in another group, as they were chosen for them too.
         for (m in leaving) edit(m.personId) {
             (if (solo || m.personId in others) this else copy(goalDays = maxOf(goalDays, g.goalDays), goalMode = if (g.goalMode == GoalMode.NONE) g.goalMode else goalMode,
-                climb = climb && g.climb)).greetAlso(g.holidays)
+                climb = climb && g.climb).fromAfar(afar || g.afar)).greetAlso(g.holidays)
         }
     }
 
@@ -407,7 +408,7 @@ abstract class CloserDao {
                 moveEvents(extra.id, order.first().id)
                 moveNames(extra.id, order.first().id)
                 if (listed) edit(order.first().id) { copy(solo = true) }
-                edit(order.first().id) { copy(climb = climb && extra.climb).greetAlso(extra.holidays) }
+                edit(order.first().id) { copy(climb = climb && extra.climb).fromAfar(afar || extra.afar).greetAlso(extra.holidays) }
                 for (s in settings("calendar.%")) if (s.key.endsWith(".${extra.id}")) put(s.copy(key = s.key.removeSuffix("${extra.id}") + order.first().id))
                 moveMemberships(extra.id, order.first().id)
                 deletePerson(extra.id)

@@ -87,8 +87,12 @@ data class Person(
     @ColumnInfo(defaultValue = "") val holidays: String = "",
     /** Whether to suggest a next small step on the ladder. Off once the user said that it is fine as it is. */
     @ColumnInfo(defaultValue = "1") val climb: Boolean = true,
+    /** Close without meeting up, for whatever reason: Closer never suggests it. Change it with [fromAfar]. */
+    @ColumnInfo(defaultValue = "0") val afar: Boolean = false,
 ) {
     val everyday get() = everydaySince != null
+    /** A goal of meeting up would ask for just that, so then anything counts. */
+    fun fromAfar(on: Boolean) = copy(afar = on, counts = if (on && counts == Counts.VISITS) Counts.ANY else counts)
 }
 
 @Serializable

@@ -64,12 +64,14 @@ fun PersonState.step(): Step? {
     val since = historyStart(status.today)
     // Seen every day until lately, of which nothing was stored: what is known does not tell what is new to them.
     if ((person.seenUntil ?: 0) >= since.toEpochDay()) return null
-    val top = events.filter { it.date(zone) >= since }.highest() ?: return null
+    // From afar there is no such rung, also after a visit: the next step goes by the others.
+    val rungs = if (person.afar) ladder - Kind.MEET else ladder
+    val top = events.filter { it.date(zone) >= since && it.kind in rungs }.highest() ?: return null
     val days = days().filterValues { it == top }.keys.ifEmpty { return null }
     // Reaching out without an answer is no reason to reach further, nor to do it once more.
     if (events.none { it.kind == Kind.CALL || it.kind == Kind.MEET || it.kind == Kind.TEXT && it.direction != Direction.OUT }) return null
     val step = if (often(top) == Often.ONCE) Step(top, again = true).takeIf { days.min() >= SETTLE_DAYS }
-        else ladder.getOrNull(ladder.indexOf(top) + 1)?.let { Step(it, again = false) }?.takeIf { days.max() >= SETTLE_DAYS }
+        else rungs.getOrNull(rungs.indexOf(top) + 1)?.let { Step(it, again = false) }?.takeIf { days.max() >= SETTLE_DAYS }
     // Already in the calendar, even if too far ahead to stand in for a hello.
     return step?.takeIf { it.kind != Kind.MEET || plans.isEmpty() }
 }
@@ -85,11 +87,11 @@ fun Step.title() = when (kind) {
 /** Under an invitation that is there anyway. */
 fun Step.aside() = when (kind) { Kind.CALL -> "Maybe a call this time"; Kind.MEET -> "Maybe meet up this time"; else -> null }
 
-fun Step.explain() = when (kind) {
+fun Step.explain(afar: Boolean = false) = when (kind) {
     Kind.TEXT -> "A small hello, for no reason at all, could be the next step."
     Kind.CALL -> if (again) "Another call could be nice." else "The next small step could be a call now and then."
     Kind.MEET -> if (again) "Another coffee could be nice." else "The next small step could be meeting up. Once is a fine start."
-    Kind.DO -> "It could be a meal, a helping hand, or something small you thought of."
+    Kind.DO -> if (afar) "It could be a letter, a parcel, or something small you thought of." else "It could be a meal, a helping hand, or something small you thought of."
 }
 
 private fun rungName(kind: Kind) = when (kind) { Kind.TEXT -> "writing"; Kind.CALL -> "talking"; Kind.MEET -> "meeting up"; Kind.DO -> "doing something for them" }

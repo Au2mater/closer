@@ -704,6 +704,23 @@ class DomainTest {
         assertEquals(Step(Kind.MEET, false), ladderOf(*calling) { copy(seenUntil = today.toEpochDay() - 380) }.step())
     }
 
+    @Test fun fromAfarNobodyIsAskedToMeet() {
+        val writing = every(14, Kind.TEXT)
+        val calling = writing + every(40, Kind.CALL)
+        fun step(vararg e: Event) = ladderOf(*e) { fromAfar(true) }.step()
+        assertEquals(Step(Kind.CALL, false), step(*writing))
+        assertEquals(Step(Kind.DO, false), step(*calling))
+        assertEquals("It could be a letter, a parcel, or something small you thought of.", step(*calling)!!.explain(afar = true))
+        // A visit last summer is not asked for again, and does not hide what is next.
+        assertEquals(Step(Kind.MEET, true), ladderOf(*writing, event(150, Kind.MEET)).step())
+        assertEquals(Step(Kind.CALL, false), step(*writing, event(150, Kind.MEET)))
+        assertNull(step(*every(30, Kind.MEET)))
+        // Nor is it the goal, while a goal of calls stays.
+        assertEquals("Say hello to Mum", person(counts = Counts.VISITS).copy(name = "Mum").fromAfar(true).reminderTitle())
+        assertEquals(Counts.CALLS, person(counts = Counts.CALLS).fromAfar(true).counts)
+        assertEquals(Counts.VISITS, person(counts = Counts.VISITS).fromAfar(false).counts)
+    }
+
     @Test fun aLongTimeAgoIsAMonthAndNoCount() {
         fun last(days: Long, counts: Counts = Counts.ANY, kind: Kind = Kind.MEET, direction: Direction = Direction.OUT) =
             ladderOf(event(days, kind, direction)) { copy(counts = counts) }.let { it.lastTime(it.status.daysSince!!) }

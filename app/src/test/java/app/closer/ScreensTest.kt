@@ -362,12 +362,12 @@ class ScreensTest {
         val saved = goalScreen("goal", mum.with { copy(snoozeUntil = 5, reminders = 2) }, false)
         rule.onNodeWithText("More options").performClick()
         shot("goal-more")
-        rule.onNodeWithText("Count messages I receive").performClick()
+        rule.onNodeWithText("Count messages I receive").performScrollTo().performClick()
         assertEquals(null, saved().snoozeUntil)
-        rule.onNodeWithText("Remind me to be in touch").performClick()
+        rule.onNodeWithText("Remind me to be in touch").performScrollTo().performClick()
         assertEquals(GoalMode.NONE, saved().goalMode)
         shot("goal-no-reminders")
-        rule.onNodeWithText("Remind me to be in touch").performClick()
+        rule.onNodeWithText("Remind me to be in touch").performScrollTo().performClick()
         assertEquals(GoalMode.MAX, saved().goalMode)
         assertEquals(0, saved().reminders)
     }
@@ -559,6 +559,30 @@ class ScreensTest {
         rule.onNodeWithText("Maybe meet up this time").assertExists()
         rule.onNodeWithText("Plan").assertExists()
         rule.onNodeWithText("Call").assertDoesNotExist()
+    }
+    @Test fun homeFromAfar() {
+        show("home-afar", content = home(listOf(steady(1, "Mum", 15, 14, Kind.TEXT to 20, Kind.CALL to 30).with { fromAfar(true) }, state(3, "Sofie", listOf(2)))))
+        rule.onNodeWithText("Say hello to Mum?").assertExists()
+        rule.onNodeWithText("Call").assertExists()
+        rule.onNodeWithText("meet", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Plan").assertDoesNotExist()
+    }
+    @Test fun personFromAfar() {
+        show("person-afar") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 20, Kind.CALL to 30).with { fromAfar(true) }) }
+        rule.onNodeWithText("Maybe do something for them?").assertExists()
+        rule.onNodeWithText("It could be a letter", substring = true).assertExists()
+        rule.onNodeWithText("Plan").assertDoesNotExist()
+    }
+    @Test fun goalFromAfar() {
+        val saved = goalScreen("goal-visits", mum.with { copy(counts = Counts.VISITS) }, false)
+        rule.onNodeWithText("Stay close from afar").performScrollTo().performClick()
+        assertEquals(true to Counts.ANY, saved().let { it.afar to it.counts })
+        rule.onNodeWithText("Be in touch").assertExists()
+        rule.onNodeWithText("More options").performScrollTo().performClick()
+        rule.onNodeWithText("Meeting up").assertDoesNotExist()
+        shot("goal-afar")
+        rule.onNodeWithText("Stay close from afar").performScrollTo().performClick()
+        rule.onNodeWithText("Meeting up").assertExists()
     }
     /** A reply is what is asked for then, so nothing else is suggested and the call stays. */
     @Test fun homeStepWaitsForTheReply() {
