@@ -5,6 +5,7 @@ import android.Manifest.permission.READ_CONTACTS
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.telephony.TelephonyManager
 import android.util.Log
 import app.closer.domain.Access
 import app.closer.domain.Agenda
@@ -19,6 +20,7 @@ import app.closer.domain.Entry
 import app.closer.domain.Event
 import app.closer.domain.Identity
 import app.closer.domain.Kind
+import app.closer.domain.Occasion
 import app.closer.domain.Membership
 import app.closer.domain.Person
 import app.closer.domain.states
@@ -46,6 +48,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Clock
 import java.time.LocalDate
+import java.util.Locale
 import java.util.UUID
 
 fun Context.has(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
@@ -249,7 +252,20 @@ class Repository(
     }
 
     /** Everyone and every group, the way the app shows them. */
-    suspend fun states() = withOccasions(withPlans(states(dao.people(), dao.memberships(), dao.allEvents(), today(), clock.zone), agenda.value, clock.millis()), dates.value, today())
+    suspend fun states() = withOccasions(withPlans(states(dao.people(), dao.memberships(), dao.allEvents(), today(), clock.zone), agenda.value, clock.millis()), dates.value, today(), region(), skipped(dao.settings("$SKIPPED%")))
+
+    /** Where the user lives, for holidays: rather from the SIM card, as many have their phone in another language. */
+    fun region(): String = context.getSystemService(TelephonyManager::class.java)?.simCountryIso.orEmpty().ifBlank { Locale.getDefault().country }.uppercase(Locale.ROOT)
+
+    /** Whom the user does not want to greet today after all. */
+    fun skipped(rows: List<Setting>) = rows.filter { it.value == today().toEpochDay() }.map { it.key.removePrefix(SKIPPED).toLong() }.toSet()
+    /** "Not today" to a holiday, on the row of [id]. Others the user chose for it still come, but nobody else is suggested instead. */
+    suspend fun skipHoliday(o: Occasion, id: Long) {
+        val today = today().toEpochDay()
+        dao.pruneSettings("$SKIPPED%", today)
+        dao.put(Setting("$SKIPPED${o.person.id}", today))
+        changeStage { if (it.id == id) states().firstOrNull { s -> s.person.id == id }?.let(it::notToday) ?: it else it.copy(quiet = true) }
+    }
 
     /** Whom to invite the user to say hello to today, kept so that it stays the same all day. */
     suspend fun stage(states: List<PersonState>): Stage = staging.withLock {
@@ -262,7 +278,7 @@ class Repository(
     suspend fun shown(id: Long) = changeStage { if (it.id == id) it.shown(today().toEpochDay()) else it }
     /** The ring was seen to close. */
     suspend fun closed(id: Long) = changeStage { if (it.closing == id) it.copy(closing = null) else it }
-    private suspend fun changeStage(change: (Stage) -> Stage) = staging.withLock {
+    private suspend fun changeStage(change: suspend (Stage) -> Stage) = staging.withLock {
         val was = Stage.of(dao.settings("${Stage.KEY}%"))
         change(was).let { if (it != was) dao.setStage(it) }
     }
@@ -329,16 +345,17 @@ class Repository(
         // One unreadable source must not stop the others; it is retried on the next sync.
         catch (e: RuntimeException) { Log.w("Closer", "Could not read $what", e); Unit }
 
-    private companion object {
-        const val DAY = 24 * 3600_000L
-        const val YEAR = 365 * DAY
-        const val GIVE_UP = DAY / 96
-        const val HELLO = "hello."
-        const val NEW_FOR = "creating.for"
-        const val NEW_AFTER = "creating.after"
-        const val NEW_AT = "creating.at"
-        const val OVERLAP = 2 * DAY
-        const val KEEP_UNKNOWN = 90 * DAY
-        const val KEEP_SIGHTINGS = 365 * DAY
+    companion object {
+        const val SKIPPED = "skipped."
+        private const val DAY = 24 * 3600_000L
+        private const val YEAR = 365 * DAY
+        private const val GIVE_UP = DAY / 96
+        private const val HELLO = "hello."
+        private const val NEW_FOR = "creating.for"
+        private const val NEW_AFTER = "creating.after"
+        private const val NEW_AT = "creating.at"
+        private const val OVERLAP = 2 * DAY
+        private const val KEEP_UNKNOWN = 90 * DAY
+        private const val KEEP_SIGHTINGS = 365 * DAY
     }
 }

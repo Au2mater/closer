@@ -208,6 +208,44 @@ class ScreensTest {
         assertEquals(false, saved().remindDates)
         shot("goal-birthday-off")
     }
+    @Test fun homeHoliday() {
+        var skipped: Long? = null
+        val christmas = LocalDate.of(2026, 12, 25)
+        val all = withOccasions(people.map { s -> s.copy(status = s.status.copy(today = christmas)).let { it.copy(watched = it.watched.copy(person = it.person.greetOn(Holiday.CHRISTMAS, it.person.id in 1L..3L))) } }, emptyMap(), christmas).sortedWith(byName)
+        show("home-holiday") { HomeContent(all, card(Stage(), all), 0, true, true, {}, {}, {}, {}, {}, false, {}, HomeActions(skip = { _, id -> skipped = id })) }
+        rule.onNodeWithText("It's Christmas. Say hello to Jonas Berg?").assertExists()
+        // Also for someone whose goal is to meet.
+        rule.onNodeWithText("Message").assertExists()
+        rule.onNodeWithText("Plan").assertDoesNotExist()
+        rule.onNodeWithText("Not today").performClick()
+        assertEquals(2L, skipped)
+    }
+    @Test fun goalHolidays() {
+        val saved = goalScreen("goal-holidays", mum, false)
+        rule.onNodeWithText("None").performScrollTo().performClick()
+        rule.onNodeWithText("Christmas").performClick(); rule.onNodeWithText("Eid al-Fitr").performScrollTo().performClick()
+        shot("holidays")
+        rule.onNodeWithText("Done").performClick()
+        assertEquals(setOf(Holiday.CHRISTMAS, Holiday.EID_AL_FITR), saved().greetedOn)
+        rule.onNodeWithText("Christmas, Eid al-Fitr").assertExists()
+    }
+    @Test fun goalHolidaysForSomeoneNew() {
+        var now by mutableStateOf(state(6, "Freja", emptyList()))
+        show("goal-new-holidays") { GoalContent(now, senders, emptyList(), true, GoalActions(edit = { change -> now = now.with(change) }), "DK", listOf(Holiday.CHRISTMAS, Holiday.NEW_YEAR)) }
+        rule.onNodeWithText("Christmas").performScrollTo().performClick()
+        assertEquals(setOf(Holiday.CHRISTMAS), now.person.greetedOn)
+        shot("goal-new-holidays-picked")
+        rule.onNodeWithText("More").performScrollTo().performClick()
+        rule.onNodeWithText("24 Dec").assertExists()
+    }
+    @Test fun personHoliday() {
+        var now by mutableStateOf(withOccasions(listOf(mum.with { greetOn(Holiday.CHRISTMAS, true).greetOn(Holiday.EASTER, true) }), emptyMap(), today, "DK").single())
+        show("person-holiday") { PersonContent(now, {}, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, "DK", { change -> now = now.with(change) }) }
+        rule.onNodeWithText("Easter").assertDoesNotExist()
+        rule.onNodeWithText("Christmas").performClick()
+        rule.onNodeWithText("Easter").performClick()
+        assertEquals(setOf(Holiday.CHRISTMAS), now.person.greetedOn)
+    }
     @Test fun homePulledDown() {
         var updating by mutableStateOf(false)
         rule.setContent { CloserTheme { HomeContent(people, Card.Quiet, 0, true, true, {}, {}, {}, {}, {}, updating, { updating = true }) } }

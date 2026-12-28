@@ -132,11 +132,11 @@ sealed interface Card {
 
 fun card(stage: Stage, states: List<PersonState>): Card {
     states.firstOrNull { it.person.id == stage.closing && it.listed && !it.status.isDue }?.let { return Card.Closing(it) }
-    states.firstOrNull { it.listed && it.toCongratulate }?.let { return Card.Congratulate(it, it.near!!) }
+    states.filter { it.listed && it.toCongratulate }.minByOrNull { it.near!!.holiday != null }?.let { return Card.Congratulate(it, it.near!!) }
     val met = states.filter { it.listed && it.toConfirm != null }.maxByOrNull { it.toConfirm!!.date }?.let { Card.Confirm(it, it.toConfirm!!) }
     // Left unanswered, it does not stand in the way of a hello for long.
     if (met != null && met.plan.date >= met.state.status.today.minusDays(1)) return met
-    // A birthday hello is a hello: enough for today.
+    // A birthday or holiday hello is a hello: enough for today.
     val greeted = states.any { s -> s.near?.date == s.status.today && s.greeted() }
     return states.firstOrNull { it.person.id == stage.id }?.takeIf { !stage.quiet && !greeted && it.inviting() }?.let(Card::Invite) ?: met.takeIf { !stage.quiet && !greeted } ?: Card.Quiet
 }
@@ -145,7 +145,7 @@ fun card(stage: Stage, states: List<PersonState>): Card {
 fun PersonState.note(): String? = near.let { near ->
     if (person.paused) "Paused"
     else if (toConfirm != null && near?.date != status.today) "Did you meet?"
-    else if (near != null) "${if (person.isGroup) near.title(near.person.name.substringBefore(' ')) else near.label} · ${near.on(status.today)}"
+    else if (near != null) "${if (person.isGroup && near.person.id != person.id) near.title(near.person.name.substringBefore(' ')) else near.label} · ${near.on(status.today)}"
     else if (planned != null && status.isDue) "Planned: ${shortDate(planned!!.date, status.today)}"
     else if (waiting) "They wrote last" else null
 }

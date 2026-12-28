@@ -357,6 +357,74 @@ class DomainTest {
         assertEquals(1, withOccasions(listOf(row(1, "Leap")), mapOf(1L to feb), LocalDate.parse("2026-12-27")).single().occasions.size)
     }
 
+    // Holidays
+
+    @Test fun knowsWhenHolidaysAre() {
+        fun next(h: Holiday, on: String, region: String = "") = h.next(LocalDate.parse(on), region).toString()
+        assertEquals(listOf("2026-12-24", "2026-12-25", "2026-12-25"), listOf("DK", "GB", "").map { next(Holiday.CHRISTMAS, "2026-12-20", it) })
+        assertEquals("2027-01-07", next(Holiday.CHRISTMAS, "2026-12-25", "RS"))
+        assertEquals("2026-12-24", next(Holiday.CHRISTMAS, "2026-12-24", "DK")); assertEquals("2027-12-24", next(Holiday.CHRISTMAS, "2026-12-25", "DK"))
+        assertEquals("2027-01-01", next(Holiday.NEW_YEAR, "2026-12-20"))
+        assertEquals(listOf("2024-03-31", "2025-04-20", "2026-04-05", "2027-03-28", "2038-04-25"), listOf(2024, 2025, 2026, 2027, 2038).map { next(Holiday.EASTER, "$it-01-01") })
+        assertEquals(listOf("2024-05-05", "2025-04-20", "2026-04-12", "2027-05-02"), listOf(2024, 2025, 2026, 2027).map { next(Holiday.EASTER, "$it-01-01", "GR") })
+        assertEquals(listOf("2026-05-10", "2026-03-15", "2026-02-08", "2026-05-31"), listOf("DK", "GB", "NO", "SE").map { next(Holiday.MOTHERS_DAY, "2026-01-01", it) })
+        // In France it makes way for Pentecost.
+        assertEquals(listOf("2026-05-31", "2020-06-07"), listOf(2026, 2020).map { next(Holiday.MOTHERS_DAY, "$it-01-01", "FR") })
+        assertEquals(listOf("2026-06-05", "2026-06-21", "2026-05-14", "2026-11-08"), listOf("DK", "US", "DE", "NO").map { next(Holiday.FATHERS_DAY, "2026-01-01", it) })
+        assertEquals(listOf("2025-03-30", "2026-03-20"), listOf(2025, 2026).map { next(Holiday.EID_AL_FITR, "$it-01-01") })
+        assertEquals(listOf("2025-06-06", "2026-05-27"), listOf(2025, 2026).map { next(Holiday.EID_AL_ADHA, "$it-01-01") })
+        // Always there, never in the past, and on the day itself it is today.
+        for (h in Holiday.entries) for (d in 0L..4000 step 7) LocalDate.of(2026, 1, 1).plusDays(d).let { on ->
+            val next = h.next(on, "DK"); assertTrue("$h $on", next >= on && next <= on.plusDays(400)); assertEquals(next, h.next(next, "DK")) }
+    }
+
+    private fun greeting(states: List<PersonState>, on: LocalDate, dates: Map<Long, List<YearlyDate>> = emptyMap(), skipped: Set<Long> = emptySet()) =
+        withOccasions(states.map { s -> s.copy(status = s.status.copy(today = on)) }, dates, on, "US", skipped)
+    private val christmas = LocalDate.of(2026, 12, 25)
+    private fun onChristmas(id: Long, name: String, change: Person.() -> Person = { this }) = row(id, name) { greetOn(Holiday.CHRISTMAS, true).change() }
+
+    @Test fun holidaysAreOnlyForWhoeverTheyWereChosenFor() {
+        val states = greeting(listOf(onChristmas(1, "Mum"), row(2, "Bo"), onChristmas(3, "Paused") { copy(paused = true) }, onChristmas(4, "Daily") { copy(everydaySince = 0, remindDates = false) }), christmas)
+        assertEquals(mapOf(Holiday.CHRISTMAS to listOf("Daily", "Mum")), toGreet(states).mapValues { (_, v) -> v.map { it.person.name } })
+        assertEquals("Christmas · Today", states.first().note())
+        // Not for a week before, as with birthdays.
+        assertEquals(null, greeting(listOf(onChristmas(1, "Mum")), christmas.minusDays(1)).single().near)
+    }
+
+    @Test fun birthdaysComeBeforeHolidaysAndOnlyOneOfThemIsAsked() {
+        val dates = mapOf(2L to listOf(YearlyDate("Birthday", java.time.MonthDay.from(christmas))))
+        val states = greeting(listOf(onChristmas(1, "Mum"), onChristmas(2, "Sofie")), christmas, dates)
+        assertEquals("It's Sofie's birthday", (card(Stage(), states) as Card.Congratulate).occasion.headline())
+        assertEquals(listOf("Mum"), toGreet(states)[Holiday.CHRISTMAS]!!.map { it.person.name })
+        val left = greeting(listOf(onChristmas(1, "Mum"), onChristmas(3, "Zoe")), christmas, skipped = setOf(1))
+        assertEquals("It's Christmas. Say hello to Zoe", (card(Stage(), left) as Card.Congratulate).occasion.headline())
+        assertEquals(emptyMap<Holiday, Any>(), toGreet(greeting(listOf(onChristmas(1, "Mum")), christmas, skipped = setOf(1))))
+    }
+
+    @Test fun aGroupIsGreetedOnce() {
+        fun all(group: Boolean, member: Boolean, solo: Boolean = false) = greeting(states(listOf(row(1, "Anna") { copy(solo = solo).greetOn(Holiday.CHRISTMAS, member) }, row(2, "Ben")).map { it.watched } +
+            Watched(named(9, "Gang").copy(isGroup = true).greetOn(Holiday.CHRISTMAS, group), emptyList()), listOf(Membership(9, 1, 0), Membership(9, 2, 0)), emptyList(), today, zone), christmas)
+        fun asked(s: List<PersonState>) = toGreet(s)[Holiday.CHRISTMAS].orEmpty().map { it.person.name }
+        assertEquals(listOf("Gang"), asked(all(group = true, member = false)))
+        assertEquals(listOf("Gang"), asked(all(group = true, member = true)))
+        assertEquals(listOf("Anna", "Gang"), asked(all(group = true, member = true, solo = true)))
+        // Chosen for one of them alone, it shows on the row they share.
+        val one = all(group = false, member = true)
+        assertEquals(listOf("Anna"), asked(one))
+        assertEquals("It's Christmas. Say hello to Anna", (card(Stage(), one) as Card.Congratulate).let { assertEquals("Gang", it.state.person.name); it.occasion.headline() })
+        assertEquals(1, all(group = true, member = true).first { it.person.isGroup }.occasions.size)
+        assertFalse(Holiday.MOTHERS_DAY in one.first { it.person.isGroup }.person.holidayChoices())
+    }
+
+    @Test fun offersWhatWasChosenMost() {
+        val some = listOf(listOf(Holiday.EASTER, Holiday.CHRISTMAS), listOf(Holiday.CHRISTMAS, Holiday.MOTHERS_DAY), listOf(Holiday.MOTHERS_DAY))
+            .map { it.fold(person()) { p, h -> p.greetOn(h, true) } }
+        assertEquals(listOf(Holiday.CHRISTMAS, Holiday.EASTER), usualHolidays(some))
+        assertEquals(emptyList<Holiday>(), usualHolidays(listOf(person())))
+        // One from a newer version survives a change here.
+        assertEquals("DIWALI,EASTER", person().copy(holidays = "DIWALI").greetOn(Holiday.EASTER, true).holidays)
+    }
+
     // Calendar
 
     private fun entry(title: String, inDays: Long, vararg emails: String, id: Long = 1): Entry {

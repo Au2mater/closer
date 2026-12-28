@@ -78,7 +78,7 @@ class MessageActivity : Activity() {
         super.onCreate(savedInstanceState)
         val app = app
         val to = ChatWith(intent.getLongExtra(ID, 0), intent.getLongExtra(CONTACT, 0), intent.getStringExtra(LOOKUP).orEmpty(), intent.getStringExtra(PHONE), intent.getStringExtra(CHANNEL)?.let(Channel::valueOf))
-        Reminders(app).cancel(intent.getLongExtra(EXTRA_PERSON, 0))
+        Reminders(app).cancelAbout(intent.getLongExtra(EXTRA_PERSON, 0))
         if (openFirst(this, to.ways(this))) app.scope.launch { app.repository.messaging(to.id) }
         finish()
     }

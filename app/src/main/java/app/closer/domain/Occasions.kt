@@ -10,11 +10,17 @@ data class YearlyDate(val label: String, val day: MonthDay, /** The user's own w
     fun next(today: LocalDate): LocalDate = day.atYear(today.year).let { if (it < today) day.atYear(today.year + 1) else it }
 }
 
-/** The next time a date on someone's contact card comes around. */
-data class Occasion(val person: Person, val label: String, val named: Boolean, val date: LocalDate, /** Whether to say so in the list and on the day. */ val remind: Boolean) {
+/** The next time a date on someone's contact card comes around, or a holiday on which to greet them. */
+data class Occasion(val person: Person, val label: String, val named: Boolean, val date: LocalDate, /** Whether to say so in the list and on the day. */ val remind: Boolean,
+    val holiday: Holiday? = null) {
     // The user's own words can be about something sad, so they are repeated and nothing is made of them.
-    fun title(name: String = person.name) = if (named) "$name: $label" else "$name's ${label.lowercase()}"
+    fun title(name: String = person.name) = if (named || holiday != null) "$name: $label" else "$name's ${label.lowercase()}"
+    /** What to say on the day. */
+    fun headline() = if (holiday != null) "It's $label. Say hello to ${person.name}" else if (named) title() else "It's ${title()}"
+    /** Tells it apart from others about the same person. */
+    val key get() = holiday?.key ?: label
 }
+val Holiday.key get() = "holiday.$name"
 
 private const val NEAR_DAYS = 7L
 private val written = Regex("""(?:\d{4}|-)-?(\d\d)-?(\d\d)(?:[T ].*)?""")
@@ -24,17 +30,28 @@ fun yearlyDay(text: String): MonthDay? = written.matchEntire(text.trim())?.destr
     try { MonthDay.of(month.toInt(), day.toInt()) } catch (_: DateTimeException) { null }
 }
 
-fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>, today: LocalDate): List<PersonState> {
-    if (dates.values.all { it.isEmpty() }) return states
+/** [skipped] are those the user does not want to greet today after all. */
+fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>, today: LocalDate, region: String = "", skipped: Set<Long> = emptySet()): List<PersonState> {
+    if (dates.values.all { it.isEmpty() } && states.all { it.person.holidays.isEmpty() }) return states
+    val byId = states.associateBy { it.person.id }
     val paused = states.filter { it.person.paused }.map { it.person.id }.toSet()
-    val people = states.filter { !it.person.isGroup }.associate { s ->
+    /** Birthdays first: they are about this person alone. */
+    val order = compareBy<Occasion>({ it.date }, { it.holiday != null })
+    val own = states.associate { s ->
         val p = s.person
-        val remind = p.remindDates && p.id !in paused && (s.listed || s.groups.any { it.id !in paused })
-        p.id to dates[p.id].orEmpty().map { Occasion(p, it.label, it.named, it.next(today), remind) }
-            // The 28th and 29th of February can be the same day.
-            .distinctBy { it.label.lowercase() to it.date }.sortedBy { it.date }
+        val active = p.id !in paused && (s.listed || s.groups.any { it.id !in paused })
+        val birthdays = if (p.isGroup) emptyList() else dates[p.id].orEmpty().map { Occasion(p, it.label, it.named, it.next(today), p.remindDates && active) }
+        val holidays = p.greetedOn.map { h ->
+            val date = h.next(today, region)
+            // Greeted together is greeted.
+            val together = !s.listed && s.groups.any { h in byId[it.id]?.person?.greetedOn.orEmpty() }
+            Occasion(p, h.label, false, date, active && !together && !(date == today && p.id in skipped), h)
+        }
+        // The 28th and 29th of February can be the same day.
+        p.id to (birthdays + holidays).distinctBy { it.label.lowercase() to it.date }.sortedWith(order)
     }
-    return states.map { s -> s.copy(occasions = people[s.person.id] ?: s.members.flatMap { people[it.person.id].orEmpty() }.sortedBy { it.date }) }
+    return states.map { s -> s.copy(occasions = (own[s.person.id].orEmpty() +
+        s.members.flatMap { own[it.person.id].orEmpty() }.filter { it.holiday == null || it.holiday !in s.person.greetedOn }).sortedWith(order)) }
 }
 
 /** Someone's day is today, and you have not been in touch with them yet. */
@@ -42,7 +59,14 @@ val PersonState.toCongratulate get() = near?.takeIf { it.date == status.today }?
     (members.firstOrNull { it.person.id == o.person.id } ?: this).events.none { it.date(zone) == status.today }
 } ?: false
 
-/** Close enough to mention in the list. */
-val PersonState.near get() = occasions.firstOrNull { it.remind && !person.paused && it.date <= status.today.plusDays(NEAR_DAYS) }
+/** Close enough to mention in the list. A holiday only on the day, or everyone would have the same line for a week. */
+val PersonState.near get() = occasions.firstOrNull { it.remind && !person.paused && it.date <= status.today.plusDays(if (it.holiday != null) 0 else NEAR_DAYS) }
+
+/** For their page: of the holidays only the next one, and for a group only whoever is next, so that it stays short. */
+fun PersonState.shownOccasions() = if (person.isGroup) occasions.take(1) else (occasions.firstOrNull { it.holiday != null }).let { next -> occasions.filter { it.holiday == null || it == next } }
+
+/** Whom there is still to greet today, by holiday. Someone with a birthday as well is greeted for that. */
+fun toGreet(states: List<PersonState>): Map<Holiday, List<PersonState>> = states.filter { it.toCongratulate && it.near?.person?.id == it.person.id && it.near?.holiday != null }
+    .sortedWith(byName).groupBy { it.near!!.holiday!! }
 
 fun Occasion.on(today: LocalDate): String = if (date <= today.plusDays(1)) shortDate(date, today) else date.format(DateTimeFormatter.ofPattern("d MMM"))

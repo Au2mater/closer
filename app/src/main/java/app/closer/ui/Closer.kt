@@ -28,6 +28,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.closer.domain.usualHolidays
 import app.closer.domain.warmUp
 import app.closer.notify.callIntent
 import app.closer.notify.openFirst
@@ -58,7 +59,7 @@ fun Closer(model: MainViewModel) {
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
     LaunchedEffect(opened) {
-        opened?.let { while (stack.size > 1) stack.removeAt(stack.lastIndex); stack.add(PersonScreen(it)); model.opened.value = null }
+        opened?.let { while (stack.size > 1) stack.removeAt(stack.lastIndex); if (it != 0L) stack.add(PersonScreen(it)); model.opened.value = null }
     }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); model.message.value = null } }
 
@@ -91,7 +92,7 @@ fun Closer(model: MainViewModel) {
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) },
                         updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update,
                         act = HomeActions(message = { model.messaging(it) { ways -> openFirst(context, ways) } }, call = { open(context, callIntent(it)) },
-                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
+                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, skip = { o, id -> model.skipHoliday(o, id) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
                 }
                 entry<Setup> { SetupContent(rememberSetup(), off, model.beeperRead.collectAsStateWithLifecycle(true).value, onUse = model::use, onChanged = model::refresh, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back) }
                 entry<Settings> {
@@ -104,7 +105,7 @@ fun Closer(model: MainViewModel) {
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
                             onAnswer = { plan, who -> model.answer(plan, key.id, who) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
                             onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
-                            onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back)
+                            onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back, region = model.region, onEdit = { model.edit(key.id, it) })
                     } ?: Gone(::back)
                 }
                 entry<CalendarScreen> { key ->
@@ -127,7 +128,8 @@ fun Closer(model: MainViewModel) {
                             deleteHistory = { model.deleteHistory(key.id) }, link = { model.link(it, key.id) }, unlink = model::unlink,
                             join = { model.join(key.id, it, ::showGroup) }, joinNew = { joining = key.id; pickContact() },
                             leave = { model.leave(key.id, it) }, open = { stack.add(PersonScreen(it)) },
-                            remove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) }, back = ::back))
+                            remove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) }, back = ::back),
+                            region = model.region, usual = usualHolidays(people.orEmpty().map { it.person }.filter { it.id != key.id }))
                     } ?: Gone(::back)
                 }
             })
