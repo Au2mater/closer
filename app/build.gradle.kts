@@ -21,8 +21,8 @@ android {
         applicationId = appId
         minSdk = 31
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.27"
+        versionCode = 28
+        versionName = "0.28"
         manifestPlaceholders["appLabel"] = "Closer"
     }
     signingConfigs {
