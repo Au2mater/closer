@@ -229,6 +229,32 @@ class ScreensTest {
         assertEquals(setOf(Holiday.CHRISTMAS, Holiday.EID_AL_FITR), saved().greetedOn)
         rule.onNodeWithText("Christmas, Eid al-Fitr").assertExists()
     }
+    @Test fun holidaysFromTheSettings() {
+        var opened: Holiday? = null
+        show("settings-holidays") { HolidaysContent(people.map { p -> p.with { greetOn(Holiday.CHRISTMAS, p.person.id < 5) } }, today, "DK", { opened = it }, {}) }
+        rule.onNodeWithText("Mum, Jonas, Sofie & 1 more").assertDoesNotExist()
+        rule.onNodeWithText("Mum, Jonas Berg & 2 more").assertExists()
+        rule.onNodeWithText("Christmas").performClick()
+        assertEquals(Holiday.CHRISTMAS, opened)
+    }
+    @Test fun holidayForManyAtOnce() {
+        var all by mutableStateOf(states(people.map { it.watched }.map { w -> if (w.person.id == 3L) w.copy(person = w.person.greetOn(Holiday.CHRISTMAS, true)) else w } +
+            Watched(Person(id = 50, name = "", isGroup = true, created = 0), emptyList()), listOf(Membership(50, 3, 0), Membership(50, 5, 0)), emptyList(), today, ZoneOffset.UTC).sortedWith(byName))
+        var holiday by mutableStateOf(Holiday.CHRISTMAS)
+        fun chosen() = all.filter { holiday in it.person.greetedOn }.map { it.person.id }.toSet()
+        show("holiday") { HolidayContent(holiday, all, { id, on -> all = all.map { if (it.person.id == id) it.with { greetOn(holiday, on) } else it } }, {}) }
+        // Emil comes with Sofie; she was also chosen alone, and stays in reach after a slip.
+        rule.onNodeWithText("Emil Holm").assertDoesNotExist()
+        for (name in listOf("Mum", "Emil Holm & Sofie", "Sofie")) rule.onNodeWithText(name).performClick()
+        assertEquals(setOf(1L, 50L), chosen())
+        rule.onNodeWithText("Sofie").performClick()
+        assertEquals(setOf(1L, 3L, 50L), chosen())
+        // About one of them, so not for both.
+        holiday = Holiday.MOTHERS_DAY
+        rule.onNodeWithText("Emil Holm & Sofie").assertDoesNotExist()
+        rule.onNodeWithText("Emil Holm").performClick()
+        assertEquals(setOf(5L), chosen())
+    }
     @Test fun goalHolidaysForSomeoneNew() {
         var now by mutableStateOf(state(6, "Freja", emptyList()))
         show("goal-new-holidays") { GoalContent(now, senders, emptyList(), true, GoalActions(edit = { change -> now = now.with(change) }), "DK", listOf(Holiday.CHRISTMAS, Holiday.NEW_YEAR)) }

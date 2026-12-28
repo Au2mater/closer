@@ -53,14 +53,16 @@ data class PersonState(
 /** The same call, message or meeting, whoever it is stored with. */
 private val Event.moment get() = source to sourceKey
 
-fun joinNames(names: List<String>): String {
+fun joinNames(names: List<String>, short: List<String> = names.map { it.substringBefore(' ') }): String {
     fun join(n: List<String>) = when {
         n.size < 2 -> n.firstOrNull().orEmpty()
         n.size < 4 -> n.dropLast(1).joinToString(", ") + " & " + n.last()
         else -> "${n[0]}, ${n[1]} & ${n.size - 2} more"
     }
-    return join(names).takeIf { it.length <= 24 } ?: join(names.map { it.substringBefore(' ') })
+    return join(names).takeIf { it.length <= 24 } ?: join(short)
 }
+/** The first word of what a group is called would leave someone out. */
+fun joinPeople(people: List<PersonState>) = joinNames(people.map { it.person.name }, people.map { if (it.person.isGroup) it.person.name else it.person.name.substringBefore(' ') })
 
 /**
  * One counts for all: any contact with any member. Otherwise only what at least two of them shared: something logged, or a message to a group chat.

@@ -12,7 +12,7 @@ data class YearlyDate(val label: String, val day: MonthDay, /** The user's own w
 
 /** The next time a date on someone's contact card comes around, or a holiday on which to greet them. */
 data class Occasion(val person: Person, val label: String, val named: Boolean, val date: LocalDate, /** Whether to say so in the list and on the day. */ val remind: Boolean,
-    val holiday: Holiday? = null) {
+    val holiday: Holiday? = null, /** Over for today: the user said "Not today", or greeted them where Closer does not look. */ val skipped: Boolean = false) {
     // The user's own words can be about something sad, so they are repeated and nothing is made of them.
     fun title(name: String = person.name) = if (named || holiday != null) "$name: $label" else "$name's ${label.lowercase()}"
     /** What to say on the day. */
@@ -30,7 +30,7 @@ fun yearlyDay(text: String): MonthDay? = written.matchEntire(text.trim())?.destr
     try { MonthDay.of(month.toInt(), day.toInt()) } catch (_: DateTimeException) { null }
 }
 
-/** [skipped] are those the user does not want to greet today after all. */
+/** [skipped] are those for whom a holiday today is done, greeted or not. */
 fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>, today: LocalDate, region: String = "", skipped: Set<Long> = emptySet()): List<PersonState> {
     if (dates.values.all { it.isEmpty() } && states.all { it.person.holidays.isEmpty() }) return states
     val byId = states.associateBy { it.person.id }
@@ -43,24 +43,34 @@ fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>,
         val birthdays = if (p.isGroup) emptyList() else dates[p.id].orEmpty().map { Occasion(p, it.label, it.named, it.next(today), p.remindDates && active) }
         val holidays = p.greetedOn.map { h ->
             val date = h.next(today, region)
-            // Greeted together is greeted.
-            val together = !s.listed && s.groups.any { h in byId[it.id]?.person?.greetedOn.orEmpty() }
-            Occasion(p, h.label, false, date, active && !together && !(date == today && p.id in skipped), h)
+            // Greeted together is greeted, unless that is paused.
+            val together = !s.listed && s.groups.any { it.id !in paused && h in byId[it.id]?.person?.greetedOn.orEmpty() }
+            val declined = date == today && p.id in skipped
+            Occasion(p, h.label, false, date, active && !together && !declined, h, declined)
         }
-        // The 28th and 29th of February can be the same day.
-        p.id to (birthdays + holidays).distinctBy { it.label.lowercase() to it.date }.sortedWith(order)
+        // The 28th and 29th of February can be the same day. Of two with the same name, the one to remind of stays.
+        p.id to (birthdays + holidays).sortedByDescending { it.remind }.distinctBy { it.label.lowercase() to it.date }.sortedWith(order)
     }
     return states.map { s -> s.copy(occasions = (own[s.person.id].orEmpty() +
         s.members.flatMap { own[it.person.id].orEmpty() }.filter { it.holiday == null || it.holiday !in s.person.greetedOn }).sortedWith(order)) }
 }
 
 /** Someone's day is today, and you have not been in touch with them yet. */
-val PersonState.toCongratulate get() = near?.takeIf { it.date == status.today }?.let { o ->
-    (members.firstOrNull { it.person.id == o.person.id } ?: this).events.none { it.date(zone) == status.today }
-} ?: false
+val PersonState.toCongratulate get() = near?.let(::open) ?: false
+private fun PersonState.open(o: Occasion) = o.date == status.today && (members.firstOrNull { it.person.id == o.person.id } ?: this).events.none { it.date(zone) == status.today }
 
-/** Close enough to mention in the list. A holiday only on the day, or everyone would have the same line for a week. */
-val PersonState.near get() = occasions.firstOrNull { it.remind && !person.paused && it.date <= status.today.plusDays(if (it.holiday != null) 0 else NEAR_DAYS) }
+/**
+ * Whether a hello to them would go unseen: nothing is stored about someone seen every day, and one of a circle is not
+ * enough for its goal. For a holiday it is, so there it counts that the user went off to write or call.
+ */
+fun PersonState.greetedUnseen(o: Occasion) = o.holiday != null && (members.firstOrNull { it.person.id == o.person.id } ?: this).let { it.person.everyday || it.needed > 1 }
+
+/**
+ * Close enough to mention in the list. A holiday only on the day, or everyone would have the same line for a week.
+ * In a group there can be several today: then the first who is still to be greeted.
+ */
+val PersonState.near: Occasion? get() = occasions.filter { it.remind && !person.paused && it.date <= status.today.plusDays(if (it.holiday != null) 0 else NEAR_DAYS) }
+    .let { all -> all.firstOrNull { open(it) } ?: all.firstOrNull() }
 
 /** For their page: of the holidays only the next one, and for a group only whoever is next, so that it stays short. */
 fun PersonState.shownOccasions() = if (person.isGroup) occasions.take(1) else (occasions.firstOrNull { it.holiday != null }).let { next -> occasions.filter { it.holiday == null || it == next } }

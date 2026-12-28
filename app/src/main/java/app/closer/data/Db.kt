@@ -175,8 +175,9 @@ abstract class CloserDao {
         val g = person(groupId) ?: return
         if (g.everyday) markSeen(g, leaving, today)
         val others = memberships().filter { it.groupId != groupId }.map { it.personId }.toSet()
-        for (m in leaving) if (m.personId !in others) edit(m.personId) {
-            (if (solo) this else copy(goalDays = maxOf(goalDays, g.goalDays), goalMode = if (g.goalMode == GoalMode.NONE) g.goalMode else goalMode)).greetAlso(g.holidays)
+        // The holidays also for someone still in another group, as they were chosen for them too.
+        for (m in leaving) edit(m.personId) {
+            (if (solo || m.personId in others) this else copy(goalDays = maxOf(goalDays, g.goalDays), goalMode = if (g.goalMode == GoalMode.NONE) g.goalMode else goalMode)).greetAlso(g.holidays)
         }
     }
 
@@ -408,6 +409,8 @@ abstract class CloserDao {
                 deletePerson(extra.id)
             }
         }
+        // Both of a couple can turn out to be the same person, who is then greeted as the couple was.
+        for ((g, left) in memberships().groupBy { it.groupId }) if (left.size < 2) person(g)?.let { was -> for (m in left) edit(m.personId) { greetAlso(was.holidays) } }
         dissolveSmallGroups()
         if (same.isNotEmpty()) claimSenders()
     }

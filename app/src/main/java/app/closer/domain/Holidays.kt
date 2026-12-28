@@ -69,6 +69,9 @@ enum class Holiday(val label: String, /** About one person rather than everyone 
     }
 }
 
+/** When it is next, as far as that can be known. */
+fun Holiday.nextText(today: LocalDate, region: String) = next(today, region).let { (if (approximate && it != today) "About " else "") + shortDate(it, today) }
+
 /** The anonymous Gregorian algorithm. */
 internal fun easter(year: Int): LocalDate {
     val a = year % 19; val b = year / 100; val c = year % 100

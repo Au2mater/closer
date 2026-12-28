@@ -77,6 +77,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null as Card?)
     fun notToday(id: Long) = run { repository.notToday(id); Reminders(app).cancel(id) }
     fun skipHoliday(o: Occasion, id: Long) = run { repository.skipHoliday(o, id); Reminders(app).cancel(id); clearAnswered() }
+    fun greeting(id: Long) = run { repository.greeting(id); clearAnswered() }
+    val day get() = repository.today()
     val region get() = repository.region()
     fun shown(id: Long) = run { repository.shown(id) }
     fun closed(id: Long) = run { repository.closed(id) }

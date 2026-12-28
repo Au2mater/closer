@@ -103,7 +103,7 @@ import kotlinx.coroutines.flow.first
 /** What can be done from the invitation. */
 class HomeActions(
     val message: (ChatWith) -> Unit = {}, val call: (String) -> Unit = {}, val plan: (Long) -> Unit = {},
-    val answer: (Plan, Long, List<Long>?) -> Unit = { _, _, _ -> }, val notToday: (Long) -> Unit = {}, val skip: (Occasion, Long) -> Unit = { _, _ -> }, val closed: (Long) -> Unit = {}, val shown: (Long) -> Unit = {},
+    val answer: (Plan, Long, List<Long>?) -> Unit = { _, _, _ -> }, val notToday: (Long) -> Unit = {}, val greeting: (Long) -> Unit = {}, val skip: (Occasion, Long) -> Unit = { _, _ -> }, val closed: (Long) -> Unit = {}, val shown: (Long) -> Unit = {},
 )
 
 /** One person to say hello to, and below everyone in their own place. No days here: they are a prompt, not a measure. */
@@ -195,7 +195,8 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                         val holiday = card.occasion.holiday != null
                         Someone(card.state, card.occasion.headline() + if (holiday) "?" else "", null, onOpen) {
                             // For a group, whoever has the birthday.
-                            Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act, greeting = holiday)
+                            Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state,
+                                if (holiday) HomeActions(message = { act.message(it); act.greeting(card.state.person.id) }, call = { act.call(it); act.greeting(card.state.person.id) }, plan = act.plan) else act, greeting = holiday)
                         }
                         // There can be others to greet, who should not have to wait behind this one.
                         if (holiday) NotToday(ink) { declined = true; act.skip(card.occasion, card.state.person.id) }

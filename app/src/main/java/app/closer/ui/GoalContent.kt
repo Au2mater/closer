@@ -50,7 +50,7 @@ import app.closer.domain.Identity
 import app.closer.domain.greetOn
 import app.closer.domain.greetedOn
 import app.closer.domain.holidayChoices
-import app.closer.domain.shortDate
+import app.closer.domain.nextText
 import app.closer.domain.IdentityKind
 import app.closer.domain.Origin
 import app.closer.domain.Person
@@ -221,12 +221,12 @@ internal fun HolidaysDialog(p: Person, today: LocalDate, region: String, onEdit:
     text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("Get an invitation to say hello to ${p.name} on the day.", Modifier.padding(bottom = 8.dp))
-            for ((h, date) in p.holidayChoices().map { it to it.next(today, region) }.sortedBy { it.second }) {
+            for (h in p.holidayChoices().sortedBy { it.next(today, region) }) {
                 val on = h in p.greetedOn
                 Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { onEdit { greetOn(h, it) } }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(on, null)
                     Text(h.label, Modifier.weight(1f).padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
-                    Text((if (h.approximate && date != today) "About " else "") + shortDate(date, today))
+                    Text(h.nextText(today, region))
                 }
             }
         }

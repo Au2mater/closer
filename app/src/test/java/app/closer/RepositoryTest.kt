@@ -568,6 +568,28 @@ class RepositoryTest {
         assertEquals(0, shown.size)
     }
 
+    @Test fun greetingWhereCloserDoesNotLookIsEnough() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        for (id in listOf(mum, bo)) dao.edit(id) { greetOn(Holiday.CHRISTMAS, true) }
+        repo.setEveryday(mum, true)
+        val then = onChristmas()
+        suspend fun left() = toGreet(then.states()).values.flatten().map { it.person.id }
+        then.greeting(mum)
+        assertEquals(listOf(bo), left())
+        // Nothing is kept about the contact itself.
+        assertEquals(0, events(mum).size)
+        // Here it would be seen, so it waits for that.
+        then.greeting(bo)
+        assertEquals(listOf(bo), left())
+        // One of a circle is enough for a holiday, though not for the goal.
+        val g = repo.group(mum, bo)!!; dao.edit(g) { copy(oneForAll = false, everydaySince = null) }; dao.edit(mum) { copy(everydaySince = null) }
+        dao.deleteSetting("${Repository.SKIPPED}$mum")
+        then.log(bo, Kind.CALL, then.today())
+        assertEquals(listOf(g), left())
+        then.greeting(g)
+        assertEquals(emptyList<Long>(), left())
+    }
+
     @Test fun severalToGreetAreOneReminder() = runBlocking {
         contacts = contacts + FakeContact(3, "Sofie", listOf("11112222"))
         val mum = add(1); val bo = add(2)
@@ -592,10 +614,52 @@ class RepositoryTest {
         assertEquals(Card.Quiet, card(then.stage(then.states()), then.states()))
     }
 
+    @Test fun aReminderForSeveralMakesRoomForOneAboutWhoeverIsLeft() = runBlocking {
+        contacts = contacts + FakeContact(3, "Sofie", listOf("11112222"))
+        val mum = add(1); val bo = add(2); val sofie = add(3)
+        val then = onChristmas(); val reminders = Reminders(app)
+        for (id in listOf(mum, bo)) dao.edit(id) { greetOn(Holiday.CHRISTMAS, true) }
+        reminders.occasions(then, app.clock.zone)
+        dao.edit(sofie) { greetOn(Holiday.CHRISTMAS, true) }; reminders.clearAnswered(then, app.clock.zone)
+        for (id in listOf(mum, bo)) then.log(id, Kind.CALL, then.today())
+        reminders.clearAnswered(then, app.clock.zone); reminders.occasions(then, app.clock.zone)
+        assertEquals("It's Christmas. Say hello to Sofie", titles.single().first)
+    }
+
+    @Test fun aCoupleThatIsOnePersonKeepsItsHolidays() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        repo.group(mum, bo)!!
+        dao.edit(bo) { copy(lookupKey = "k1", contactId = 1) }; repo.sync()
+        assertEquals(setOf(Holiday.CHRISTMAS), dao.people().single().person.greetedOn)
+    }
+
+    @Test fun leavingOneOfTwoGroupsKeepsTheHolidays() = runBlocking {
+        contacts = contacts + FakeContact(3, "Sofie", listOf("11112222"))
+        val mum = add(1); val bo = add(2); val sofie = add(3)
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        val g = repo.group(mum, bo)!!; repo.group(mum, sofie)
+        repo.remove(g)
+        assertEquals(setOf(Holiday.CHRISTMAS), dao.person(mum)!!.greetedOn)
+    }
+
+    @Test fun notTodayToAHolidayDoesNotTakeSomeoneElsesTurn() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val then = onChristmas(); val day = then.today().toEpochDay()
+        for (id in listOf(mum, bo)) dao.edit(id) { copy(created = day - if (id == bo) 200 else 100) }
+        dao.edit(mum) { greetOn(Holiday.CHRISTMAS, true) }
+        // Bo has waited longest, and it is his turn after a hello yesterday.
+        dao.setStage(Stage(day, bo, day, hard = true))
+        then.skipHoliday(then.states().first { it.person.id == mum }.near!!, mum)
+        assertEquals(Card.Quiet, card(then.stage(then.states()), then.states()))
+        val tomorrow = then.states().map { it.copy(status = status(it.person, it.events, then.today().plusDays(1), it.zone)) }
+        assertEquals(bo to true, chooseStage(Stage.of(dao.settings("${Stage.KEY}%")), tomorrow).let { it.id to it.hard })
+    }
+
     @Test fun updatingFromBeforeHolidaysKeepsEveryone() = runBlocking {
-        // The database as version 7 made it, under the name the app opens.
+        // The database as version 7 made it. Not under the name the app opens, as it may be doing so already.
         val made = org.json.JSONObject(java.io.File("schemas/app.closer.data.Db/7.json").readText()).getJSONObject("database")
-        val file = app.getDatabasePath(app.packageName.substringAfterLast('.') + ".db").also { it.parentFile!!.mkdirs() }
+        val file = app.getDatabasePath("version7.db").also { it.parentFile!!.mkdirs() }
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             fun org.json.JSONArray.objects() = (0 until length()).map(::getJSONObject)
             for (e in made.getJSONArray("entities").objects()) {
@@ -606,8 +670,11 @@ class RepositoryTest {
             db.execSQL("INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created) VALUES (4, 1, 'k1', 'Mum', 'MAX', 21, 'ANY', 1, 20000)")
             db.version = 7
         }
+        val db = androidx.room3.Room.databaseBuilder(app, Db::class.java, file.name).setDriver(androidx.sqlite.driver.AndroidSQLiteDriver()).build()
+        val dao = db.dao()
         assertEquals(listOf(Triple(4L, "Mum", 21)), dao.people().map { it.person }.map { Triple(it.id, it.name, it.goalDays) })
         assertEquals("", dao.person(4)!!.holidays)
+        db.close()
     }
 
     @Test fun holidaysGoWithTheGroupAndTheBackup() = runBlocking {

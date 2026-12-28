@@ -21,6 +21,9 @@ import app.closer.domain.Event
 import app.closer.domain.Identity
 import app.closer.domain.Kind
 import app.closer.domain.Occasion
+import app.closer.domain.greetedUnseen
+import app.closer.domain.near
+import app.closer.domain.toCongratulate
 import app.closer.domain.Membership
 import app.closer.domain.Person
 import app.closer.domain.states
@@ -257,14 +260,23 @@ class Repository(
     /** Where the user lives, for holidays: rather from the SIM card, as many have their phone in another language. */
     fun region(): String = context.getSystemService(TelephonyManager::class.java)?.simCountryIso.orEmpty().ifBlank { Locale.getDefault().country }.uppercase(Locale.ROOT)
 
-    /** Whom the user does not want to greet today after all. */
+    /** For whom today's holiday is done, greeted or not. */
     fun skipped(rows: List<Setting>) = rows.filter { it.value == today().toEpochDay() }.map { it.key.removePrefix(SKIPPED).toLong() }.toSet()
-    /** "Not today" to a holiday, on the row of [id]. Others the user chose for it still come, but nobody else is suggested instead. */
-    suspend fun skipHoliday(o: Occasion, id: Long) {
+    private suspend fun finishHoliday(o: Occasion) {
         val today = today().toEpochDay()
         dao.pruneSettings("$SKIPPED%", today)
         dao.put(Setting("$SKIPPED${o.person.id}", today))
-        changeStage { if (it.id == id) states().firstOrNull { s -> s.person.id == id }?.let(it::notToday) ?: it else it.copy(quiet = true) }
+    }
+    /** The user went off to write to or call [id]. Kept is only that this greeting is done, and only for today. */
+    suspend fun greeting(id: Long) {
+        val s = states().firstOrNull { it.person.id == id } ?: return
+        s.near?.takeIf { s.toCongratulate && s.greetedUnseen(it) }?.let { finishHoliday(it) }
+    }
+    /** "Not today" to a holiday, on the row of [id]. Others the user chose for it still come, but nobody else is suggested instead. */
+    suspend fun skipHoliday(o: Occasion, id: Long) {
+        finishHoliday(o)
+        // Whose turn it was to be invited stays as it is, unless it was theirs.
+        notToday(id)
     }
 
     /** Whom to invite the user to say hello to today, kept so that it stays the same all day. */
@@ -278,7 +290,7 @@ class Repository(
     suspend fun shown(id: Long) = changeStage { if (it.id == id) it.shown(today().toEpochDay()) else it }
     /** The ring was seen to close. */
     suspend fun closed(id: Long) = changeStage { if (it.closing == id) it.copy(closing = null) else it }
-    private suspend fun changeStage(change: suspend (Stage) -> Stage) = staging.withLock {
+    private suspend fun changeStage(change: (Stage) -> Stage) = staging.withLock {
         val was = Stage.of(dao.settings("${Stage.KEY}%"))
         change(was).let { if (it != was) dao.setStage(it) }
     }

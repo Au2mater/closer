@@ -21,7 +21,7 @@ import app.closer.data.has
 import app.closer.domain.Counts
 import app.closer.domain.Holiday
 import app.closer.domain.Kind
-import app.closer.domain.joinNames
+import app.closer.domain.joinPeople
 import app.closer.domain.key
 import app.closer.domain.toGreet
 import app.closer.domain.MAX_REMINDERS
@@ -89,9 +89,10 @@ class Reminders(private val context: Context) {
             if (!shown) continue
             for (s in people) {
                 repository.dao.put(Setting(mark(s), today))
-                cancel(s.person.id)
+                cancel(s.person.id); s.groups.forEach { cancel(it.id) }
                 if (people.size > 1) manager.cancel(holiday.key, s.person.id.toInt())
             }
+            if (people.size == 1) manager.cancel(holiday.key, EVERYONE)
         }
     }
 
@@ -187,7 +188,7 @@ class Reminders(private val context: Context) {
         if (!ready()) return false
         return post(holiday.key, EVERYONE.toLong(), builder("It's ${holiday.label}", EVERYONE.toLong()).setContentText(names(people)).setOnlyAlertOnce(true).untilMidnight(people.first().status.today, zone))
     }
-    private fun names(people: List<PersonState>) = "Say hello to ${joinNames(people.map { it.person.name })}"
+    private fun names(people: List<PersonState>) = "Say hello to ${joinPeople(people)}"
 
     private fun NotificationCompat.Builder.untilMidnight(day: LocalDate, zone: ZoneId) =
         setTimeoutAfter((day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - context.app.clock.millis()).coerceAtLeast(1))

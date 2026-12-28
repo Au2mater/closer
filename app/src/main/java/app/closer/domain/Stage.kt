@@ -136,8 +136,8 @@ fun card(stage: Stage, states: List<PersonState>): Card {
     val met = states.filter { it.listed && it.toConfirm != null }.maxByOrNull { it.toConfirm!!.date }?.let { Card.Confirm(it, it.toConfirm!!) }
     // Left unanswered, it does not stand in the way of a hello for long.
     if (met != null && met.plan.date >= met.state.status.today.minusDays(1)) return met
-    // A birthday or holiday hello is a hello: enough for today.
-    val greeted = states.any { s -> s.near?.date == s.status.today && s.greeted() }
+    // A birthday or holiday hello is a hello: enough for today. So is "Not today" to one, or a hello out of sight.
+    val greeted = states.any { s -> s.near?.date == s.status.today && s.greeted() || s.occasions.any { it.skipped } }
     return states.firstOrNull { it.person.id == stage.id }?.takeIf { !stage.quiet && !greeted && it.inviting() }?.let(Card::Invite) ?: met.takeIf { !stage.quiet && !greeted } ?: Card.Quiet
 }
 

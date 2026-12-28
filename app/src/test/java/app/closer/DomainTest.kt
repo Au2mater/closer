@@ -416,6 +416,33 @@ class DomainTest {
         assertFalse(Holiday.MOTHERS_DAY in one.first { it.person.isGroup }.person.holidayChoices())
     }
 
+    @Test fun everyoneInAGroupGetsTheirTurn() {
+        val called = Event(personId = 1, kind = Kind.CALL, channel = Channel.ANY, direction = Direction.OUT, time = christmas.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), source = Event.MANUAL, sourceKey = "c")
+        fun gang(events: List<Event>) = withOccasions(states(listOf(onChristmas(1, "Anna"), onChristmas(2, "Ben")).map { it.watched } +
+            Watched(named(9, "Gang").copy(isGroup = true), emptyList()), listOf(Membership(9, 1, 0), Membership(9, 2, 0)), events, christmas, zone), emptyMap(), christmas)
+        fun asked(s: List<PersonState>) = (card(Stage(), s) as? Card.Congratulate)?.occasion?.person?.name
+        assertEquals("Anna", asked(gang(emptyList())))
+        assertEquals("Ben", asked(gang(listOf(called))))
+        assertEquals(null, asked(gang(listOf(called, called.copy(personId = 2)))))
+    }
+
+    @Test fun aPausedGroupDoesNotGreetForItsPeople() {
+        val people = listOf(onChristmas(1, "Anna"), row(2, "Ben"), row(3, "Cleo")).map { it.watched }
+        val groups = listOf(named(8, "Choir").copy(isGroup = true, paused = true).greetOn(Holiday.CHRISTMAS, true), named(9, "Gang").copy(isGroup = true)).map { Watched(it, emptyList()) }
+        val all = greeting(states(people + groups, listOf(Membership(8, 1, 0), Membership(8, 2, 0), Membership(9, 1, 0), Membership(9, 3, 0)), emptyList(), today, zone), christmas)
+        assertEquals(listOf("Anna"), toGreet(all)[Holiday.CHRISTMAS].orEmpty().map { it.person.name })
+    }
+
+    @Test fun aDateOnTheCardWithTheSameNameDoesNotHideAHoliday() {
+        val dates = mapOf(1L to listOf(YearlyDate("Christmas", java.time.MonthDay.from(christmas), named = true)))
+        assertEquals(listOf("Mum"), toGreet(greeting(listOf(onChristmas(1, "Mum") { copy(remindDates = false) }), christmas, dates))[Holiday.CHRISTMAS].orEmpty().map { it.person.name })
+    }
+
+    @Test fun shorteningNamesLeavesNobodyOut() {
+        val couple = row(1, "Emil Holm & Sofie") { copy(isGroup = true) }
+        assertEquals("Emil Holm & Sofie, Jonas & Mum", joinPeople(listOf(couple, row(2, "Jonas Berg"), row(3, "Mum"))))
+    }
+
     @Test fun offersWhatWasChosenMost() {
         val some = listOf(listOf(Holiday.EASTER, Holiday.CHRISTMAS), listOf(Holiday.CHRISTMAS, Holiday.MOTHERS_DAY), listOf(Holiday.MOTHERS_DAY))
             .map { it.fold(person()) { p, h -> p.greetOn(h, true) } }

@@ -270,3 +270,17 @@ class PullDownTest : LaunchTest() {
         }
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class HolidaysTest : LaunchTest() {
+    @Test fun choosingSomeoneForAHolidayIsKept() {
+        val dao = app.repository.dao
+        val id = runBlocking { dao.insert(Person(name = "Mum", created = app.repository.today().toEpochDay())) }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor(hasContentDescription("Settings"))
+            rule.onNodeWithContentDescription("Settings").performClick()
+            for (step in listOf("Holidays", "Christmas", "Mum")) { waitFor(hasText(step)); rule.onNodeWithText(step).performClick(); rule.waitForIdle() }
+            eventually { runBlocking { dao.person(id)!!.greetedOn == setOf(Holiday.CHRISTMAS) } }
+        }
+    }
+}

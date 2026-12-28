@@ -28,6 +28,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.closer.domain.Holiday
+import app.closer.domain.greetOn
 import app.closer.domain.usualHolidays
 import app.closer.domain.warmUp
 import app.closer.notify.callIntent
@@ -42,6 +44,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class PersonScreen(val id: Long) : NavKey
 @Serializable data class CalendarScreen(val id: Long, val past: Boolean) : NavKey
 @Serializable data object CalendarsScreen : NavKey
+@Serializable data object HolidaysScreen : NavKey
+@Serializable data class HolidayScreen(val holiday: Holiday) : NavKey
 @Serializable data class GoalScreen(val id: Long, val isNew: Boolean) : NavKey
 
 @Composable
@@ -92,12 +96,15 @@ fun Closer(model: MainViewModel) {
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) },
                         updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update,
                         act = HomeActions(message = { model.messaging(it) { ways -> openFirst(context, ways) } }, call = { open(context, callIntent(it)) },
-                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, skip = { o, id -> model.skipHoliday(o, id) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
+                            plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who -> model.answer(plan, id, who) }, notToday = { model.notToday(it) }, greeting = { model.greeting(it) }, skip = { o, id -> model.skipHoliday(o, id) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
                 }
                 entry<Setup> { SetupContent(rememberSetup(), off, model.beeperRead.collectAsStateWithLifecycle(true).value, onUse = model::use, onChanged = model::refresh, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back) }
                 entry<Settings> {
-                    SettingsContent(hour, model::setHour, model::export, model::import, onSetup = { stack.add(Setup) }, onBack = ::back)
+                    SettingsContent(hour, model::setHour, model::export, model::import, onSetup = { stack.add(Setup) }, onBack = ::back, onHolidays = { stack.add(HolidaysScreen) })
                 }
+                entry<HolidaysScreen> { HolidaysContent(people.orEmpty(), model.day, model.region, onOpen = { stack.add(HolidayScreen(it)) }, onBack = ::back) }
+                // Waits for the people, since who is in the list is settled when it opens.
+                entry<HolidayScreen> { key -> people?.let { all -> HolidayContent(key.holiday, all, onGreet = { id, on -> model.edit(id) { greetOn(key.holiday, on) } }, onBack = ::back) } ?: Gone(::back) }
                 entry<Inbox> { InboxContent(senders, people.orEmpty().filterNot { it.person.isGroup }, model::link, model::ignore, onBack = ::back) }
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
