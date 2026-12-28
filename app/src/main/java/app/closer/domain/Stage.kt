@@ -151,7 +151,7 @@ fun PersonState.note(): String? = near.let { near ->
 }
 
 /** What the ring shows, for those who cannot see it. */
-fun PersonState.spoken(): String = listOfNotNull(person.name, note(), if (person.paused) null else if (person.everyday) "Everyday" else if (status.isDue) "Time to ${person.nudge().replaceFirstChar(Char::lowercase)}"
+fun PersonState.spoken(): String = listOfNotNull(person.name, note(), if (person.paused) null else if (person.everyday) "See every day" else if (status.isDue) "Time to ${person.nudge().replaceFirstChar(Char::lowercase)}"
     else if (status.daysSince != null && status.due != null) "In touch" else null).joinToString(", ")
 
 /** Everyone in the same place every day. By name, since any other order would be a ranking. */

@@ -144,7 +144,7 @@ fun HomeContent(
                     item(span = { GridItemSpan(maxLineSpan) }) { Field(card, top, sides, onSettings, onOpen, act) }
                     items(people.filter { it.person.id != card.state?.person?.id }, key = { it.person.id }) { Small(it, onOpen) }
                     if (!ready) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Finish setup", onSetup) }
-                    if (unknown > 0) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Match ${plural(unknown, "chat name")}", onInbox) }
+                    if (unknown > 0) item(span = { GridItemSpan(maxLineSpan) }) { Quiet(plural(unknown, "unknown chat name"), onInbox) }
                 }
                 // Faces do not run into the clock.
                 if (past) Box(Modifier.fillMaxWidth().height(top).background(MaterialTheme.colorScheme.surface))
@@ -208,7 +208,7 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                         Someone(card.state, card.state.person.reminderTitle() + "?", "They wrote last".takeIf { card.state.waiting }, onOpen) { Hello(card.state, act) }
                         TextButton({ declined = true; act.notToday(card.state.person.id) }, Modifier.padding(bottom = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = ink)) { Text("Not today") }
                     }
-                    Card.Quiet -> Text("All quiet", Modifier.padding(top = 64.dp, bottom = 36.dp).semantics { heading(); if (declined) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall)
+                    Card.Quiet -> Text("Nothing for today", Modifier.padding(top = 64.dp, bottom = 36.dp).semantics { heading(); if (declined) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall)
                 }
             }
             IconButton(onClick = onSettings, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Glyph(R.drawable.ic_tune, "Settings") }
@@ -296,4 +296,4 @@ private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: (
 }
 
 /** For the people within a group, on its page. */
-fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "Everyday" else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing counted" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "No visit" }; 0 -> "Today"; else -> plural(d, "day") }
+fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "See every day" else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counts) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing that counts" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "Not met" }; 0 -> "Today"; else -> plural(d, "day") }

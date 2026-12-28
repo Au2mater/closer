@@ -66,8 +66,8 @@ class OpenedFromReminderTest : LaunchTest() {
         val dao = app.repository.dao
         val id = runBlocking { dao.add(Person(name = "Mum", created = app.repository.today().toEpochDay() - 30), emptyList()) }
         ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, id)).use {
-            waitFor(hasContentDescription("Caught up"))
-            rule.onNodeWithContentDescription("Caught up").performClick()
+            waitFor(hasContentDescription("Been in touch"))
+            rule.onNodeWithContentDescription("Been in touch").performClick()
             rule.onNodeWithText("We talked").performClick()
             waitFor(hasText("In touch today"))
             rule.onNodeWithText("Every other week").performClick()
@@ -112,10 +112,10 @@ class GroupingTest : LaunchTest() {
             waitFor(hasText("Together with"))
             rule.onNodeWithText("Together with").performClick()
             rule.onNodeWithText("Jonas").performClick()
-            waitFor(hasText("One counts for all"))
+            waitFor(hasText("One of them is enough"))
             rule.onNodeWithContentDescription("Back").performClick()
             waitFor(hasText("Jonas & Sofie"))
-            rule.onNodeWithContentDescription("Caught up").performClick()
+            rule.onNodeWithContentDescription("Been in touch").performClick()
             rule.onNodeWithText("We met").performClick()
             waitFor(hasText("In touch today"))
             rule.onNodeWithContentDescription("Back").performClick()
@@ -125,9 +125,9 @@ class GroupingTest : LaunchTest() {
             rule.onNodeWithContentDescription("Jonas & Sofie", substring = true).performClick()
             waitFor(hasText("Every other week"))
             rule.onNodeWithText("Every other week").performClick()
-            waitFor(hasText("Separate them"))
-            rule.onNodeWithText("Separate them").performScrollTo().performClick()
-            rule.onNodeWithText("Separate").performClick()
+            waitFor(hasText("Show them separately"))
+            rule.onNodeWithText("Show them separately").performScrollTo().performClick()
+            rule.onNodeWithText("Show separately").performClick()
             waitFor(hasContentDescription("Jonas, In touch"))
         }
         assertEquals(listOf("Jonas" to 30, "Sofie" to 14), runBlocking { dao.people() }.map { it.person.name to it.person.goalDays }.sortedBy { it.first })

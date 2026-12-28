@@ -52,7 +52,7 @@ fun CalendarContent(
             if (!past) item { Line("New event", "Opens your calendar", onClick = onNew) { Glyph(R.drawable.ic_add, null) } }
             if (!allowed) item { Line("Allow access to your calendar", "To choose an event, and to remember whom a new one is with", onClick = onAllow) }
             else if (entries == null) Unit
-            else if (all.isEmpty()) item { Line(if (past && since != null) "Nothing in your calendar since they became Everyday" else if (past) "Nothing in your calendar from the past year" else "Nothing coming up in your calendar") }
+            else if (all.isEmpty()) item { Line(if (past && since != null) "Nothing in your calendar since you started seeing each other every day" else if (past) "Nothing in your calendar from the past year" else "Nothing coming up in your calendar") }
             else item {
                 OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), singleLine = true, placeholder = { Text("Search") })
             }

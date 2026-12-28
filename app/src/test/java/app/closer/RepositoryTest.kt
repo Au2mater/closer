@@ -552,7 +552,7 @@ class RepositoryTest {
         // Writing would not count, so there is room to be asked later.
         dao.edit(mum) { copy(counts = Counts.CALLS) }
         dailyCheck()
-        assertEquals(listOf("Call", "Caught up", "In 3 days"), shown.single().actions.map { it.title })
+        assertEquals(listOf("Call", "Been in touch", "In 3 days"), shown.single().actions.map { it.title })
         fun press(label: String) {
             shadowOf(shown.single().actions.first { it.title == label }.actionIntent).savedIntent
                 .let { ReminderActions().onReceive(app, Intent(it)) }
@@ -561,7 +561,7 @@ class RepositoryTest {
         eventually { dao.person(mum)!!.snoozeUntil == repo.today().toEpochDay() + 3 && shown.isEmpty() }
         dao.setSnooze(mum, null); dao.setNotified(mum, 0, 0)
         dailyCheck()
-        press("Caught up")
+        press("Been in touch")
         eventually { events(mum).first().source == Event.MANUAL && shown.isEmpty() }
     }
 
@@ -618,7 +618,7 @@ class RepositoryTest {
         calls = listOf(call("12345678", ago(20), 60, 2))
         val mum = add(1)
         dailyCheck()
-        assertEquals(listOf("Message", "Call", "Caught up"), shown.single().actions.map { it.title })
+        assertEquals(listOf("Message", "Call", "Been in touch"), shown.single().actions.map { it.title })
         dao.setNotified(mum, repo.today().toEpochDay() - 3, 1)
         dailyCheck()
         assertEquals(2, dao.person(mum)!!.reminders)
@@ -863,7 +863,7 @@ class RepositoryTest {
         assertEquals(g, repo.group(bo, mum))
         suspend fun g() = repo.states().firstOrNull { it.person.id == g }
         assertEquals(listOf("Bo & Mum", 7, true), g()!!.person.let { listOf(it.name, it.goalDays, it.oneForAll) })
-        // One reminder for both, and "Caught up" goes to the one last spoken to.
+        // One reminder for both, and "Been in touch" goes to the one last spoken to.
         dailyCheck()
         assertEquals(setOf("Say hello to Bo & Mum"), shown.map { it.extras.getString(Notification.EXTRA_TITLE) }.toSet())
         assertEquals("Call Bo", shown.single().actions[1].title)

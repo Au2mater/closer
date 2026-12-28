@@ -131,7 +131,7 @@ class ScreensTest {
     }
     @Test fun homeAllQuiet() {
         show("home-quiet", content = home(listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))))
-        rule.onNodeWithText("All quiet").assertExists()
+        rule.onNodeWithText("Nothing for today").assertExists()
         rule.onNodeWithText("Not today").assertDoesNotExist()
     }
     @Test fun theRingClosesOnceAfterAHello() {
@@ -148,7 +148,7 @@ class ScreensTest {
     }
     @Test fun personNothingSeenYet() {
         show("person-new") { page(state(6, "Freja", emptyList(), counts = Counts.VISITS)) }
-        rule.onNodeWithText("Nothing seen yet").assertExists()
+        rule.onNodeWithText("Nothing noted yet").assertExists()
     }
     @Test fun personJustAdded() {
         var wrote = false
@@ -159,7 +159,7 @@ class ScreensTest {
     }
     @Test fun personLongSilenceIsOneLine() {
         show("person-silence") { page(state(2, "Jonas Berg", listOf(120, 160))) }
-        rule.onNodeWithText("September to December 2026 · Nothing seen").assertExists()
+        rule.onNodeWithText("September to December 2026 · Nothing noted").assertExists()
     }
     @Test fun homeStaysAtTheTopWhenTheOrderChanges() {
         val many = (1L..20).map { state(it, "Person $it", listOf(20)) }
@@ -235,7 +235,7 @@ class ScreensTest {
         rule.onNodeWithText("Met up").performClick()
         rule.onNodeWithText("Delete").performClick()
         assertEquals(Kind.MEET, deleted?.kind)
-        rule.onNodeWithContentDescription("Caught up").performClick()
+        rule.onNodeWithContentDescription("Been in touch").performClick()
         shot("log")
         rule.onNodeWithText("We met").performClick()
         assertEquals(Kind.MEET to today, logged)
@@ -258,7 +258,7 @@ class ScreensTest {
         val logged = mutableListOf<LocalDate>()
         rule.setContent { CloserTheme { page(mum, { _, d, _ -> logged += d }) } }
         fun log(typed: String) {
-            rule.onNodeWithContentDescription("Caught up").performClick()
+            rule.onNodeWithContentDescription("Been in touch").performClick()
             rule.onNodeWithText("Today ▾").performClick()
             rule.onNodeWithContentDescription("Switch to text input mode").performClick()
             rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement(typed)
@@ -304,7 +304,7 @@ class ScreensTest {
 
     @Test fun goalEveryday() {
         val saved = goalScreen("goal-with-everyday", mum, false)
-        rule.onNodeWithText("Everyday").performClick()
+        rule.onNodeWithText("See every day").performClick()
         rule.onNodeWithText("Remind me to make time").performClick()
         shot("goal-everyday")
         assertEquals(30, saved().togetherDays)
@@ -331,7 +331,7 @@ class ScreensTest {
         val g = grouped(setOf(3, 5), true).first { it.person.isGroup }
         show("person-group") { page(g, onLog = { _, _, who -> logged = who }) }
         rule.onNodeWithContentDescription("Call Emil").assertExists()
-        rule.onNodeWithContentDescription("Caught up").performClick()
+        rule.onNodeWithContentDescription("Been in touch").performClick()
         shot("log-group")
         rule.onAllNodes(androidx.compose.ui.test.hasText("Sofie") and androidx.compose.ui.test.hasAnyAncestor(isDialog()))[0].performClick()
         rule.onNodeWithText("We met").performClick()
@@ -341,7 +341,7 @@ class ScreensTest {
         var logged = emptyList<Long>()
         val g = grouped(setOf(3, 5, 6), false).first { it.person.isGroup }
         rule.setContent { CloserTheme { page(g, onLog = { _, _, who -> logged = who }) } }
-        rule.onNodeWithContentDescription("Caught up").performClick()
+        rule.onNodeWithContentDescription("Been in touch").performClick()
         fun untick(name: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(name) and androidx.compose.ui.test.hasAnyAncestor(isDialog()))[0].performClick()
         untick("Sofie"); untick("Freja")
         rule.onNodeWithText("We met").performClick()

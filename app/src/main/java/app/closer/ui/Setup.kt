@@ -99,7 +99,7 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
             Use(Access.PHONE, "When and who, never what was said", state.phone) { ask.launch(phoneAccess.toTypedArray()) }
             if (state.phone && state.partly && Access.PHONE !in off)
                 TextButton(onClick = { ask.launch(phoneAccess.toTypedArray()) }, Modifier.padding(horizontal = 12.dp)) { Text("Allow the rest") }
-            Use(Access.CHATS, "Mostly messages you receive. For ones you send, tap Caught up.", state.chats) {
+            Use(Access.CHATS, "Mostly messages you receive. For ones you send, tap Been in touch.", state.chats) {
                 open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, MessageListener.component(context).flattenToString()))
             }

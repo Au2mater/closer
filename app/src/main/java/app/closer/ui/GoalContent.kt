@@ -87,7 +87,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     Scaffold(topBar = { TopAppBar(title = { Text(p.name) }, navigationIcon = { BackButton(act.back) }) }) { inner ->
         Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
             if (state.listed) Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (p.everyday) Text("Everyday", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
+                if (p.everyday) Text("See every day", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
                 else if (mode != GoalMode.NONE) Text(if (p.counts == Counts.VISITS) "See each other every" else "Be in touch every", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 if (p.everyday) Text("You see each other anyway, so nothing is counted or stored.", textAlign = TextAlign.Center,
@@ -99,7 +99,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 if (!state.everydayViaGroup) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     for ((n, name) in rhythms)
                         FilterChip(!p.everyday && mode != GoalMode.NONE && days == n, { pickDays { n } }, { Text(name) })
-                    FilterChip(p.everyday, { act.everyday(!p.everyday) }, { Text("Everyday") })
+                    FilterChip(p.everyday, { act.everyday(!p.everyday) }, { Text("See every day") })
                 }
                 if (isNew) Button(onClick = act.back, Modifier.padding(top = 24.dp)) { Text("Done") }
             }
@@ -115,13 +115,13 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                     IconButton(onClick = { if (state.members.size > 2) act.leave(m.person.id) else removing = true }) { Glyph(R.drawable.ic_close, "Take ${m.person.name} out") }
                 }
                 Line("Add someone", onClick = { joining = true })
-                if (!p.everyday) SwitchLine("One counts for all", if (p.oneForAll) "In touch with one is in touch with all" else "At least two of them have to be part of it", p.oneForAll) {
+                if (!p.everyday) SwitchLine("One of them is enough", if (p.oneForAll) "In touch with one is in touch with all" else "At least two of them have to be part of it", p.oneForAll) {
                     goal { copy(oneForAll = it) }
                 }
-            } else if (state.groups.isEmpty()) Line("Together with", "Add who they usually come with", onClick = { joining = true })
+            } else if (state.groups.isEmpty()) Line("Together with", "A partner, family or friends you see together", onClick = { joining = true })
             else {
                 for (g in state.groups) Line("Together with", g.label, onClick = { act.open(g.id) })
-                if (!state.listed && p.everyday && !state.everydayViaGroup) SwitchLine("Everyday", "Nothing about ${p.name} is counted or stored", true) { act.everyday(it) }
+                if (!state.listed && p.everyday && !state.everydayViaGroup) SwitchLine("See every day", "Nothing about ${p.name} is counted or stored", true) { act.everyday(it) }
                 SwitchLine("Also on their own", "A separate goal for ${p.name}", p.solo) { act.edit { copy(solo = it) } }
             }
             if (!p.isGroup) SwitchLine("Birthday reminder", state.occasions.joinToString { "${it.label} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
@@ -129,7 +129,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
             if (!more) TextButton(onClick = { more = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("More options") }
             else {
                 if (!p.everyday && state.listed) SwitchLine("Remind me to be in touch", null, mode != GoalMode.NONE) { goal { copy(goalMode = if (it) GoalMode.MAX else GoalMode.NONE) } }
-                if (!p.everyday && state.listed) Segments("What counts", listOf(Counts.ANY to "Anything", Counts.CALLS to "Calls", Counts.VISITS to "Visits"), p.counts) { goal { copy(counts = it) } }
+                if (!p.everyday && state.listed) Segments("What counts", listOf(Counts.ANY to "Anything", Counts.CALLS to "Calls", Counts.VISITS to "Meeting up"), p.counts) { goal { copy(counts = it) } }
                 if (!p.everyday && state.listed && p.counts == Counts.ANY && state.needed == 1) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
                 for (i in state.watched.identities.filter { it.origin == Origin.USER && it.kind == IdentityKind.NAME })
                     Line(i.value, i.channel.label) { IconButton(onClick = { act.unlink(i) }) { Glyph(R.drawable.ic_close, "Unlink ${i.value}") } }
@@ -138,7 +138,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 if (state.groups.isNotEmpty()) Line("Together with others too", onClick = { joining = true })
                 if (p.everyday && !state.everydayViaGroup) Line("Delete earlier history", onClick = { forgetting = true })
             }
-            Line(if (p.isGroup) "Separate them" else "Remove ${p.name}", onClick = { removing = true })
+            Line(if (p.isGroup) "Show them separately" else "Remove ${p.name}", onClick = { removing = true })
         }
     }
 
@@ -188,9 +188,9 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     )
     if (removing) AlertDialog(
         onDismissRequest = { removing = false },
-        title = { Text(if (p.isGroup) "Separate them?" else "Remove ${p.name}?") },
+        title = { Text(if (p.isGroup) "Show them separately?" else "Remove ${p.name}?") },
         text = { Text(if (p.isGroup) "Everyone stays, each with their own goal and history." else "Deletes the goal and history here. The contact on your phone stays.") },
-        confirmButton = { TextButton(onClick = act.remove) { Text(if (p.isGroup) "Separate" else "Remove") } },
+        confirmButton = { TextButton(onClick = act.remove) { Text(if (p.isGroup) "Show separately" else "Remove") } },
         dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
     )
 }

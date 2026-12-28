@@ -170,7 +170,7 @@ class Reminders(private val context: Context) {
             // If others seem to have been there too, the page shows who before anything is noted.
             if (asked.with.map { it.id }.toSet() == state.own) b.addAction(0, "We met", action(MET))
         // There is room for three, and opening the reminder offers the rest.
-        } else if (!last || chat == null || lead.phone == null) b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Caught up", action(DONE))
+        } else if (!last || chat == null || lead.phone == null) b.addAction(0, if (p.everyday) "We did" else if (p.counts == Counts.VISITS) "We met" else "Been in touch", action(DONE))
         if (last) b.addAction(0, "Less often", action(RELAX)) else if (chat == null || lead.phone == null) b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
         return post(null, p.id, b)
     }

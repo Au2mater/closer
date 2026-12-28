@@ -21,11 +21,11 @@ fun Event.describe(): String {
 
 /** As people say it, where there is a word for it. */
 fun every(days: Int) = when (days) {
-    1 -> "every day"; 7 -> "every week"; 14 -> "every other week"; 30 -> "every month"; 90 -> "every season"; 180 -> "twice a year"; MAX_GOAL_DAYS -> "once a year"
+    1 -> "every day"; 7 -> "every week"; 14 -> "every other week"; 30 -> "every month"; 90 -> "every 3 months"; 180 -> "twice a year"; MAX_GOAL_DAYS -> "once a year"
     else -> "every $days days"
 }
 /** To choose from. Any other number of days works too. */
-val rhythms = listOf(7 to "Weekly", 14 to "Every other week", 30 to "Monthly", 90 to "Every season", 180 to "Twice a year")
+val rhythms = listOf(7 to "Weekly", 14 to "Every other week", 30 to "Monthly", 90 to "Every 3 months", 180 to "Twice a year")
 
 fun Person.goalText() = if (everyday) (if (togetherDays > 0) "Make time ${every(togetherDays)}" else "You see each other anyway") else when (goalMode) {
     GoalMode.MAX -> every(goalDays)
@@ -36,13 +36,13 @@ fun Person.goalText() = if (everyday) (if (togetherDays > 0) "Make time ${every(
 fun Person.nudge() = when (counts) {
     Counts.ANY -> "Say hello"
     Counts.CALLS -> "Call to catch up"
-    Counts.VISITS -> "Plan a visit"
+    Counts.VISITS -> "Plan to meet"
 }
 
 fun Person.reminderTitle() = if (everyday) "Make time for $name?" else when (counts) {
     Counts.ANY -> "Say hello to $name"
     Counts.CALLS -> "Call $name to catch up"
-    Counts.VISITS -> "Plan a visit with $name"
+    Counts.VISITS -> "Plan to meet $name"
 }
 
 /** For a group it says whom the button reaches. */

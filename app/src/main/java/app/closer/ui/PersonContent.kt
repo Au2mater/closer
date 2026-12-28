@@ -126,8 +126,8 @@ fun PersonContent(
                     Text(state.person.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     // "They wrote" stays true even when a reply in a chat app went unseen.
                     val who = if (s.theyWroteLast) "They wrote " else ""
-                    Text(if (paused) "Paused" else if (everyday) "Everyday" else if (state.unknown) "Nothing seen yet" else when (val d = s.daysSince) {
-                        null -> when (state.person.counts) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing counted in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "No visit in the past year" }
+                    Text(if (paused) "Paused" else if (everyday) "See every day" else if (state.unknown) "Nothing noted yet" else when (val d = s.daysSince) {
+                        null -> when (state.person.counts) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" }
                         0 -> who.ifEmpty { when (state.person.counts) { Counts.ANY -> "In touch "; Counts.CALLS -> "Talked "; Counts.VISITS -> "Met " } } + "today"; else -> "$who${plural(d, "day")} ago"
                     },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -140,7 +140,7 @@ fun PersonContent(
                         if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }
                         if (write) call()
                         if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
-                        Action(R.drawable.ic_check, if (everyday) "Made time" else "Caught up") { logging = true }
+                        Action(R.drawable.ic_check, if (everyday) "Made time" else "Been in touch") { logging = true }
                     }
                     // One suggestion at most.
                     if (state.toConfirm != null) Suggestion("Did you meet ${shortDate(state.toConfirm.date, s.today).let { if (it == "Today" || it == "Yesterday") it.lowercase() else "on $it" }}?") { asking = true }
@@ -167,7 +167,7 @@ fun PersonContent(
             if (state.members.isNotEmpty() && history.isNotEmpty()) item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) }
             for ((from, to, days) in history.stretches()) {
                 item(key = "$to") {
-                    Text(monthsName(from, to) + if (days.isNotEmpty() || everyday) "" else if (state.needed > 1) " · Nothing together" else " · Nothing seen", Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+                    Text(monthsName(from, to) + if (days.isNotEmpty() || everyday) "" else if (state.needed > 1) " · Nothing together" else " · Nothing noted", Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(days, key = { "${it.date}" }) { d ->
@@ -199,7 +199,7 @@ fun PersonContent(
         AlertDialog(
             onDismissRequest = { checking = null },
             title = { Text(n.entry.title.ifBlank { "Planned" }) },
-            text = { Text("${shortDate(n.date, s.today)}, from your calendar. Until then Closer will not remind you, if it is soon enough for your goal.") },
+            text = { Text("${shortDate(n.date, s.today)}, from your calendar." + if (n.entry.key == state.planned?.entry?.key) " Closer won't remind you before then." else "") },
             confirmButton = { TextButton(onClick = { checking = null }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { checking = null; onNotThem(n) }) { Text("Not with ${if (state.person.isGroup) "them" else state.person.name.substringBefore(' ')}") } },
         )
