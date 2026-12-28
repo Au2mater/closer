@@ -218,7 +218,8 @@ class Repository(
     /** Then nobody met, which answers the question for those who are not far away as well. */
     suspend fun talked(key: String, series: Long, begin: Long, time: Long, people: Collection<Long>) {
         met(key, time, people, Kind.CALL)
-        for (id in people) answer(Agenda.notMetKey(series, id), begin)
+        // An answer about a later date stands.
+        for (id in people) Agenda.notMetKey(series, id).let { key -> if ((dao.setting(key) ?: 0) < begin) answer(key, begin) }
     }
     suspend fun met(key: String, time: Long, people: Collection<Long>, kind: Kind = Kind.MEET) = dao.insertAll(people.map {
         Event(personId = it, kind = kind, channel = Channel.ANY, direction = Direction.UNKNOWN, time = time, source = Event.MANUAL, sourceKey = key) })

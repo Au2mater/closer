@@ -91,7 +91,8 @@ fun states(all: List<Watched>, memberships: List<Membership>, events: List<Event
         val mine = groupIds[own.id].orEmpty().mapNotNull { groups[it]?.person }
         val viaGroup = mine.mapNotNull { it.everydaySince }.minOrNull().takeIf { own.everydaySince == null }
         val alone = mine.isEmpty() || own.solo
-        val shown = own.copy(everydaySince = own.everydaySince ?: viaGroup, goalMode = if (alone) own.goalMode else GoalMode.NONE,
+        // Without a row of their own they are as far away as the group, where that is said.
+        val shown = own.copy(everydaySince = own.everydaySince ?: viaGroup, afar = own.afar || !alone && mine.any { it.afar }, goalMode = if (alone) own.goalMode else GoalMode.NONE,
             togetherDays = if (alone) own.togetherDays else 0)
         val history = byPerson[own.id].orEmpty()
         PersonState(w.copy(person = shown), visible(shown, history, zone), status(shown, history, today, zone), zone,

@@ -155,7 +155,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val beeperRead = dao.watchSetting("sync.${Event.BEEPER}").map { it != null }
     val agenda = repository.agenda.asStateFlow()
     val now get() = app.clock.millis()
-    fun met(e: Entry, people: Collection<Long>) = run { repository.met(e, people); clearAnswered() }
+    fun met(e: Entry, people: Collection<Long>, kind: Kind) = run { repository.met(e, people, kind); clearAnswered() }
     /** Answers "Did you meet?", or "Were you in touch?", for everyone in the plan, also where the same question is showing as a notification. Null is a plain no, for this page alone. */
     fun answer(p: Plan, id: Long, who: List<Long>?, kind: Kind) = run {
         val all = people.value.orEmpty()

@@ -48,7 +48,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 **Calendar.** Closer reads the calendar store that Samsung Calendar, Google Calendar and others share on the phone, so it needs no sign-in. It never writes to it.
 - *Plan* on someone's page makes a new event in your calendar app, or picks one coming up. Either way Closer remembers whom it is with; the title does not matter. A plan within one round of the goal takes the place of reminders.
 - When it is over, Closer asks *Did you meet?* on the home screen, and as a reminder if they are due. Nothing counts until you say so. *No* is also the answer if the entry was not about them.
-- *Been in touch → From calendar* turns an event from the past year into a meeting.
+- *Been in touch → From calendar* turns an event from the past year into a meeting, or into a call with someone from afar.
 - *Calendars*, there and under *Access*, chooses which ones are read. Your own are on from the start; those you can only view, such as one your partner shares or public holidays, are off until you turn them on. Whoever shares a calendar is not taken to be a guest in it.
 - Entries that name someone, or have them as a guest, are found by themselves. If one is wrong, tap it on their page while it is still ahead and choose *Not with* and their name; that covers every time it repeats. All-day entries and those with more than ten guests are not guessed at.
 - Titles are read when needed and never stored. Only your answers are, by event number, and they are not part of a backup.

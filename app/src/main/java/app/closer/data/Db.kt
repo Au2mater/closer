@@ -160,6 +160,7 @@ abstract class CloserDao {
         val members = memberships().filter { it.groupId == groupId }
         release(groupId, if (members.size <= 2) members else members.filter { it.personId == personId }, today)
         deleteMembership(groupId, personId)
+        if (person(personId)?.afar == true) nearAgain(groupId)
         dissolveSmallGroups()
         if (members.size == 3 && person(groupId)?.oneForAll == false) edit(groupId) { copy(oneForAll = true) }
     }
@@ -168,13 +169,20 @@ abstract class CloserDao {
     @Transaction
     open suspend fun remove(id: Long, today: Long) {
         val all = memberships()
+        val far = person(id)?.afar == true
         release(id, all.filter { it.groupId == id }, today)
         for (g in all.filter { it.personId == id }.map { it.groupId }) {
             val members = all.filter { it.groupId == g }
             if (members.size <= 2) release(g, members.filter { it.personId != id }, today)
         }
         deletePerson(id)
+        if (far) for (m in all) if (m.personId == id) nearAgain(m.groupId)
         dissolveSmallGroups()
+    }
+
+    /** Whoever was far away has left, and nobody else in the group is. Otherwise it would be said of the others too, later on. */
+    private suspend fun nearAgain(groupId: Long) {
+        if (memberships().none { it.groupId == groupId && person(it.personId)?.afar == true }) edit(groupId) { copy(afar = false) }
     }
 
     /** Before people stand alone again: remember what was true as a group, and ask no more often than it did. */
@@ -389,10 +397,11 @@ abstract class CloserDao {
     @Transaction
     open suspend fun edit(id: Long, change: Person.() -> Person) {
         val was = person(id) ?: return
-        val now = was.change()
+        // Asked for something else from now on, so what went unanswered before does not count.
+        val now = was.change().let { if (it.afar != was.afar && it.counting != was.counting) it.copy(reminders = 0, snoozeUntil = null) else it }
         update(now)
         // A new goal starts afresh, also on the home screen.
-        fun Person.goal() = listOf(goalMode, goalDays, counts, countIncoming, oneForAll)
+        fun Person.goal() = listOf(goalMode, goalDays, counting, countIncoming, oneForAll)
         if (was.goal() != now.goal()) deleteSetting("${Stage.ASIDE}$id")
     }
 

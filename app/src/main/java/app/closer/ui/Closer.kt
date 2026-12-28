@@ -123,7 +123,7 @@ fun Closer(model: MainViewModel) {
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
                         CalendarContent(p, agenda.entries.takeIf { agenda.loaded }, key.past, model.now, rememberSetup().calendar && Access.CALENDAR !in off,
                             onNew = { back(); model.creatingFor(key.id) { open(context, planIntent(p.person.name)) } },
-                            onPick = { e, who -> back(); if (key.past) model.met(e, who) else model.setAbout(e, key.id, true) }, onUnpick = { model.setAbout(it, key.id, false) },
+                            onPick = { e, who, kind -> back(); if (key.past) model.met(e, who, kind) else model.setAbout(e, key.id, true) }, onUnpick = { model.setAbout(it, key.id, false) },
                             onAllow = { stack.add(Setup) }, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back)
                     } ?: Gone(::back)
                 }

@@ -1164,6 +1164,54 @@ class RepositoryTest {
         assertFalse(dao.person(mum)!!.afar)
     }
 
+    @Test fun whoeverLeavesTakesTheDistanceAlong() = runBlocking {
+        for (leaves in listOf(true, false)) {
+            val near = List(2) { dao.insert(Person(name = "N$it", created = 0)) }
+            val far = dao.insert(Person(name = "Eva", afar = true, created = 0))
+            val g = repo.group(near[0], near[1])!!
+            repo.addMember(g, far)
+            if (leaves) repo.leave(g, far) else repo.remove(far)
+            assertFalse(dao.person(g)!!.afar)
+            repo.leave(g, near[0])
+            assertEquals(listOf(false, false), near.map { dao.person(it)!!.afar })
+        }
+    }
+
+    @Test fun nobodyInAGroupFromAfarIsToBeMet() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        dao.edit(mum) { copy(counts = Counts.VISITS) }
+        val g = repo.group(mum, bo)!!
+        assertEquals(Counts.VISITS, state(mum).person.counting)
+        dao.edit(g) { copy(afar = true) }
+        assertEquals(true to Counts.ANY, state(mum).person.let { it.apart to it.counting })
+        // With a goal of their own it is their own switch that says so.
+        dao.edit(mum) { copy(solo = true) }
+        assertEquals(false to Counts.VISITS, state(mum).person.let { it.apart to it.counting })
+        assertFalse(dao.person(mum)!!.afar)
+    }
+
+    @Test fun anotherGoalFromAfarStartsAfresh() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        for (id in listOf(mum, bo)) dao.edit(id) { copy(counts = if (id == mum) Counts.VISITS else Counts.ANY, reminders = 2, snoozeUntil = 5) }
+        for (id in listOf(mum, bo)) dao.edit(id) { copy(afar = true) }
+        assertEquals(0 to null, dao.person(mum)!!.let { it.reminders to it.snoozeUntil })
+        // Nothing changed about this one.
+        assertEquals(2 to 5L, dao.person(bo)!!.let { it.reminders to it.snoozeUntil })
+    }
+
+    @Test fun aCallLongAgoLeavesTheLastAnswerAlone() = runBlocking {
+        val mum = add(1)
+        dao.edit(mum) { copy(created = 0, afar = true) }
+        instances = listOf(instance(1, "Mum", -16), instance(1, "Mum", -2))
+        calendar(); repo.sync()
+        val asked = state(mum).toConfirm!!.entry
+        repo.notMet(asked, mum)
+        assertNull(state(mum).toConfirm)
+        repo.met(repo.agenda.value.entries.minBy { it.begin }, listOf(mum), Kind.CALL)
+        assertEquals(Kind.CALL, events(mum).single().kind)
+        assertNull(state(mum).toConfirm)
+    }
+
     @Test fun fromAfarTheReminderAsksIfYouTalked() = runBlocking {
         val mum = add(1)
         dao.edit(mum) { copy(created = 0, afar = true, counts = Counts.VISITS) }

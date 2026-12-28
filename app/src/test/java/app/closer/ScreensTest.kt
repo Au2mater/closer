@@ -464,7 +464,7 @@ class ScreensTest {
     @Test fun calendarPlan() {
         var picked: Entry? = null
         var dropped: Entry? = null
-        show("calendar-plan") { CalendarContent(mum.copy(plans = listOf(Plan(agenda[0], emptyList(), today))), agenda, false, now, true, {}, { e, _ -> picked = e }, { dropped = it }, {}, {}, {}) }
+        show("calendar-plan") { CalendarContent(mum.copy(plans = listOf(Plan(agenda[0], emptyList(), today))), agenda, false, now, true, {}, { e, _, _ -> picked = e }, { dropped = it }, {}, {}, {}) }
         rule.onNodeWithText("Summer house").performClick()
         assertEquals("Summer house", picked?.title)
         rule.onNodeWithText("Dinner").performClick()
@@ -473,7 +473,7 @@ class ScreensTest {
     @Test fun calendarPast() {
         var who = emptyList<Long>()
         val g = grouped(setOf(3, 5, 6), false).first { it.person.isGroup }
-        show("calendar-past") { CalendarContent(g, agenda, true, now, true, {}, { _, w -> who = w }, {}, {}, {}, {}) }
+        show("calendar-past") { CalendarContent(g, agenda, true, now, true, {}, { _, w, _ -> who = w }, {}, {}, {}, {}) }
         rule.onNodeWithText("Dinner").assertDoesNotExist()
         rule.onNodeWithText("Concert").performClick()
         shot("calendar-who")
@@ -483,9 +483,20 @@ class ScreensTest {
     }
     @Test fun calendarNotAllowed() {
         var asked = false
-        show("calendar-not-allowed") { CalendarContent(mum, emptyList(), false, now, false, {}, { _, _ -> }, {}, { asked = true }, {}, {}) }
+        show("calendar-not-allowed") { CalendarContent(mum, emptyList(), false, now, false, {}, { _, _, _ -> }, {}, { asked = true }, {}, {}) }
         rule.onNodeWithText("Allow access to your calendar").performClick()
         assertEquals(true, asked)
+    }
+
+    @Test fun calendarPastFromAfar() {
+        var said: Pair<List<Long>, Kind>? = null
+        show("calendar-past-afar") { CalendarContent(mum.with { copy(afar = true) }, agenda, true, now, true, {}, { _, who, kind -> said = who to kind }, {}, {}, {}, {}) }
+        rule.onNodeWithText("When were you in touch?").assertExists()
+        rule.onNodeWithText("Concert").performClick()
+        shot("calendar-afar-what")
+        rule.onNodeWithText("We met").assertExists()
+        rule.onNodeWithText("We talked").performClick()
+        assertEquals(listOf(1L) to Kind.CALL, said)
     }
 
     @Test fun calendars() {

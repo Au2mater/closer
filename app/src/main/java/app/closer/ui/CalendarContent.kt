@@ -29,12 +29,12 @@ import app.closer.domain.PersonState
 import app.closer.domain.shortDate
 import java.time.LocalDate
 
-/** Choosing the entry someone belongs to: one that is over becomes a meeting, one to come becomes a plan. */
+/** Choosing the entry someone belongs to: one that is over becomes a meeting, or a call from afar, one to come becomes a plan. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarContent(
     state: PersonState, entries: List<Entry>?, past: Boolean, now: Long, allowed: Boolean,
-    onNew: () -> Unit, onPick: (Entry, List<Long>) -> Unit, onUnpick: (Entry) -> Unit, onAllow: () -> Unit, onCalendars: () -> Unit, onBack: () -> Unit,
+    onNew: () -> Unit, onPick: (Entry, List<Long>, Kind) -> Unit, onUnpick: (Entry) -> Unit, onAllow: () -> Unit, onCalendars: () -> Unit, onBack: () -> Unit,
 ) {
     val today = state.status.today
     var search by rememberSaveable { mutableStateOf("") }
@@ -46,7 +46,7 @@ fun CalendarContent(
         else entries.filter { it.end > now }.sortedBy { it.begin }.distinctBy { it.series }
     }
     val chosen = if (past) state.events.map { it.sourceKey }.toSet() else state.plans.map { it.entry.key }.toSet()
-    Scaffold(topBar = { TopAppBar(title = { Text(if (past) "When did you meet?" else "Plan") }, navigationIcon = { BackButton(onBack) },
+    Scaffold(topBar = { TopAppBar(title = { Text(if (past) (if (state.person.apart) "When were you in touch?" else "When did you meet?") else "Plan") }, navigationIcon = { BackButton(onBack) },
         actions = { if (allowed) TextButton(onClick = onCalendars) { Text("Calendars") } }) }) { inner ->
         LazyColumn(Modifier.padding(inner).consumeWindowInsets(inner).imePadding()) {
             if (!past) item { Line("New event", "Opens your calendar", onClick = onNew) { Glyph(R.drawable.ic_add, null) } }
@@ -59,13 +59,13 @@ fun CalendarContent(
             items(all.filter { it.title.contains(search.trim(), ignoreCase = true) }, key = { it.key }) { e ->
                 val on = e.key in chosen
                 Line(e.title.ifBlank { "No title" }, shortDate(e.date(state.zone), today), onClick = if (on && past) null else ({
-                    if (on) onUnpick(e) else if (past && state.members.isNotEmpty()) picked = e else onPick(e, listOf(state.person.id))
+                    if (on) onUnpick(e) else if (past && (state.members.isNotEmpty() || state.person.apart)) picked = e else onPick(e, listOf(state.person.id), Kind.MEET)
                 })) { if (on) Glyph(R.drawable.ic_check, "Chosen") }
             }
         }
     }
     picked?.let { e ->
-        LogDialog(today, listOf(Kind.MEET to "We met"), state.members.map { it.person }, state.needed, null, e, null, onDismiss = { picked = null }) { _, _, who -> picked = null; onPick(e, who) }
+        LogDialog(today, listOfNotNull((Kind.CALL to "We talked").takeIf { state.person.apart }, Kind.MEET to "We met"), state.members.map { it.person }, state.needed, null, e, null, onDismiss = { picked = null }) { kind, _, who -> picked = null; onPick(e, who.ifEmpty { listOf(state.person.id) }, kind) }
     }
 }
 
