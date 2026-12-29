@@ -16,7 +16,7 @@ F-Droid normally signs with a key of its own. That version could not update the 
 
 ## Recipe
 
-A merge request to `fdroiddata` on GitLab adds `metadata/io.github.au2mater.closer.yml`. Fill in what is in `<>`:
+A merge request to `fdroiddata` on GitLab adds `metadata/io.github.au2mater.closer.yml`. This is for 0.33:
 
 ```yaml
 Categories:
@@ -32,26 +32,26 @@ Repo: https://github.com/Au2mater/closer.git
 Binaries: https://github.com/Au2mater/closer/releases/download/v%v/closer-%v.apk
 
 Builds:
-  - versionName: '<version>'
-    versionCode: <code>
-    commit: <full commit ID>
+  - versionName: '0.33'
+    versionCode: 33
+    commit: 394f422f1efafce360513d6ce2cd73ce7e9972b8
     subdir: app
     gradle:
       - yes
     gradleprops:
       - unsigned
 
-AllowedAPKSigningKeys: <fingerprint, as in CLOSER_CERTIFICATE>
+AllowedAPKSigningKeys: 9ca892d72da33f1873a9dae439d46ee3387ec0dff445ccc0962ccb0af2204fb3
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: '<version>'
-CurrentVersionCode: <code>
+CurrentVersion: '0.33'
+CurrentVersionCode: 33
 ```
 
 `-Punsigned` builds without `closer.jks`. Name, summary and description come from `fastlane/metadata/android/en-US`.
 
-The recipe passes `fdroid lint`. The build is reproducible: 0.32 as published by GitHub, and a build from a clean copy on another machine and in another folder, were the same but for the signature. `apksigcopier compare closer-<version>.apk --unsigned app-release-unsigned.apk` checks it. F-Droid uses its own machine and JDK, so its pipeline has the last word.
+The recipe passes `fdroid lint`. The build is reproducible: 0.33 as published by GitHub, and a build from a clean copy on another machine and in another folder, were the same but for the signature. `apksigcopier compare closer-<version>.apk --unsigned app-release-unsigned.apk` checks it. F-Droid uses its own machine and JDK, so its pipeline has the last word.
 
 ## The merge request
 
