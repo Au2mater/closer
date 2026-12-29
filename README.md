@@ -97,6 +97,6 @@ GitHub can build it too: once a raised version is on `main`, or when *Actions > 
 
 `domain` goals, matching, wording (plain Kotlin) · `data` Room database, contacts, sources · `notify` chat notifications and reminders · `work` daily check · `ui` Compose screens
 
-How groups and everyday people were thought through: [plan](docs/PLAN-groups-and-everyday.md). The calendar is in `data/Calendar.kt` and `domain/Plans.kt`.
+How groups and everyday people were thought through: [plan](docs/PLAN-groups-and-everyday.md). An iPhone version, not built yet: [plan](docs/PLAN-iphone.md). The calendar is in `data/Calendar.kt` and `domain/Plans.kt`.
 
 Font: Figtree, SIL Open Font License (`app/src/main/assets/figtree-license.txt`).
