@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, onImport: (Uri) -> Unit, onSetup: () -> Unit, onBack: () -> Unit, onHolidays: () -> Unit = {}) {
     var restoring by rememberSaveable { mutableStateOf(false) }
+    var privacy by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(onExport) }
@@ -42,9 +43,16 @@ fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, o
             Line("Access", onClick = onSetup)
             Line("Back up", onClick = { export.launch("closer-backup.json") })
             Line("Restore", onClick = { restoring = true })
+            Line("Privacy policy", onClick = { privacy = true })
             Text("Closer $version", Modifier.padding(horizontal = 24.dp, vertical = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    if (privacy) AlertDialog(
+        onDismissRequest = { privacy = false },
+        title = { Text("Privacy policy") },
+        text = { Text(remember { context.assets.open("privacy.txt").bufferedReader().use { it.readText() }.trim() }, Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { TextButton(onClick = { privacy = false }) { Text("Close") } },
+    )
     if (restoring) AlertDialog(
         onDismissRequest = { restoring = false },
         title = { Text("Restore a backup?") },

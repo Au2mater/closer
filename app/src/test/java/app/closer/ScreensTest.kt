@@ -527,10 +527,28 @@ class ScreensTest {
         assertEquals(listOf(Triple(Access.BEEPER, false, true), Triple(Access.CHATS, false, false), Triple(Access.BEEPER, true, false)), used)
         assertEquals(null, org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity)
     }
+    @Test fun setupExplainsBeforeAndroidAsks() {
+        val used = mutableListOf<Access>()
+        show("setup-explain") { SetupContent(SetupState(false, false, false), setOf(Access.CHATS), true, { a, _, _ -> used += a }, {}, {}, {}) }
+        val next = { org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity }
+        rule.onNodeWithText("Calls and texts").performClick()
+        shot("explain-phone")
+        rule.onNodeWithText("Not now").performClick()
+        rule.onNodeWithText("Chat apps").performClick()
+        shot("explain-chats")
+        assertEquals(null, next())
+        assertEquals(emptyList<Access>(), used)
+        rule.onNodeWithText("Continue").performClick()
+        assertEquals(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, next().action)
+        assertEquals(listOf(Access.CHATS), used)
+    }
     @Test fun settings() {
         show("settings") { SettingsContent(18, {}, {}, {}, {}, {}) }
         val version = rule.activity.run { packageManager.getPackageInfo(packageName, 0).versionName }
         rule.onNodeWithText("Closer $version").assertExists()
+        rule.onNodeWithText("Privacy policy").performClick()
+        shot("privacy")
+        rule.onNodeWithText("no internet permission", substring = true).assertExists()
     }
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)

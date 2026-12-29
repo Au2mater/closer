@@ -34,13 +34,16 @@ android {
         }
     }
     buildTypes {
-        release { signingConfig = signingConfigs.getByName("personal") }
+        // F-Droid builds without the key, and asks for that with -Punsigned. An unsigned app cannot be installed by mistake.
+        release { signingConfig = if (project.hasProperty("unsigned")) null else signingConfigs.getByName("personal") }
         // Installs beside the real app, with data of its own.
         debug {
             applicationIdSuffix = ".test"
             manifestPlaceholders["appLabel"] = "Closer test"
         }
     }
+    // An encrypted list of libraries only Google can read. F-Droid does not accept it in an APK.
+    dependenciesInfo { includeInApk = false }
     buildFeatures { compose = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true

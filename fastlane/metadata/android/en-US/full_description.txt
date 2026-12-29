@@ -1,0 +1,12 @@
+Pick someone, choose how often you want to be in touch, and Closer notices when you call, write or meet. When it has been a while, it invites you to say hello.
+
+It invites you to one person at a time, sends at most one reminder a day, and "Not today" is always an answer.
+
+What it can notice, if you allow it:
+- phone calls and texts
+- messages in chat apps such as WhatsApp, Signal, Telegram and Messenger, from their notifications
+- meetings in your calendar, once you say that you met
+
+You can also note it yourself, set a goal for a couple, a family or a circle, and be reminded of birthdays and holidays.
+
+It records when, how and with whom, never what was said. Closer has no internet permission: there is no account, no ads and no tracking, and what it knows stays on your phone.

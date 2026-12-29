@@ -76,13 +76,14 @@ fun rememberSetup(): SetupState {
 
 private fun appInfo(c: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))
 
-@SuppressLint("BatteryLife") // Installed by hand, not from Play, and the daily check depends on it.
+@SuppressLint("BatteryLife") // The daily check depends on it. Google Play may object: docs/PLAY.md.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse: (Access, Boolean, Boolean) -> Unit, onChanged: () -> Unit, onCalendars: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var stopping by rememberSaveable { mutableStateOf<Access?>(null) }
     var helping by rememberSaveable { mutableStateOf(false) }
+    var explaining by rememberSaveable { mutableStateOf<Access?>(null) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.any { it }) onChanged()
         // Once refused, Android stops asking; the switches are then only on the app's own settings page.
@@ -95,20 +96,18 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             /** On means that Android allows it and the user wants it. Turning it on only asks for what is missing. */
             @Composable
-            fun Use(a: Access, text: String, allowed: Boolean, allow: () -> Unit) = SwitchLine(a.title, text, allowed && a !in off) { on ->
+            fun Use(a: Access, text: String, allowed: Boolean) = SwitchLine(a.title, text, allowed && a !in off) { on ->
                 if (!on) stopping = a
-                else { if (a in off) onUse(a, true, false); if (!allowed) allow() }
+                else if (!allowed) explaining = a
+                else onUse(a, true, false)
             }
-            Use(Access.PHONE, "When and who, never what was said", state.phone) { ask.launch(phoneAccess.toTypedArray()) }
+            Use(Access.PHONE, "When and who, never what was said", state.phone)
             if (state.phone && state.partly && Access.PHONE !in off)
-                TextButton(onClick = { ask.launch(phoneAccess.toTypedArray()) }, Modifier.padding(horizontal = 12.dp)) { Text("Allow the rest") }
-            Use(Access.CHATS, "Mostly messages you receive. For ones you send, tap Been in touch.", state.chats) {
-                open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, MessageListener.component(context).flattenToString()))
-            }
+                TextButton(onClick = { explaining = Access.PHONE }, Modifier.padding(horizontal = 12.dp)) { Text("Allow the rest") }
+            Use(Access.CHATS, "Mostly messages you receive. For ones you send, tap Been in touch.", state.chats)
             if (state.beeper != null) Use(Access.BEEPER, if (state.beeper && !beeperRead && Access.BEEPER !in off) "Nothing could be read yet. Is Beeper signed in?"
-                else "Messages you send. When and to whom, never what you wrote.", state.beeper) { ask.launch(arrayOf(READ_BEEPER)) }
-            Use(Access.CALENDAR, "Plan time together, and note when you met", state.calendar) { ask.launch(arrayOf(READ_CALENDAR)) }
+                else "Messages you send. When and to whom, never what you wrote.", state.beeper)
+            Use(Access.CALENDAR, "Plan time together, and note when you met", state.calendar)
             if (state.calendar && Access.CALENDAR !in off)
                 TextButton(onClick = onCalendars, Modifier.padding(horizontal = 12.dp)) { Text("Choose calendars") }
             // Not about data, and only Android can change it.
@@ -118,6 +117,26 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
             }
             if (!state.essentialsDone(off)) TextButton(onClick = { helping = true }, Modifier.padding(horizontal = 12.dp)) { Text("Blocked or greyed out?") }
         }
+    }
+    // What is read and why, before Android asks. Google Play requires it, and only the button counts as a yes.
+    explaining?.let { a ->
+        AlertDialog(
+            onDismissRequest = { explaining = null },
+            title = { Text("Allow ${a.title}?") },
+            text = { Text(a.reason, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = {
+                explaining = null
+                if (a in off) onUse(a, true, false)
+                when (a) {
+                    Access.PHONE -> ask.launch(phoneAccess.toTypedArray())
+                    Access.CHATS -> open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, MessageListener.component(context).flattenToString()))
+                    Access.BEEPER -> ask.launch(arrayOf(READ_BEEPER))
+                    Access.CALENDAR -> ask.launch(arrayOf(READ_CALENDAR))
+                }
+            }) { Text("Continue") } },
+            dismissButton = { TextButton(onClick = { explaining = null }) { Text("Not now") } },
+        )
     }
     stopping?.let { a ->
         var delete by rememberSaveable { mutableStateOf(false) }
@@ -155,4 +174,15 @@ private val Access.title get() = when (this) {
     Access.CHATS -> "Chat apps"
     Access.BEEPER -> "Beeper"
     Access.CALENDAR -> "Calendar"
+}
+
+private val Access.reason get() = when (this) {
+    Access.PHONE -> "Closer reads your call log and text messages to note when you were last in touch with the people you add, also when the app is closed. " +
+        "It uses numbers, times, whether you called or were called, and how long a call was. It does not read what a text says.\n\n" +
+        "It reads your contacts to recognise these people and show their birthdays, and shows notifications to remind you.\n\nAll of it stays on this phone."
+    Access.CHATS -> "Closer reads notifications from chat apps to note who wrote or called and when, also when the app is closed. " +
+        "Android gives it access to all notifications. It ignores those from other apps, and does not keep what a message says.\n\nAll of it stays on this phone."
+    Access.BEEPER -> "Closer reads when you wrote in Beeper and to whom, to note when you were in touch, also when the app is closed. It does not read what you wrote.\n\nAll of it stays on this phone."
+    Access.CALENDAR -> "Closer reads titles, times and guests in your calendar to find time with the people you add, and to ask whether you met, also when the app is closed. " +
+        "It does not store titles or guests, and changes nothing.\n\nAll of it stays on this phone."
 }

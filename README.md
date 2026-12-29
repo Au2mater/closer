@@ -75,7 +75,8 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 1. Samsung: Settings > Security and privacy > Auto Blocker > off.
 2. Open the APK and allow the install.
-3. In the app, tap *Get started*. If access is blocked: App info > ⋮ > *Allow restricted settings*, then try again.
+3. Turn Auto Blocker on again. Closer keeps working; only the next update needs it off.
+4. In the app, tap *Get started*. If access is blocked: App info > ⋮ > *Allow restricted settings*, then try again.
 
 Requires Android 12 or newer.
 
@@ -91,7 +92,7 @@ The app ID in `app/build.gradle.kts` is older than the name Closer and has to st
 
 `closer.jks` is the signing key and is not in git. An update only installs over the existing app if signed with the same key, so keep it safe. Raise `versionCode` and `versionName` for each release.
 
-GitHub can build it too: once a raised version is on `main`, or when *Actions > Release > Run workflow* is tapped, it runs the tests, signs the app and puts the APK under *Releases*. This needs the key as the Actions secret `CLOSER_JKS`, in base64 (`base64 < closer.jks`). A secret cannot be read back, so it is no backup of the key.
+GitHub can build it too: once a raised version is on `main`, or when *Actions > Release > Run workflow* is tapped, it runs the tests, signs the app and puts the APK under *Releases*. This needs the key as the Actions secret `CLOSER_JKS`, in base64 (`base64 < closer.jks`). A secret cannot be read back, so it is no backup of the key. The run also keeps a bundle for Google Play: [how to submit it](docs/PLAY.md). For F-Droid, see [docs/FDROID.md](docs/FDROID.md).
 
 ## Layout
 
@@ -100,3 +101,7 @@ GitHub can build it too: once a raised version is on `main`, or when *Actions > 
 How groups and everyday people were thought through: [plan](docs/PLAN-groups-and-everyday.md). The calendar is in `data/Calendar.kt` and `domain/Plans.kt`.
 
 Font: Figtree, SIL Open Font License (`app/src/main/assets/figtree-license.txt`).
+
+## Licence
+
+[MIT](LICENSE). The font Figtree has [its own](app/src/main/assets/figtree-license.txt).
