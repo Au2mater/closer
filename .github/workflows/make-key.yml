@@ -1,4 +1,4 @@
-# Temporary: makes the signing key once, then this file is removed again.
+# Temporary: makes the signing key once, then this file is removed again. Second try.
 name: Make key
 
 on:
