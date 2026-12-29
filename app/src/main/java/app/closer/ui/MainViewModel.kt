@@ -186,7 +186,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun leave(groupId: Long, id: Long) = run { repository.leave(groupId, id); sync() }
     fun link(s: Sender, personId: Long) = run { repository.link(s, personId); sync() }
     fun unlink(i: Identity) = run { repository.unlink(i) }
-    fun ignore(s: Sender) = run { dao.ignore(s) }
     fun setHour(hour: Int) = run { DailyCheck.setHour(app, hour) }
 
     fun export(to: Uri) = run {

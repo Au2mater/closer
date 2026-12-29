@@ -40,7 +40,6 @@ import kotlinx.serialization.Serializable
 @Serializable data object Home : NavKey
 @Serializable data object Setup : NavKey
 @Serializable data object Settings : NavKey
-@Serializable data object Inbox : NavKey
 @Serializable data class PersonScreen(val id: Long) : NavKey
 @Serializable data class CalendarScreen(val id: Long, val past: Boolean) : NavKey
 @Serializable data object CalendarsScreen : NavKey
@@ -92,8 +91,8 @@ fun Closer(model: MainViewModel) {
             NavDisplay(stack, onBack = ::back, entryProvider = entryProvider {
                 entry<Home> {
                     val setup = rememberSetup()
-                    HomeContent(people?.filter { it.listed }, model.card.collectAsStateWithLifecycle().value, senders.size, setup.essentialsDone(off), setup.contacts, onAdd = ::pickContact, onOpen = { stack.add(PersonScreen(it)) },
-                        onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) }, onInbox = { stack.add(Inbox) },
+                    HomeContent(people?.filter { it.listed }, model.card.collectAsStateWithLifecycle().value, setup.essentialsDone(off), setup.contacts, onAdd = ::pickContact, onOpen = { stack.add(PersonScreen(it)) },
+                        onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) },
                         updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update,
                         act = HomeActions(message = { to, then -> model.messaging(to, then) { ways -> openFirst(context, ways) } }, call = { phone, then -> if (open(context, callIntent(phone))) then() },
                             plan = { stack.add(CalendarScreen(it, false)) }, answer = { plan, id, who, kind -> model.answer(plan, id, who, kind) }, notToday = { model.notToday(it) }, greeting = { model.greeting(it) }, skip = { o, id -> model.skipHoliday(o, id) }, closed = { model.closed(it) }, shown = { model.shown(it) }))
@@ -105,7 +104,6 @@ fun Closer(model: MainViewModel) {
                 entry<HolidaysScreen> { HolidaysContent(people.orEmpty(), model.day, model.region, onOpen = { stack.add(HolidayScreen(it)) }, onBack = ::back) }
                 // Waits for the people, since who is in the list is settled when it opens.
                 entry<HolidayScreen> { key -> people?.let { all -> HolidayContent(key.holiday, all, onGreet = { id, on -> model.edit(id) { greetOn(key.holiday, on) } }, onBack = ::back) } ?: Gone(::back) }
-                entry<Inbox> { InboxContent(senders, people.orEmpty().filterNot { it.person.isGroup }, model::link, model::ignore, onBack = ::back) }
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
                         PersonContent(p, onMessage = { model.messaging(it) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },

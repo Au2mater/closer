@@ -173,8 +173,7 @@ class RepositoryTest {
     }
 
     @Test fun ignoredNamesStayIgnored() = runBlocking {
-        repo.record(listOf(seen("Shop", ago(1))))
-        dao.ignore(dao.senders().single())
+        dao.insert(Sender(channel = Channel.MESSENGER, name = "Shop", normalized = "shop", lastSeen = ago(1), ignored = true))
         repo.record(listOf(seen("Shop", ago(0))))
         assertTrue(dao.senders().single().ignored)
         assertEquals(0, dao.sightings(dao.senders().single().id).size)

@@ -26,7 +26,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Beeper.** Optional, and only offered if it is installed. Closer reads when you wrote and to whom, not the text, and not what others send: that already comes in as notifications. Kept is one entry a day for each chat: who, when and in which app. It looks at most 30 days back, and only at the newest 50 messages of chats that were active since the last look. Chats and members are matched by name; people you do not follow are ignored. Beeper calls this interface experimental. If it changes, everything else keeps working.
 
-**One person, many names.** Phone numbers and names linked in the phone's Contacts are used automatically. A chat name that matches nobody shows up under *unknown chat names* on the home screen; matching it also credits messages already seen.
+**One person, many names.** Phone numbers and names linked in the phone's Contacts are used automatically. If someone goes by another name in a chat app, choose it under *Edit > More options > Link a chat name* on their page; that also credits messages already seen. Closer never asks who a name belongs to.
 
 **Goals.** Someone is due that many days after the last contact: weekly, every other week, monthly, every 3 months, twice a year, or any number of days up to a year, under *Edit > More options > Exactly*. After adding someone, *Done* leads to their page, with *Message* ready. Turn off *Remind me to be in touch*, under *Edit > More options*, to have no goal: days and history are still kept, but they are never due. Birthdays have their own switch.
 

@@ -116,8 +116,8 @@ class HomeActions(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeContent(
-    people: List<PersonState>?, card: Card?, unknown: Int, ready: Boolean, canAdd: Boolean,
-    onAdd: () -> Unit, onOpen: (Long) -> Unit, onSetup: () -> Unit, onSettings: () -> Unit, onInbox: () -> Unit,
+    people: List<PersonState>?, card: Card?, ready: Boolean, canAdd: Boolean,
+    onAdd: () -> Unit, onOpen: (Long) -> Unit, onSetup: () -> Unit, onSettings: () -> Unit,
     updating: Boolean, onUpdate: () -> Unit, act: HomeActions = HomeActions(),
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -151,7 +151,6 @@ fun HomeContent(
                     item(span = { GridItemSpan(maxLineSpan) }) { Field(card, top, sides, onSettings, onOpen, act) }
                     items(people.filter { it.person.id != card.state?.person?.id }, key = { it.person.id }) { Small(it, onOpen) }
                     if (!ready) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Finish setup", onSetup) }
-                    if (unknown > 0) item(span = { GridItemSpan(maxLineSpan) }) { Quiet(plural(unknown, "unknown chat name"), onInbox) }
                 }
                 // Faces do not run into the clock.
                 if (past) Box(Modifier.fillMaxWidth().height(top).background(MaterialTheme.colorScheme.surface))

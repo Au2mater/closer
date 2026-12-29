@@ -157,7 +157,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 for (i in state.watched.identities.filter { it.origin == Origin.USER && it.kind == IdentityKind.NAME })
                     Line(i.value, i.channel.label) { IconButton(onClick = { act.unlink(i) }) { Glyph(R.drawable.ic_close, "Unlink ${i.value}") } }
                 if (p.isGroup) Line("Name", if (state.named) p.name else "Uses their names", onClick = { naming = true })
-                else Line("Link a chat name", onClick = { linking = true })
+                else Line("Link a chat name", "If they go by another name in a chat app", onClick = { linking = true })
                 if (state.groups.isNotEmpty()) Line("Together with others too", onClick = { joining = true })
                 if (p.everyday && !state.everydayViaGroup) Line("Delete earlier history", onClick = { forgetting = true })
             }
@@ -193,7 +193,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
         onDismissRequest = { linking = false },
         title = { Text("Which one is ${p.name}?") },
         text = {
-            if (senders.isEmpty()) Text("No unknown names yet. They appear here when someone writes to you in a chat app.")
+            if (senders.isEmpty()) Text("No names to choose from yet. They appear here when someone writes to you in a chat app.")
             else Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (s in senders.sortedByDescending { nameLikeness(it.name, p.name) }) Column(
                     Modifier.fillMaxWidth().clickable { linking = false; act.link(s) }.padding(vertical = 10.dp)) {

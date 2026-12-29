@@ -65,7 +65,7 @@ class ScreensTest {
     }
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("build/screens/$name.png") }
     private fun home(people: List<PersonState>, ready: Boolean = true, canAdd: Boolean = ready, open: (Long) -> Unit = {}): @Composable () -> Unit =
-        { HomeContent(people, card(chooseStage(Stage(), people), people), senders.size, ready, canAdd, {}, open, {}, {}, {}, false, {}) }
+        { HomeContent(people, card(chooseStage(Stage(), people), people), ready, canAdd, {}, open, {}, {}, false, {}) }
 
     @Composable
     private fun page(state: PersonState, onLog: (Kind, LocalDate, List<Long>) -> Unit = { _, _, _ -> }, onDelete: (Event) -> Unit = {}, onGoal: () -> Unit = {}, onBack: () -> Unit = {},
@@ -140,7 +140,7 @@ class ScreensTest {
     @Test fun theRingClosesOnceAfterAHello() {
         var closed: Long? = null
         rule.mainClock.autoAdvance = false
-        rule.setContent { CloserTheme { HomeContent(people, Card.Closing(state(1, "Mum", listOf(0))), 0, true, true, {}, {}, {}, {}, {}, false, {}, HomeActions(closed = { closed = it })) } }
+        rule.setContent { CloserTheme { HomeContent(people, Card.Closing(state(1, "Mum", listOf(0))), true, true, {}, {}, {}, {}, false, {}, HomeActions(closed = { closed = it })) } }
         rule.mainClock.advanceTimeBy(1100)
         captureScreenRoboImage("build/screens/home-closing.png")
         assertEquals(null, closed)
@@ -215,7 +215,7 @@ class ScreensTest {
         var skipped: Long? = null
         val christmas = LocalDate.of(2026, 12, 25)
         val all = withOccasions(people.map { s -> s.copy(status = s.status.copy(today = christmas)).let { it.copy(watched = it.watched.copy(person = it.person.greetOn(Holiday.CHRISTMAS, it.person.id in 1L..3L))) } }, emptyMap(), christmas).sortedWith(byName)
-        show("home-holiday") { HomeContent(all, card(Stage(), all), 0, true, true, {}, {}, {}, {}, {}, false, {}, HomeActions(skip = { _, id -> skipped = id })) }
+        show("home-holiday") { HomeContent(all, card(Stage(), all), true, true, {}, {}, {}, {}, false, {}, HomeActions(skip = { _, id -> skipped = id })) }
         rule.onNodeWithText("It's Christmas. Say hello to Jonas Berg?").assertExists()
         // Also for someone whose goal is to meet.
         rule.onNodeWithText("Message").assertExists()
@@ -277,7 +277,7 @@ class ScreensTest {
     }
     @Test fun homePulledDown() {
         var updating by mutableStateOf(false)
-        rule.setContent { CloserTheme { HomeContent(people, Card.Quiet, 0, true, true, {}, {}, {}, {}, {}, updating, { updating = true }) } }
+        rule.setContent { CloserTheme { HomeContent(people, Card.Quiet, true, true, {}, {}, {}, {}, updating, { updating = true }) } }
         rule.onNodeWithContentDescription("Mum", substring = true).performTouchInput { swipeDown(startY = 0f, endY = 700f) }
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(500)
@@ -532,13 +532,6 @@ class ScreensTest {
         val version = rule.activity.run { packageManager.getPackageInfo(packageName, 0).versionName }
         rule.onNodeWithText("Closer $version").assertExists()
     }
-    @Test fun inbox() {
-        var linked: Long? = null
-        show("inbox") { InboxContent(senders, people, { _, id -> linked = id }, {}, {}) }
-        rule.onNodeWithText("Kasper").performClick()
-        rule.onNodeWithText("Sofie").performClick()
-        assertEquals(3L, linked)
-    }
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
     @Test fun personLargeText() = show("person-large") { page(mum) }
@@ -589,7 +582,7 @@ class ScreensTest {
     @Test fun homeAsksIfYouWereInTouch() {
         var said: Pair<List<Long>?, Kind>? = null
         val asked = listOf(people[2].with { copy(afar = true) }.copy(toConfirm = plan("Sofie", -1, 3)))
-        show("home-afar-asks") { HomeContent(asked, card(Stage(), asked), 0, true, true, {}, {}, {}, {}, {}, false, {}, HomeActions(answer = { _, _, who, kind -> said = who to kind })) }
+        show("home-afar-asks") { HomeContent(asked, card(Stage(), asked), true, true, {}, {}, {}, {}, false, {}, HomeActions(answer = { _, _, who, kind -> said = who to kind })) }
         rule.onNodeWithText("Were you in touch with Sofie?").assertExists()
         rule.onNodeWithText("We met").assertExists()
         rule.onNodeWithText("We talked").performClick()

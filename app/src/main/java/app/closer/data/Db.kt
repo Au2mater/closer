@@ -271,10 +271,6 @@ abstract class CloserDao {
     @Insert abstract suspend fun insert(s: Sender): Long
     @Query("UPDATE sender SET lastSeen = MAX(lastSeen, :time) WHERE id = :id")
     abstract suspend fun touchSender(id: Long, time: Long)
-    @Query("UPDATE sender SET ignored = 1 WHERE id = :id")
-    abstract suspend fun ignoreSender(id: Long)
-    @Query("DELETE FROM sighting WHERE senderId = :id")
-    abstract suspend fun deleteSightings(id: Long)
     @Query("DELETE FROM sender WHERE id = :id")
     abstract suspend fun deleteSender(id: Long)
     @Query("DELETE FROM sender WHERE ignored = 0 AND lastSeen < :before")
@@ -380,7 +376,7 @@ abstract class CloserDao {
 
     @Transaction
     open suspend fun unlink(identity: Identity, now: Long) {
-        // What came in under this name goes back to waiting for "who is this?".
+        // What came in under this name goes back to the names that can be linked.
         val seen = events(identity.personId).filter { it.identityId == identity.id }
         deleteEventsVia(identity.id)
         deleteIdentity(identity.id)
@@ -432,12 +428,6 @@ abstract class CloserDao {
         for ((g, left) in memberships().groupBy { it.groupId }) if (left.size < 2) person(g)?.let { was -> for (m in left) edit(m.personId) { greetAlso(was.holidays) } }
         dissolveSmallGroups()
         if (same.isNotEmpty()) claimSenders()
-    }
-
-    @Transaction
-    open suspend fun ignore(sender: Sender) {
-        ignoreSender(sender.id)
-        deleteSightings(sender.id)
     }
 
     /** Moves unknown senders that now match someone over to that person. */

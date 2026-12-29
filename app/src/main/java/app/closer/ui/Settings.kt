@@ -3,12 +3,8 @@ package app.closer.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -27,9 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import app.closer.domain.PersonState
-import app.closer.domain.Sender
-import app.closer.domain.nameLikeness
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,30 +52,4 @@ fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, o
         confirmButton = { TextButton(onClick = { restoring = false; import.launch(arrayOf("*/*")) }) { Text("Choose file") } },
         dismissButton = { TextButton(onClick = { restoring = false }) { Text("Cancel") } },
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun InboxContent(senders: List<Sender>, people: List<PersonState>, onLink: (Sender, Long) -> Unit, onIgnore: (Sender) -> Unit, onBack: () -> Unit) {
-    var asking by remember { mutableStateOf<Sender?>(null) }
-    Scaffold(topBar = { TopAppBar(title = { Text("Who is this?") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
-        LazyColumn(Modifier.padding(inner)) {
-            if (senders.isEmpty()) item { Line("Everyone is matched") }
-            items(senders, key = { it.id }) { s -> Line(s.name, s.channel.label, onClick = { asking = s }) }
-        }
-    }
-    asking?.let { s ->
-        AlertDialog(
-            onDismissRequest = { asking = null },
-            title = { Text(s.name) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    for (p in people.sortedByDescending { nameLikeness(it.person.name, s.name) })
-                        Text(p.person.name, Modifier.fillMaxWidth().clickable { asking = null; onLink(s, p.person.id) }.padding(vertical = 14.dp),
-                            style = MaterialTheme.typography.bodyLarge)
-                }
-            },
-            confirmButton = { TextButton(onClick = { asking = null; onIgnore(s) }) { Text("Nobody here") } },
-        )
-    }
 }

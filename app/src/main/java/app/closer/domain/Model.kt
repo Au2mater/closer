@@ -161,7 +161,7 @@ data class Event(
     }
 }
 
-/** A chat name that matches nobody yet, waiting for "who is this?". */
+/** A chat name that matches nobody yet, kept so it can be linked on someone's page. [ignored] was set by hand until version 0.30. */
 @Entity(tableName = "sender", indices = [Index(value = ["channel", "normalized"], unique = true)])
 data class Sender(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
