@@ -1,0 +1,39 @@
+# Temporary: makes the signing key once, then this file is removed again.
+name: Make key
+
+on:
+  push:
+    branches: [claude/relaxed-hawking-qejjn8]
+    paths: [.github/workflows/make-key.yml]
+
+permissions: {}
+
+jobs:
+  key:
+    # Only while the repository is private, and never twice: a second run would make another key.
+    if: github.event.repository.private && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Make the key
+        env:
+          CLOSER_PASSWORD: ${{ secrets.CLOSER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [ -n "$CLOSER_PASSWORD" ] || { echo "::error::The secret CLOSER_PASSWORD is missing"; exit 1; }
+          [[ "$CLOSER_PASSWORD" =~ ^[A-Za-z0-9]{20,}$ ]] || { echo "::error::CLOSER_PASSWORD should be at least 20 letters and digits, nothing else"; exit 1; }
+          mkdir key
+          keytool -genkeypair -keystore key/closer.jks -alias closer -storepass:env CLOSER_PASSWORD \
+            -keyalg RSA -keysize 4096 -validity 36500 -dname CN=Closer
+          base64 -w0 key/closer.jks > key/CLOSER_JKS.txt
+          # Read back from the text version, as the release will.
+          base64 -di key/CLOSER_JKS.txt > copy.jks
+          keytool -exportcert -keystore copy.jks -alias closer -storepass:env CLOSER_PASSWORD -file closer.cer
+          echo "FINGERPRINT $(sha256sum < closer.cer | cut -d' ' -f1)"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: closer-key
+          path: key/
+          if-no-files-found: error
+          retention-days: 1
