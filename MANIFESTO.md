@@ -24,7 +24,9 @@ There are many ways to be kind to someone from a distance. Some take a minute, s
 
 At the bottom is a plain message. At the top is something you do for them: cook a meal, help with a move, bring a gift you thought about. The lower rungs are light, and most people enjoy them often. The higher ones say more and ask more, of you and of them, so a little goes a long way. Dinner a few times a year is a lot of kindness. Dinner a few times a week can be too much.
 
-**What makes it warm is the mix.** If you never write, call or meet, it has gone cold. If you write often, call now and then, meet a few times a month and cook for each other a few times a year, it is very warm. Over the years, new rungs come on top of the old ones and do not replace them. On any one day the higher rung covers all below it: if you met, there was no need to call or write as well.
+**What makes it warm is the mix.** If you never write, call or meet, it has gone cold. If you write often, call now and then, meet a few times a month and cook for each other a few times a year, it is very warm. New rungs come on top of the old ones and do not replace them. You start with one, usually writing. Once that goes well for a while, a call takes the place of a message now and then, and you keep writing in between: write, write, call, write, call. Later a visit takes the place of either, now and then. In the end there are a few visits, some more calls and many messages, woven together like the parts of a song, in a rhythm that suits you both.
+
+On any one day the higher rung covers all below it: if you met, there was no need to call or write as well.
 
 **Climb one step at a time.** A step is either the same thing a little more often, or the next rung once in a while.
 

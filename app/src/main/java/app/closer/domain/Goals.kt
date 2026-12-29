@@ -133,6 +133,9 @@ fun keepReminder(p: Person, s: Status, zone: ZoneId) = if (!p.everyday) s.isDue
 private const val LONG_SILENCE_DAYS = 90
 private const val CURRENT_DAYS = 30
 
+/** From this many days without contact on, being in touch starts over. Longer for whoever is rarely in touch by choice. */
+fun longSilence(p: Person) = maxOf(LONG_SILENCE_DAYS, p.goalDays * 2)
+
 /**
  * After a long silence the first word is the hard part, and saying hello to someone current first
  * makes it easier (Aknin & Sandstrom 2024, study 7). Null if that would not help: it has not been
@@ -140,7 +143,7 @@ private const val CURRENT_DAYS = 30
  */
 fun warmUp(p: Person, all: List<Pair<Person, Status>>): Person? {
     val status = all.firstOrNull { it.first.id == p.id }?.second?.takeIf { it.isDue } ?: return null
-    if (status.daysSince != null && status.daysSince < maxOf(LONG_SILENCE_DAYS, p.goalDays * 2)) return null
+    if (status.daysSince != null && status.daysSince < longSilence(p)) return null
     val others = all.filter { (o, s) -> o.id != p.id && !o.paused && !o.everyday && s.daysSince != null }
     if (others.any { (_, s) -> s.daysSince == 0 && !s.theyWroteLast }) return null
     return others.filter { (_, s) -> s.daysSince!! <= CURRENT_DAYS }.minByOrNull { (_, s) -> s.daysSince!! }?.first
