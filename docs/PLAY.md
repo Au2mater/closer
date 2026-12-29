@@ -5,13 +5,25 @@ A try with every feature kept. The likely obstacle is reading texts and the call
 ## Order
 
 1. Open a Play Console account. A new personal account has to run a closed test before production (reported as at least 12 testers for 14 days); internal testing takes up to 100 people.
-2. Put `app/src/main/assets/privacy.txt` on a public web page, with the developer's name and a contact address added. Once this repository is public, a page in it will do.
-3. Under *Actions > Release > Run workflow*, choose the branch. The bundle is the artifact `play-bundle`. From any branch but `main`, nothing is published.
+2. The privacy policy is [PRIVACY.md](../PRIVACY.md), at `https://github.com/Au2mater/closer/blob/main/PRIVACY.md`. Change it together with `app/src/main/assets/privacy.txt`, which the app shows.
+3. The bundle is the artifact `play-bundle` of the latest run under *Actions > Release*, kept for 14 days. Later, *Run workflow* makes it again.
 4. Create the app. **Before the first release**, under app signing, choose to use your own key and upload the one in `closer.jks`, following Play Console's instructions. With a key made by Google, the Play version cannot update the app people already have: they would have to back up, uninstall and restore, and lose what a backup leaves out.
 5. Upload the bundle to **internal testing** first, and fill in the declarations below. Play may ask for approval even there.
 6. Install from Play on a Samsung with Auto Blocker on, and on one that already has Closer, to see that it updates and keeps its history.
 
 The app ID is `io.github.au2mater.closer`. Once used on Play it belongs to that account. Every upload needs a higher `versionCode`.
+
+## Store listing
+
+All of it is in `fastlane/metadata/android/en-US`: `title.txt`, `short_description.txt`, `full_description.txt`, and under `images` the icon, the feature graphic and six phone screenshots. The people in them are made up.
+
+| Field | Answer |
+|---|---|
+| App or game, price | App, free. A free app cannot be made paid later |
+| Default language | English (United States) |
+| Category | Lifestyle |
+| Contact email | Yours. It is shown publicly, so consider one made for this |
+| Website | `https://github.com/Au2mater/closer` |
 
 ## SMS and call log declaration
 
@@ -33,10 +45,32 @@ A video, if asked for: add a person, open *Settings > Access*, turn on *Calls an
 
 ## Other forms
 
-- **Data safety:** Google counts data as collected when it leaves the device. Nothing does, so none is collected or shared. A backup is a file the user saves. Read the form's current definitions before answering.
-- **Notification access:** used to note who wrote in a known chat app, and when. Content is not kept.
-- **Battery (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`):** Google limits this to certain kinds of app and may reject it separately. If so, open the phone's battery settings instead and drop the permission; reminders may then come late.
-- **App access:** no login. Tell reviewers that calls and texts only show for people added from the phone's contacts.
+Suggested answers for 0.33. Whoever submits them vouches for them, so read each question as it is worded that day.
+
+| Form | Answer |
+|---|---|
+| Privacy policy | The address above |
+| Ads | No |
+| App access | All functions are available without special access. There is no login |
+| Content rating | Category: utility, productivity, communication or other. No to violence, sexual content, language, drugs and gambling. Users cannot talk to each other in the app, and it shares no location. *Message* and *Call* open other apps |
+| Target audience | 18 and over. It is not made for children |
+| Data safety | Collects or shares user data: no. Google counts data as collected when it leaves the device, and the app has no internet permission. A backup is a file the user saves |
+| Government, financial, health | None of these |
+| Advertising ID | No |
+
+If there is a field for notes to the reviewer:
+
+> There is no login. To test: tap Get started and turn on Calls and texts. Go back, tap + and choose a contact, set how often to be in touch, and tap Done. If the phone has a call of more than 0 seconds or a text with that contact in the past year, it appears on their page. Without a call log, tap Been in touch to note contact by hand. Notification access is only used to note who wrote in a known chat app, and when.
+
+**Battery (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).** Google limits this to certain kinds of app and may reject it separately. If a form asks:
+
+> Closer checks once a day, on the device, whether it is time to say hello, and shows a reminder at the hour the user chose. Some phones delay this for days. The user can turn on Run in background to prevent that. It is optional, and off by default.
+
+If it is refused, open the phone's battery settings instead and drop the permission; reminders may then come late.
+
+## Release notes
+
+> First version on Google Play. Pick the people you want to stay close to, choose how often, and Closer invites you to say hello when it has been a while.
 
 ## If the answer is no
 

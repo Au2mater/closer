@@ -4,7 +4,7 @@ An Android app that helps you stay close to friends and family. Pick someone, ch
 
 ![Screens](docs/screens.png)
 
-It records when, how and with whom, never what was said, and has no internet permission.
+It records when, how and with whom, never what was said, and has no internet permission. [Privacy policy](PRIVACY.md).
 
 Why it exists: the [manifesto](MANIFESTO.md), and the [evidence behind it](docs/PHILOSOPHY.md).
 

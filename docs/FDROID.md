@@ -52,7 +52,7 @@ CurrentVersion: '0.33'
 CurrentVersionCode: 33
 ```
 
-`-Punsigned` builds without `closer.jks`. Name, summary and description come from `fastlane/metadata/android/en-US`.
+`-Punsigned` builds without `closer.jks`. Name, summary, description and images come from `fastlane/metadata/android/en-US`.
 
 The recipe passes `fdroid lint`. The build is reproducible: 0.33 as published by GitHub, and a build from a clean copy on another machine and in another folder, were the same but for the signature. `apksigcopier compare closer-<version>.apk --unsigned app-release-unsigned.apk` checks it. F-Droid uses its own machine and JDK, so its pipeline has the last word.
 
