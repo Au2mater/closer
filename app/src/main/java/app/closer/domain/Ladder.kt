@@ -59,8 +59,24 @@ private fun PersonState.inTouchSince(): Int? = days().keys.sorted().let { days -
 
 private fun PersonState.plenty() = ladder.any { often(it) > enough(it) }
 
-/** Something to try: a rung not used before, or the highest one once more. */
+/** Something to try: a rung not in use, or one once more that is not steady yet. */
 data class Step(val kind: Kind, val again: Boolean)
+
+private fun Map<Int, Kind>.on(kind: Kind) = filterValues { it == kind }.keys
+private fun steady(days: Set<Int>) = days.size >= STEADY_TIMES && days.max() >= STEADY_DAYS
+
+/** Until it is steady, though what is at the top is rare anyway. */
+private fun onceMore(kind: Kind, days: Set<Int>) = Step(kind, again = true)
+    .takeIf { days.size < (if (kind == Kind.DO) 3 else STEADY_TIMES) && days.min() >= SETTLE_DAYS }
+
+/** From a steady rung upwards, the first one that is new or not steady yet. Null while that one settles, or if there is none. */
+private fun Map<Int, Kind>.above(steady: Kind, rungs: List<Kind>): Step? {
+    val next = rungs.drop(rungs.indexOf(steady) + 1).firstOrNull { kind ->
+        // Whoever cooks for them or helps them move has no need to visit as well.
+        if (kind == Kind.MEET && on(kind).isEmpty()) on(Kind.DO).isEmpty() else !steady(on(kind))
+    } ?: return null
+    return if (on(next).isEmpty()) Step(next, again = false) else onceMore(next, on(next))
+}
 
 /**
  * The next small step, or null, which is the usual answer. Only for someone the user is steadily in touch with, who takes
@@ -80,22 +96,11 @@ fun PersonState.step(): Step? {
     // Reaching out without an answer is no reason to reach further, nor to do it once more. So it counts from the first answer.
     val back = events.filter { it.kind == Kind.CALL || it.kind == Kind.MEET || it.kind == Kind.TEXT && it.direction != Direction.OUT }
         .map { DAYS.between(it.date(zone), status.today).toInt() }.filter { it in 0..start }.maxOrNull() ?: return null
-    val used = days(rungs)
-    fun top(days: Map<Int, Kind>) = days.values.maxByOrNull { rungs.indexOf(it) }
-    fun on(kind: Kind) = used.filterValues { it == kind }.keys
-    val highest = top(used) ?: return null
-    val now = top(used.filterKeys { it <= back })
-    val last = on(highest).min()
-    // A visit from before the silence does not skip the calls: from there it goes up one rung at a time again.
-    val step = if (often(on(highest)) == Often.ONCE && (last <= back || now != null && rungs.indexOf(highest) <= rungs.indexOf(now) + 1))
-        Step(highest, again = true).takeIf {
-            // What was before the silence waits for more than a first hello.
-            back >= SETTLE_DAYS && last >= SETTLE_DAYS && (last <= back || days().keys.count { it <= back } > 1)
-        }
-        else now?.let {
-            val times = on(now).filter { it <= back }
-            rungs.getOrNull(rungs.indexOf(now) + 1)?.let { Step(it, again = false) }?.takeIf { times.size >= STEADY_TIMES && times.max() >= STEADY_DAYS }
-        }
+    // Only what happened since then counts, so a visit from before the silence does not skip the calls.
+    val used = days(rungs).filterKeys { it <= back }
+    val steady = rungs.firstOrNull { steady(used.on(it)) }
+    val step = if (steady != null) used.above(steady, rungs)
+        else rungs.firstOrNull { used.on(it).isNotEmpty() }?.let { onceMore(it, used.on(it)) }
     // Already in the calendar, even if too far ahead to stand in for a hello.
     return step?.takeIf { it.kind != Kind.MEET || plans.isEmpty() }
 }
