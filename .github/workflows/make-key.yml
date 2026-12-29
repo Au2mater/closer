@@ -1,4 +1,4 @@
-# Temporary: makes the signing key once, then this file is removed again. Second try.
+# Temporary: makes the signing key once, then this file is removed again. Third try.
 name: Make key
 
 on:
@@ -22,7 +22,11 @@ jobs:
           set -euo pipefail
           umask 077
           [ -n "$CLOSER_PASSWORD" ] || { echo "::error::The secret CLOSER_PASSWORD is missing"; exit 1; }
-          [[ "$CLOSER_PASSWORD" =~ ^[A-Za-z0-9]{20,}$ ]] || { echo "::error::CLOSER_PASSWORD should be at least 20 letters and digits, nothing else"; exit 1; }
+          # Says what is wrong with it, but nothing of what it is.
+          bad() { echo "::error::CLOSER_PASSWORD $1"; exit 1; }
+          [[ "$CLOSER_PASSWORD" != *[[:space:]]* ]] || bad "contains a space or line break"
+          [[ "$CLOSER_PASSWORD" =~ ^[A-Za-z0-9]+$ ]] || bad "contains something other than the letters A-Z and digits"
+          [ ${#CLOSER_PASSWORD} -ge 20 ] || bad "is shorter than 20 characters"
           mkdir key
           keytool -genkeypair -keystore key/closer.jks -alias closer -storepass:env CLOSER_PASSWORD \
             -keyalg RSA -keysize 4096 -validity 36500 -dname CN=Closer
