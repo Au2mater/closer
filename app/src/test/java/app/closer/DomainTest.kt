@@ -688,6 +688,56 @@ class DomainTest {
         assertEquals(Step(Kind.TEXT, true), ladderOf(event(100, Kind.TEXT, Direction.UNKNOWN)) { copy(goalDays = 180) }.step())
     }
 
+    @Test fun aLongSilenceStartsTheLadderOver() {
+        fun text(vararg days: Long, direction: Direction = Direction.UNKNOWN) = days.map { event(it, Kind.TEXT, direction) }.toTypedArray()
+        // Only just back in touch.
+        assertNull(ladderOf(*text(0, 200, 300)).step())
+        assertNull(ladderOf(*text(0, 200, 214, 228, 242, 256, 270, 284, 300)).step())
+        assertNull(ladderOf(*text(0), event(150)).step())
+        // It takes a few times, and a while.
+        assertNull(ladderOf(*text(0, 20, 40, 60, 80, 300)).step())
+        assertNull(ladderOf(*text(0, 40, 95, 300)).step())
+        assertEquals(Step(Kind.CALL, false), ladderOf(*text(0, 30, 60, 95, 300)).step())
+        // A call from before the silence is no shortcut.
+        assertNull(ladderOf(*text(0, 30, 60), event(150)).step())
+        // Calls from before the silence do not lead on to meeting.
+        assertEquals(Step(Kind.CALL, false), ladderOf(*text(0, 30, 60, 95), event(200), event(220), event(240), event(260)).step())
+        // Nor does an answer from back then count as one now.
+        assertNull(ladderOf(*text(0, 30, 60, 95, direction = Direction.OUT), *text(300, direction = Direction.IN)).step())
+        // It counts from their first answer, not from the first try.
+        assertNull(ladderOf(*text(30, 60, 95, direction = Direction.OUT), *text(0, direction = Direction.IN)).step())
+        assertEquals(Step(Kind.CALL, false), ladderOf(*text(0, 30, 60, direction = Direction.OUT), *text(95, direction = Direction.IN)).step())
+        // A first hello alone does not bring back a call from before, however long ago it was.
+        assertEquals(Step(Kind.TEXT, true), ladderOf(*text(60), event(310)) { copy(goalDays = 120) }.step())
+        // Nor does a visit from back then skip the calls, not even right after the first one.
+        assertNull(ladderOf(*text(0, 30, 60), event(200, Kind.MEET)).step())
+        assertNull(ladderOf(*text(0, 30, 60, 95), event(1), event(200, Kind.MEET)).step())
+        assertEquals(Step(Kind.CALL, false), ladderOf(*text(0, 30, 60, 95), event(200, Kind.MEET)).step())
+        assertNull(ladderOf(*text(0, 30, 60, 95), event(10), event(70), event(200, Kind.MEET)).step())
+        assertEquals(Step(Kind.MEET, false), ladderOf(*text(0, 30, 60, 95), event(10), event(35), event(65), event(92), event(200, Kind.MEET)).step())
+        // Rarely in touch by choice is no silence.
+        assertEquals(Step(Kind.CALL, false), ladderOf(*text(0, 110, 220, 330)) { copy(goalDays = 90) }.step())
+    }
+
+    @Test fun newRungsJoinTheOldOnes() {
+        val writing = every(14, Kind.TEXT)
+        fun calls(vararg days: Long) = days.map { event(it) }.toTypedArray()
+        // Once more, until there were four.
+        assertEquals(Step(Kind.CALL, true), ladderOf(*writing, *calls(60, 125, 190)).step())
+        assertNull(ladderOf(*writing, *calls(59, 125, 190)).step())
+        assertEquals(Step(Kind.MEET, false), ladderOf(*writing, *calls(2, 60, 125, 190)).step())
+        assertEquals(Step(Kind.MEET, true), ladderOf(*writing, *every(40, Kind.CALL), event(70, Kind.MEET), event(140, Kind.MEET), event(210, Kind.MEET)).step())
+        assertNull(ladderOf(*writing, *every(40, Kind.CALL), event(10, Kind.MEET)).step())
+        // Writing and meeting: calls can join in between.
+        assertEquals(Step(Kind.CALL, false), ladderOf(*writing, *every(40, Kind.MEET)).step())
+        assertEquals(Step(Kind.CALL, false), ladderOf(*writing, event(150, Kind.MEET)).step())
+        // But nobody who simply meets, or hardly ever writes, is told to call.
+        assertEquals(Step(Kind.DO, false), ladderOf(*every(30, Kind.MEET), event(10, Kind.TEXT)).step())
+        // What is at the top stays rare.
+        assertEquals(Step(Kind.DO, true), ladderOf(*every(30, Kind.MEET), event(75, Kind.DO), event(200, Kind.DO)).step())
+        assertNull(ladderOf(*every(30, Kind.MEET), event(75, Kind.DO), event(140, Kind.DO), event(200, Kind.DO)).step())
+    }
+
     @Test fun noStepWhereItWouldBeForced() {
         val writing = every(14, Kind.TEXT)
         assertNull(ladderOf(*writing) { copy(climb = false) }.step())
@@ -721,9 +771,12 @@ class DomainTest {
         assertEquals(Step(Kind.DO, false), step(*calling))
         assertEquals("It could be a letter, a parcel, or something small you thought of.", step(*calling)!!.explain(afar = true))
         // A visit last summer is not asked for again, and does not hide what is next.
-        assertEquals(Step(Kind.MEET, true), ladderOf(*writing, event(150, Kind.MEET)).step())
+        assertEquals(Step(Kind.MEET, true), ladderOf(*calling, event(150, Kind.MEET)).step())
+        assertEquals(Step(Kind.DO, false), step(*calling, event(150, Kind.MEET)))
         assertEquals(Step(Kind.CALL, false), step(*writing, event(150, Kind.MEET)))
         assertNull(step(*every(30, Kind.MEET)))
+        // A call on the day of a visit is still a call.
+        assertEquals(Step(Kind.CALL, true), step(*writing, event(150, Kind.MEET), event(150)))
         // Nor is it the goal, which only rests. A goal of calls stays.
         val visits = person(counts = Counts.VISITS).copy(name = "Mum", afar = true)
         assertEquals("Say hello to Mum", visits.reminderTitle())
