@@ -4,6 +4,8 @@ F-Droid builds apps itself from public source code. It takes no uploaded APK. Cl
 
 **Auto Blocker still blocks it.** Samsung only accepts Google Play and Galaxy Store, so people who install or update through F-Droid have to turn it off each time.
 
+**Not before 29 June 2027.** F-Droid [asks for](https://f-droid.org/docs/Inclusion_Policy/) at least 6 months of active development in public, and this repository became public on 29 December 2026. The exceptions are an app proven to have users, an author with other apps on F-Droid, or an app for an event. Check the policy again before submitting, and update the recipe to the version of that day.
+
 ## Before submitting
 
 1. **Licence:** MIT, in `LICENSE`. The font has its own, in `app/src/main/assets/figtree-license.txt`.
@@ -22,6 +24,7 @@ A merge request to `fdroiddata` on GitLab adds `metadata/io.github.au2mater.clos
 Categories:
   - Contact
 License: MIT
+AuthorName: Au2mater
 SourceCode: https://github.com/Au2mater/closer
 IssueTracker: https://github.com/Au2mater/closer/issues
 
@@ -55,7 +58,7 @@ The recipe passes `fdroid lint`. The build is reproducible: 0.33 as published by
 
 ## The merge request
 
-You need a GitLab account. Fork [fdroiddata](https://gitlab.com/fdroid/fdroiddata), add the file on a branch named after the app ID, wait for the pipeline, and open the merge request:
+You need a GitLab account. Fork [fdroiddata](https://gitlab.com/fdroid/fdroiddata), add the file on a branch named after the app ID, and open the merge request. The fork, and the group it is in, must be public. If GitLab asks for a phone number or card before running the pipeline, F-Droid says not to give any: write in the merge request that they need to start it. Fill in the form that appears, and add:
 
 > **New app: Closer (io.github.au2mater.closer)**
 >
