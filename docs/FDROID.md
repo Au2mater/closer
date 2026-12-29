@@ -7,7 +7,7 @@ F-Droid builds apps itself from public source code. It takes no uploaded APK. Cl
 ## Before submitting
 
 1. **Licence:** MIT, in `LICENSE`. The font has its own, in `app/src/main/assets/figtree-license.txt`.
-2. **Make the repository public** (*Settings > General > Danger Zone > Change visibility*). The password of `closer.jks` is in `app/build.gradle.kts`, so only the key file itself protects the signature: never put it in git, and see that no copy of it lies around.
+2. **Make the repository public** (*Settings > General > Danger Zone > Change visibility*). Neither `closer.jks` nor its password is in it. The password of the key used up to 0.32 is, but nothing new is signed with that one.
 3. **Tag each version**, as the release workflow does (`v0.31`), so F-Droid sees new ones.
 
 ## The same signature everywhere
@@ -16,11 +16,11 @@ F-Droid normally signs with a key of its own. That version could not update the 
 
 ## Recipe
 
-A merge request to `fdroiddata` on GitLab adds `metadata/app.relate.yml`. Fill in the version and the full commit ID:
+A merge request to `fdroiddata` on GitLab adds `metadata/io.github.au2mater.closer.yml`. Fill in what is in `<>`:
 
 ```yaml
 Categories:
-  - Connectivity
+  - Contact
 License: MIT
 SourceCode: https://github.com/Au2mater/closer
 IssueTracker: https://github.com/Au2mater/closer/issues
@@ -41,7 +41,7 @@ Builds:
     gradleprops:
       - unsigned
 
-AllowedAPKSigningKeys: 1698a0bfb778835db4d171881c898d7f10c00f9ad206db216b065149700a0c9d
+AllowedAPKSigningKeys: <fingerprint, as in CLOSER_CERTIFICATE>
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
@@ -49,4 +49,18 @@ CurrentVersion: '<version>'
 CurrentVersionCode: <code>
 ```
 
-This is a draft: it has not been run through F-Droid's tools (`fdroid lint`, `fdroid build`). `-Punsigned` builds without `closer.jks`. Name, summary and description come from `fastlane/metadata/android/en-US`.
+`-Punsigned` builds without `closer.jks`. Name, summary and description come from `fastlane/metadata/android/en-US`.
+
+The recipe passes `fdroid lint`. The build is reproducible: 0.32 as published by GitHub, and a build from a clean copy on another machine and in another folder, were the same but for the signature. `apksigcopier compare closer-<version>.apk --unsigned app-release-unsigned.apk` checks it. F-Droid uses its own machine and JDK, so its pipeline has the last word.
+
+## The merge request
+
+You need a GitLab account. Fork [fdroiddata](https://gitlab.com/fdroid/fdroiddata), add the file on a branch named after the app ID, wait for the pipeline, and open the merge request:
+
+> **New app: Closer (io.github.au2mater.closer)**
+>
+> Closer helps you stay in touch with friends and family. It notices when you last called, wrote or met, and invites you to say hello when it has been a while. MIT, no internet permission, no ads or trackers. I am the developer.
+>
+> I would like this published as a reproducible build with my own signature, from the first version on. `Binaries` points to the APK on GitHub Releases, and `AllowedAPKSigningKeys` is my certificate. I compared the release with an unsigned build from a clean checkout using `apksigcopier compare`, and they match. The recipe passes `unsigned` in `gradleprops`, because a release build otherwise asks for my key.
+>
+> It asks for the call log, SMS, contacts, calendar and notification access. All are optional, and everything stays on the phone.

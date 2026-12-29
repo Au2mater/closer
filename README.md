@@ -80,6 +80,17 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 Requires Android 12 or newer.
 
+### From 0.32 or older
+
+Since 0.33 Closer has another app ID and key, so it installs beside the old one instead of over it. Move once:
+
+1. In the old app: *Settings > Back up*.
+2. Install the new one, then *Settings > Restore* and choose that file.
+3. Allow access again under *Settings > Access*, and check that everyone is there.
+4. Uninstall the old one, or both will remind you.
+
+People, goals and history come along. Plans from the calendar, the hour of reminders and what you turned off under *Access* do not.
+
 ## Build
 
 JDK 21 and the Android SDK (`local.properties` with `sdk.dir`).
@@ -88,11 +99,16 @@ JDK 21 and the Android SDK (`local.properties` with `sdk.dir`).
     ./gradlew :app:assembleDebug        # "Closer test", installs beside the real app with its own data
     ./gradlew :app:assembleRelease      # needs closer.jks in the project root
 
-The app ID in `app/build.gradle.kts` is older than the name Closer and has to stay: a new ID would install as a separate app without the history. The database file and the entry inside the key are called after it.
+The app ID in `app/build.gradle.kts` has to stay: a new ID would install as a separate app without the history.
 
-`closer.jks` is the signing key and is not in git. An update only installs over the existing app if signed with the same key, so keep it safe. Raise `versionCode` and `versionName` for each release.
+`closer.jks` is the signing key and is not in git, and neither is its password, which the build takes from the environment variable `CLOSER_PASSWORD`. An update only installs over the existing app if signed with the same key, so keep both safe, in two places. Raise `versionCode` and `versionName` for each release.
 
-GitHub can build it too: once a raised version is on `main`, or when *Actions > Release > Run workflow* is tapped, it runs the tests, signs the app and puts the APK under *Releases*. This needs the key as the Actions secret `CLOSER_JKS`, in base64 (`base64 < closer.jks`). A secret cannot be read back, so it is no backup of the key. The run also keeps a bundle for Google Play: [how to submit it](docs/PLAY.md). For F-Droid, see [docs/FDROID.md](docs/FDROID.md).
+The key is made once, on your own computer. It asks for a password. Do it in an empty folder: where an older `closer.jks` lies, it would add to that one instead.
+
+    keytool -genkeypair -keystore closer.jks -alias closer -keyalg RSA -keysize 4096 -validity 36500 -dname CN=Closer
+    keytool -exportcert -keystore closer.jks -alias closer | sha256sum    # its fingerprint; on a Mac: shasum -a 256
+
+GitHub can build it too: once a raised version is on `main`, or when *Actions > Release > Run workflow* is tapped, it runs the tests, signs the app and puts the APK under *Releases*. This needs, under *Settings > Secrets and variables > Actions*, the secrets `CLOSER_JKS` (`base64 < closer.jks`) and `CLOSER_PASSWORD`, and the variable `CLOSER_CERTIFICATE` with the fingerprint. A secret cannot be read back, so it is no backup of the key. The run also keeps a bundle for Google Play: [how to submit it](docs/PLAY.md). For F-Droid, see [docs/FDROID.md](docs/FDROID.md).
 
 ## Layout
 

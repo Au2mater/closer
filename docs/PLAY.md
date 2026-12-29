@@ -11,7 +11,7 @@ A try with every feature kept. The likely obstacle is reading texts and the call
 5. Upload the bundle to **internal testing** first, and fill in the declarations below. Play may ask for approval even there.
 6. Install from Play on a Samsung with Auto Blocker on, and on one that already has Closer, to see that it updates and keeps its history.
 
-`app.relate` must be free on Play. Once used there it belongs to that account. Every upload needs a higher `versionCode`.
+The app ID is `io.github.au2mater.closer`. Once used on Play it belongs to that account. Every upload needs a higher `versionCode`.
 
 ## SMS and call log declaration
 

@@ -10,27 +10,26 @@ plugins {
 // build without the key must fail rather than fall back to a throwaway one.
 val keyFile = rootProject.file("closer.jks")
 
-// Older than the name Closer. Never change it: the phone would take that for another app, without the history.
-val appId = "app.relate"
-val keyName = appId.substringAfterLast('.')
-
 android {
     namespace = "app.closer"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
-        applicationId = appId
+        // Never change it: the phone would take that for another app, without the history.
+        applicationId = "io.github.au2mater.closer"
         minSdk = 31
         targetSdk = 36
-        versionCode = 32
-        versionName = "0.32"
+        versionCode = 33
+        versionName = "0.33"
         manifestPlaceholders["appLabel"] = "Closer"
     }
     signingConfigs {
         create("personal") {
             storeFile = keyFile
-            storePassword = keyName
-            keyAlias = keyName
-            keyPassword = keyName
+            // Never written down here, since anyone can read this.
+            val password = providers.environmentVariable("CLOSER_PASSWORD").orNull
+            storePassword = password
+            keyAlias = "closer"
+            keyPassword = password
         }
     }
     buildTypes {
