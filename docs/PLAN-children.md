@@ -27,7 +27,7 @@ Same four rungs, same order, other words, and a different start. A parcel never 
 ## On screen
 
 - **Plus button:** a dialog, *Someone in my contacts* or *Someone without a phone* ("A child, for example").
-- **One new screen:** names, and "Who do you reach them through?", one of the people already in Closer or someone else from Contacts. The latter gets no goal, so choosing them starts no reminders.
+- **One new screen:** names, and "Who do you reach them through?": *Nobody in particular*, which is where it starts, one of the people already in Closer, or someone else from Contacts. It is only for the buttons and *Sara too*; there may be two parents, or you meet at a grandmother's. Someone else from Contacts gets no goal, so choosing them starts no reminders.
 - **Goal screen:** starts at *See each other, every 3 months* (`Counts.VISITS`). *Reach them through* is a line there, also for a contact without a number. Tapping a child's name offers *Open contact*, for name, birthday and number, and *Emil has a phone now*.
 - **Home:** "Plan something with Emil & Ali?", *Plan* and *Message Sara*. Messaging her rests the invitation like *Not today*; the ring stays open.
 - **Their page:** chip "Every 3 months · through Sara"; buttons *Message Sara*, *Call Sara*, *Plan*, *Been in touch*.

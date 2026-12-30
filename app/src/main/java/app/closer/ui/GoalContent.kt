@@ -74,8 +74,8 @@ class GoalActions(
     val edit: (Person.() -> Person) -> Unit = {}, val everyday: (Boolean) -> Unit = {}, val together: (Int) -> Unit = {}, val deleteHistory: () -> Unit = {},
     val link: (Sender) -> Unit = {}, val unlink: (Identity) -> Unit = {},
     val join: (Long) -> Unit = {}, val joinNew: () -> Unit = {}, val leave: (Long) -> Unit = {}, val open: (Long) -> Unit = {},
-    /** Whom to reach them through: null is nobody, since they have a phone. */
-    val via: (Long?) -> Unit = {}, val viaNew: () -> Unit = {}, /** Opens it in the phone's Contacts. */ val contact: (Person) -> Unit = {}, val phoneNow: (Person) -> Unit = {},
+    /** Whom to reach them through, 0 for nobody in particular. */
+    val via: (Long) -> Unit = {}, val viaNew: () -> Unit = {}, /** Opens it in the phone's Contacts. */ val contact: (Person) -> Unit = {}, val phoneNow: (Person) -> Unit = {},
     val remove: () -> Unit = {}, val back: () -> Unit = {},
 )
 
@@ -131,7 +131,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
             }
             // Also offered for a contact without a number: many keep a child there for the birthday.
             if (p.through || !p.isGroup && !p.everyday && state.watched.phones.isEmpty()) Line("Reach them through",
-                state.via?.person?.name ?: if (p.through) "Nobody chosen yet" else "Someone else, if they have no phone", onClick = { reaching = true })
+                state.via?.person?.name ?: if (p.through) NOBODY else "Someone else, if they have no phone", onClick = { reaching = true })
             if (p.through && !p.isGroup) Line(p.name, state.birthdayText(p.id), onClick = { about = p.id })
             if (p.isGroup) {
                 for (m in state.members) Line(m.person.name, if (m.person.through) state.birthdayText(m.person.id) else null, onClick = if (m.person.through) ({ about = m.person.id }) else null) {
@@ -185,8 +185,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
         title = { Text("Who do you reach them through?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Choice(NOBODY, p.via == 0L) { reaching = false; act.via(0) }
                 for (o in others.filter { !it.person.through }) Choice(o.person.name, o.person.id == p.via) { reaching = false; act.via(o.person.id) }
-                if (p.through && !p.isGroup) Choice("Nobody, I reach them myself", false) { reaching = false; act.via(null) }
             }
         },
         confirmButton = { TextButton(onClick = { reaching = false; act.viaNew() }) { Text("Someone else") } },

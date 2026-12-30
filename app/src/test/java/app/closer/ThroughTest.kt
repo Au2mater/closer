@@ -69,6 +69,7 @@ class ThroughDomainTest {
     @Test fun nobodyChosenOrGoneStillWorks() {
         val s = family(all = listOf(sara, child(2, "Emil") { copy(via = 0) })).of(2)
         assertTrue(s.person.through); assertNull(s.reach.phone); assertNull(s.via)
+        assertEquals("An hour or two is a fine start.", s.explain(Step(Kind.DO, false)))
     }
 
     @Test fun aParcelIsNoVisitButADayOutIs() {
@@ -416,6 +417,38 @@ class ThroughScreensTest {
         // The last choice is not behind it.
         rule.onNodeWithText("Someone else").performScrollTo().assertIsDisplayed()
         shot("add-many-end")
+    }
+    @Test fun nobodyHasToBeInBetween() {
+        var done: Pair<List<String>, Long>? = null
+        show("add-nobody") { ThroughContent(listOf(all().of(1)), null, {}, {}, {}) { n, v -> done = n to v } }
+        rule.onNode(hasSetTextAction()).performTextInput("Emil")
+        rule.onNodeWithText("Next").performClick()
+        assertEquals(listOf("Emil") to 0L, done)
+        // Chosen and taken back.
+        rule.onNodeWithText("Sara Holm").performClick(); rule.onNodeWithText("Nobody in particular").performClick(); rule.onNodeWithText("Next").performClick()
+        assertEquals(0L, done!!.second)
+    }
+    private val alone = withOccasions(family(*seen, all = listOf(sara, child(2, "Emil") { copy(via = 0) })), mapOf(2L to listOf(YearlyDate(BIRTHDAY, MonthDay.of(1, 12)))), today)
+    @Test fun homeWithNobodyInBetween() {
+        val people = alone.filter { it.person.id == 2L }
+        show("home-nobody") { HomeContent(people, card(chooseStage(Stage(), people), people), true, true, {}, {}, {}, {}, false, {}) }
+        rule.onNodeWithText("Plan").assertExists()
+        rule.onNodeWithText("Message", substring = true).assertDoesNotExist(); rule.onNodeWithText("Call", substring = true).assertDoesNotExist()
+    }
+    @Test fun pageWithNobodyInBetween() {
+        show("page-nobody") { PersonContent(alone.of(2), {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, alongside = alone.of(2).alongside(alone)) }
+        rule.onNodeWithText("Every 3 months").assertExists()
+        rule.onNodeWithText("Message", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Been in touch").performClick()
+        rule.onNodeWithText("too", substring = true).assertDoesNotExist()
+    }
+    @Test fun choosingNobodyLater() {
+        var via: Long? = null
+        show("goal-nobody") { GoalContent(all().of(9), emptyList(), listOf(all().of(1)), false, GoalActions(via = { via = it })) }
+        rule.onNodeWithText("Reach them through").performScrollTo().performClick()
+        shot("reach-nobody")
+        rule.onNodeWithText("Nobody in particular").performClick()
+        assertEquals(0L, via)
     }
     @Test fun adding() {
         var done: Pair<List<String>, Long>? = null
