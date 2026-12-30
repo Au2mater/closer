@@ -32,7 +32,8 @@ data class ContactCard(val contactId: Long, val lookupKey: String, val name: Str
  * from Google, Samsung, WhatsApp and so on, and Samsung's "Link contacts" adds to that.
  */
 class AddressBook(private val cr: ContentResolver) {
-    private val columns = arrayOf(Contacts._ID, Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME, Contacts.PHOTO_THUMBNAIL_URI)
+    // The full photo, since a face can be large. Without one, Android gives the thumbnail here.
+    private val columns = arrayOf(Contacts._ID, Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME, Contacts.PHOTO_URI)
     private fun Cursor.head() =
         ContactCard(getLong(0), getString(1).orEmpty(), getString(2) ?: "No name", getString(3), emptyList())
 

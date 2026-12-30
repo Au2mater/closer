@@ -168,6 +168,13 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Mum", substring = true).assertIsDisplayed()
     }
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.5f) fun homeSmallWithLargeText() = show("home-small-large-text", content = home(some(3)))
+    @Test fun photosAreAsLargeAsTheFaceNeeds() {
+        fun jpeg(size: Int) = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        assertEquals(180, photo(jpeg(720), 146)!!.width)
+        assertEquals(720, photo(jpeg(720), 383)!!.width)
+        assertEquals(96, photo(jpeg(96), 383)!!.width)
+        assertEquals(null, photo(ByteArray(0), 146))
+    }
     @Test fun theLastRowsShare() {
         fun sizes(count: Int, columns: Int) = rows((1..count).toList(), columns).also { assertEquals((1..count).toList(), it.flatten()) }.map { it.size }
         assertEquals(listOf(4, 4, 4, 3, 2), sizes(17, 4))

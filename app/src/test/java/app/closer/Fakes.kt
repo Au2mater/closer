@@ -60,7 +60,7 @@ fun fakeContacts(/** Takes the place of the one with that id, if any. Without it
     val byArg = contacts().firstOrNull { "${it.id}" == args?.firstOrNull() }
     when {
         path[0] == "contacts" -> contacts().filter { if ("lookup" in path) "k${it.id}" in path else it in selected || "${it.id}" == path.last() }
-            .map { mapOf("_id" to it.id, "lookup" to "k${it.id}", "display_name" to it.name, "photo_thumb_uri" to null, "name_raw_contact_id" to it.id) }
+            .map { mapOf("_id" to it.id, "lookup" to "k${it.id}", "display_name" to it.name, "photo_uri" to null, "name_raw_contact_id" to it.id) }
         path == listOf("data") && args!!.last() in byArg?.chats.orEmpty() -> listOf(mapOf("_id" to byArg!!.chats[args.last()]))
         path == listOf("data") && !args!!.last().endsWith("contact_event") -> emptyList()
         path == listOf("data") -> selected.flatMap { c -> c.dates.mapIndexed { i, (date, type, label) -> mapOf("contact_id" to c.id, "_id" to c.id * 100 + i, "data1" to date, "data2" to type, "data3" to label) } }
