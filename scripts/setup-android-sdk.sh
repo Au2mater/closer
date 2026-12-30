@@ -1,20 +1,10 @@
 #!/usr/bin/env bash
-# Makes a fresh cloud container able to build: the Android SDK, and Google's mirror of Maven Central,
-# which itself answers "429 Too Many Requests" to shared cloud addresses. Safe to run again.
-# Only for such containers: it changes ~/.gradle, and says yes to the licences of the Android SDK.
+# Installs the Android SDK on a Linux machine without one, such as a cloud container, and points
+# local.properties to it. Safe to run again. Says yes to the licences of the Android SDK.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 sdk="${ANDROID_HOME:-$HOME/android-sdk}"
 google=https://dl.google.com/android/repository
-
-mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
-cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-mirror.gradle.kts" <<'KTS'
-beforeSettings {
-    val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
-    pluginManagement.repositories { maven(mirror) }
-    dependencyResolutionManagement.repositories { maven(mirror) }
-}
-KTS
 
 if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
     tmp=$(mktemp -d)

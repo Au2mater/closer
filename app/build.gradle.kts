@@ -48,6 +48,9 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("roborazzi.test.record", "true")
+            // Robolectric fetches Android itself, past Gradle. The same mirror as in settings.gradle.kts.
+            it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
             it.maxParallelForks = 3
             it.setForkEvery(1)
             it.maxHeapSize = "2g"

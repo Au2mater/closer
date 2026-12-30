@@ -102,7 +102,7 @@ People, goals and history come along. Plans from the calendar, the hour of remin
 
 ## Build
 
-JDK 21 and the Android SDK (`local.properties` with `sdk.dir`).
+JDK 21 and the Android SDK (`local.properties` with `sdk.dir`). On Linux, `scripts/setup-android-sdk.sh` installs the SDK.
 
     ./gradlew :app:testDebugUnitTest    # tests; screenshots land in app/build/screens
     ./gradlew :app:assembleDebug        # "Closer test", installs beside the real app with its own data
