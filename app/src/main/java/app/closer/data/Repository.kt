@@ -377,16 +377,20 @@ class Repository(
     suspend fun leave(groupId: Long, personId: Long) = changing.withLock { dao.leave(groupId, personId, today().toEpochDay()) }
     suspend fun remove(id: Long) = changing.withLock { dao.remove(id, today().toEpochDay()) }
 
-    /** One moment, kept with everyone who was part of it. */
+    /** One moment, kept with everyone who was part of it. Returns its key. */
     suspend fun log(personId: Long, kind: Kind, date: LocalDate, direction: Direction = Direction.UNKNOWN) = log(listOf(personId), kind, date, direction)
-    suspend fun log(personIds: List<Long>, kind: Kind, date: LocalDate, direction: Direction = Direction.UNKNOWN) {
+    suspend fun log(personIds: List<Long>, kind: Kind, date: LocalDate, direction: Direction = Direction.UNKNOWN): String {
         val now = clock.instant()
         // Something logged for an earlier day gets noon, so time zones cannot move it to another date.
         val time = if (date == today()) now else date.atTime(12, 0).atZone(clock.zone).toInstant()
         val key = UUID.randomUUID().toString()
         dao.insertAll(personIds.map { Event(personId = it, kind = kind, channel = Channel.ANY, direction = direction,
             time = time.toEpochMilli(), source = Event.MANUAL, sourceKey = key) })
+        return key
     }
+
+    /** A few words about something done for someone, or none. */
+    suspend fun note(key: String, words: String) = dao.setNote(key, words.trim().ifEmpty { null })
 
     /**
      * From now on nothing about this person is stored, and what there is stays out of sight.

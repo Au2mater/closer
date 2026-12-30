@@ -8,12 +8,14 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
+import app.closer.ui.MainViewModel
 import app.closer.domain.*
 import app.closer.notify.EXTRA_PERSON
 import app.closer.work.DailyCheck
@@ -60,14 +62,49 @@ class FirstStartTest : LaunchTest() {
     }
 }
 
+/** On a small phone, for the same reason as [DescribeTest]. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w320dp-h640dp-xhdpi")
+class DidSomethingTest : LaunchTest() {
+    @Test fun oneTapIsEnoughAndWordsCanFollow() {
+        val dao = app.repository.dao
+        val id = runBlocking { dao.add(Person(name = "Mum", created = app.repository.today().toEpochDay() - 30), emptyList()) }
+        ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, id)).use { scenario ->
+            var activity: MainActivity? = null; scenario.onActivity { activity = it }
+            waitFor(hasContentDescription("Note something"))
+            rule.onNodeWithContentDescription("Note something").performClick()
+            rule.onNodeWithText("I did something for them").performClick()
+            waitFor(hasText("Add a few words"))
+            com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/noted.png")
+            assertEquals(Kind.DO to null, runBlocking { dao.events(id).single().let { it.kind to it.note } })
+            rule.onNodeWithText("Add a few words").performClick()
+            waitFor(hasText("What did you do?"))
+            rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Brought soup")
+            rule.onNodeWithText("Save").performClick()
+            waitFor(hasText("Brought soup"))
+            // Described from the history while words are still being offered: nothing is left to offer.
+            rule.onNodeWithContentDescription("Note something").performClick()
+            rule.onNodeWithText("I did something for them").performClick()
+            waitFor(hasText("Add a few words"))
+            val second = runBlocking { dao.events(id).first { it.note == null } }
+            val model = androidx.lifecycle.ViewModelProvider(activity!!)[MainViewModel::class.java]
+            model.note(second.sourceKey, "Helped with the move")
+            eventually { rule.onAllNodes(hasText("Add a few words")).fetchSemanticsNodes().isEmpty() }
+            model.deleteEvent(second, listOf(id))
+            eventually { runBlocking { dao.events(id).size == 1 } }
+        }
+        assertEquals("Brought soup", runBlocking { dao.events(id).single().note })
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 class OpenedFromReminderTest : LaunchTest() {
     @Test fun reminderOpensThePersonAndLoggingWorks() {
         val dao = app.repository.dao
         val id = runBlocking { dao.add(Person(name = "Mum", created = app.repository.today().toEpochDay() - 30), emptyList()) }
         ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra(EXTRA_PERSON, id)).use {
-            waitFor(hasContentDescription("Been in touch"))
-            rule.onNodeWithContentDescription("Been in touch").performClick()
+            waitFor(hasContentDescription("Note something"))
+            rule.onNodeWithContentDescription("Note something").performClick()
             rule.onNodeWithText("We talked").performClick()
             waitFor(hasText("In touch today"))
             rule.onNodeWithText("Every other week").performClick()
@@ -115,7 +152,7 @@ class GroupingTest : LaunchTest() {
             waitFor(hasText("One of them is enough"))
             rule.onNodeWithContentDescription("Back").performClick()
             waitFor(hasText("Jonas & Sofie"))
-            rule.onNodeWithContentDescription("Been in touch").performClick()
+            rule.onNodeWithContentDescription("Note something").performClick()
             rule.onNodeWithText("We met").performClick()
             waitFor(hasText("In touch today"))
             rule.onNodeWithContentDescription("Back").performClick()

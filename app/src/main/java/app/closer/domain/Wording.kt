@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
 fun Event.describe(through: Boolean = false): String {
+    if (note != null) return note
     val what = when (kind) {
         Kind.DO -> if (through) "Did something, just you and them" else "You did something for them"
         Kind.MEET -> "Met up"

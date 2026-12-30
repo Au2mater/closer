@@ -38,11 +38,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class, Membership::class],
-    version = 11,
+    version = 12,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class), AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7, spec = NoAverageGoals::class), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
-        AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
+        AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): CloserDao
@@ -225,6 +225,9 @@ abstract class CloserDao {
     /** Only for these: someone else who was there too keeps it. */
     @Query("DELETE FROM event WHERE source = 'manual' AND sourceKey = :key AND personId IN (:people)")
     abstract suspend fun deleteFor(key: String, people: Collection<Long>)
+    /** One moment, so it says the same for everyone it was for. Only about what the user did, never about a call or a message. */
+    @Query("UPDATE event SET note = :note WHERE source = 'manual' AND sourceKey = :key AND kind = 'DO'")
+    abstract suspend fun setNote(key: String, note: String?)
 
     // Identities
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(i: Identity): Long

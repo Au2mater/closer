@@ -8,6 +8,7 @@ data class Day(val date: LocalDate, val events: List<Event>) {
     val main = events.highest().let { top -> events.filter { it.kind == top } }
 
     fun describe(through: Boolean = false): String {
+        main.mapNotNull { it.note }.distinct().let { if (it.isNotEmpty()) return it.joinToString(", ") }
         val ways = main.map { it.direction }.toSet() - Direction.UNKNOWN
         return main.first().copy(direction = ways.singleOrNull() ?: Direction.UNKNOWN).describe(through)
     }

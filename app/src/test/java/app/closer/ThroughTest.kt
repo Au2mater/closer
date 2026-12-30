@@ -423,7 +423,7 @@ class ThroughScreensTest {
         var logged: Pair<Kind, List<Long>>? = null
         show("page") { Page(9) { k, who -> logged = k to who } }
         for (t in listOf("Every 3 months · through Sara", "Maybe something, just you and them?", "You could ask Sara. An hour or two is a fine start.")) rule.onNodeWithText(t).assertExists()
-        rule.onNodeWithContentDescription("Been in touch").performClick()
+        rule.onNodeWithContentDescription("Note something").performClick()
         shot("log")
         rule.onNodeWithText("Sara too").performClick()
         shot("log-too")
@@ -440,7 +440,7 @@ class ThroughScreensTest {
     @Test fun theParentsPage() {
         var logged: Pair<Kind, List<Long>>? = null
         show("parent") { Page(1) { k, who -> logged = k to who } }
-        rule.onNodeWithContentDescription("Been in touch").performClick()
+        rule.onNodeWithContentDescription("Note something").performClick()
         rule.onNodeWithText("I wrote").assertIsEnabled()
         rule.onNodeWithText("Ali & Emil too").performClick()
         shot("parent-log")
@@ -522,7 +522,7 @@ class ThroughScreensTest {
         show("page-nobody") { PersonContent(alone.of(2), {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, alongside = alone.of(2).alongside(alone)) }
         rule.onNodeWithText("Every 3 months").assertExists()
         rule.onNodeWithText("Message", substring = true).assertDoesNotExist()
-        rule.onNodeWithContentDescription("Been in touch").performClick()
+        rule.onNodeWithContentDescription("Note something").performClick()
         rule.onNodeWithText("too", substring = true).assertDoesNotExist()
     }
     @Test fun choosingNobodyLater() {

@@ -880,6 +880,24 @@ class RepositoryTest {
         assertEquals(setOf(Kind.MEET, Kind.DO), events(mum).map { it.kind }.toSet())
     }
 
+    @Test fun wordsAreForWhatWasDoneOnly() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val did = repo.log(listOf(mum, bo), Kind.DO, repo.today()); val talked = repo.log(mum, Kind.CALL, repo.today())
+        repo.note(did, " Helped with the move "); repo.note(talked, "secret")
+        assertEquals(setOf(Kind.DO to "Helped with the move", Kind.CALL to null), events(mum).map { it.kind to it.note }.toSet())
+        assertEquals("Helped with the move", events(bo).single().note)
+        val text = repo.export(); repo.note(did, "  "); assertNull(events(bo).single().note)
+        repo.import(text); assertEquals("Helped with the move", events(bo).single().note)
+    }
+
+    @Test fun updatingLeavesWhatWasDoneWithoutWords() = runBlocking {
+        val old = old(11, "INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created) VALUES (7, 1, 'k1', 'Mum', 'MAX', 21, 'ANY', 1, 0)",
+            "INSERT INTO event VALUES (1, 7, 'DO', 'ANY', 'UNKNOWN', 5, 'manual', 'x', NULL)")
+        assertEquals(Kind.DO to null, old.dao().events(7).single().let { it.kind to it.note })
+        old.dao().setNote("x", "Soup"); assertEquals("Soup", old.dao().events(7).single().note)
+        old.close()
+    }
+
     // Calendar
 
     private var instances = listOf<Map<String, Any?>>()

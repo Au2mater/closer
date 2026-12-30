@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -33,6 +35,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -48,10 +51,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.closer.R
@@ -107,6 +114,7 @@ fun PersonContent(
     region: String = "", onEdit: (Person.() -> Person) -> Unit = {},
     onStay: () -> Unit = {}, onAfar: () -> Unit = {}, explainRing: Boolean = false,
     /** Who may have been there as well. */ alongside: List<PersonState> = emptyList(), /** Went off to call. */ onCalled: () -> Unit = {},
+    onNote: (Event, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val s = state.status
@@ -117,6 +125,8 @@ fun PersonContent(
     /** One answer is enough: nothing else is suggested in its place while the page is open. */
     var answered by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Event?>(null) }
+    /** Something done for them, opened to say what. */
+    var describing by rememberSaveable { mutableStateOf<Long?>(null) }
     val phone = state.reach.phone
     val through = state.person.through
     val visits = state.person.counting == Counts.VISITS && !everyday
@@ -153,7 +163,7 @@ fun PersonContent(
                         if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }
                         if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { if (open(context, callIntent(phone))) onCalled() }
                         if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
-                        Action(R.drawable.ic_check, if (everyday) "Made time" else "Been in touch") { logging = true }
+                        Action(R.drawable.ic_check, "Note something") { logging = true }
                     }
                     if (explainRing) Text("The ring closes when you are in touch, and slowly opens again as time passes.", Modifier.padding(top = 24.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -200,7 +210,7 @@ fun PersonContent(
                 }
                 items(days, key = { "${it.date}" }) { d ->
                     val only = d.events.singleOrNull()
-                    Line(d.describe(through), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ deleting = only }) else null) {
+                    Line(d.describe(through), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ if (only.kind == Kind.DO) describing = only.id else deleting = only }) else null) {
                         Text(shortDate(d.date, s.today), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -247,7 +257,8 @@ fun PersonContent(
                     // What the user noted can be deleted one by one; the rest is only counted.
                     val rows = d.events.groupBy { Triple(it.describe(through), state.details(listOf(it)), it.id.takeIf { _ -> it.source == Event.MANUAL }) }
                     for ((row, same) in rows) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        val e = same.first()
+                        Column(Modifier.weight(1f).then(if (row.third != null && e.kind == Kind.DO) Modifier.clickable(onClickLabel = "Say what it was") { describing = e.id } else Modifier).heightIn(min = 48.dp), Arrangement.Center) {
                             Text(row.first, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
                             row.second?.let { Text(it) }
                         }
@@ -269,13 +280,19 @@ fun PersonContent(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
-    if (did) LogDialog(s.today, listOf(Kind.DO to "I did something for them"), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }) { kind, date, who ->
+    state.events.firstOrNull { it.id == describing && it.kind == Kind.DO }?.let { e ->
+        NoteDialog(e.copy(note = null).describe(through), shortDate(e.date(state.zone), s.today), e.note, onSave = { describing = null; onNote(e, it) }, onDismiss = { describing = null },
+            onDelete = { describing = null; deleting = e })
+    }
+    // All the same to Closer. Which one it was can be said afterwards.
+    val examples = if (through) null else if (state.person.apart) "A letter, a parcel, a gift" else "A meal, a helping hand, a gift"
+    if (did) LogDialog(s.today, listOf(Kind.DO to "I did something for them"), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }, examples = examples) { kind, date, who ->
         did = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
     if (logging) LogDialog(s.today,
-        if (everyday) listOf(Kind.MEET to "We made time")
+        if (everyday) listOf(Kind.MEET to "We made time", Kind.DO to if (through) "We did something, just us" else "I did something for them")
         else if (through) listOf(Kind.MEET to "We met", Kind.DO to "We did something, just us", Kind.CALL to "We talked", Kind.TEXT to "I sent something")
-        else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote", Kind.DO to "I did something for them"),
-        state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }, self = state.person.id, alongside = alongside) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
+        else listOf(Kind.MEET to "We met", Kind.DO to "I did something for them", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
+        state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }, self = state.person.id, alongside = alongside, examples = examples) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
 
 /** Who, if not everyone, and through which app. */
@@ -309,6 +326,34 @@ fun HelloDialog(name: String, onAnswer: (Boolean) -> Unit) = AlertDialog(
     dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text("Not yet") } },
 )
 
+private const val NOTE_LENGTH = 80
+
+/** A few words about what the user did, for their own memory. Empty is as good an answer. */
+@Composable
+fun NoteDialog(title: String, day: String?, words: String?, onSave: (String) -> Unit, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null) {
+    var text by rememberSaveable { mutableStateOf(words.orEmpty()) }
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            // Opened from the history it may be only to look, or to delete.
+            if (onDelete == null) LaunchedEffect(Unit) { focus.requestFocus() }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (day != null) Text(day)
+                OutlinedTextField(text, { text = it.take(NOTE_LENGTH) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+                    label = { Text("A few words, if you like") }, placeholder = { Text("Helped with the move") },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { onSave(text) })
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text("Save") } },
+        dismissButton = {
+            if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete") }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
 /** Whether there was an app for it. */
 fun open(context: Context, intent: Intent): Boolean = try { context.startActivity(intent); true }
     catch (e: ActivityNotFoundException) { Toast.makeText(context, "No app on this phone can do that.", Toast.LENGTH_LONG).show(); false }
@@ -323,7 +368,8 @@ private fun WhoWasThere(people: List<Person>, absent: List<Long>, modifier: Modi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List<Person>, needed: Int, earliest: LocalDate?, entry: Entry?, onCalendar: (() -> Unit)?, onDismiss: () -> Unit,
-    self: Long = 0, /** Offered as "Sara too". Only for what is the same for both: a card to a child is no word to the mother. */ alongside: List<PersonState> = emptyList(), onLog: (Kind, LocalDate, List<Long>) -> Unit) {
+    self: Long = 0, /** Offered as "Sara too". Only for what is the same for both: a card to a child is no word to the mother. */ alongside: List<PersonState> = emptyList(),
+    /** Of something done for them. */ examples: String? = null, onLog: (Kind, LocalDate, List<Long>) -> Unit) {
     var day by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var absent by rememberSaveable { mutableStateOf(emptyList<Long>()) }
@@ -345,7 +391,12 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
                 }
                 for ((kind, label) in choices)
                     FilledTonalButton(onClick = { onLog(kind, date, all) }, Modifier.fillMaxWidth(),
-                        enabled = (members.isEmpty() || present.size >= needed) && (too.isEmpty() || kind == Kind.MEET || kind == Kind.CALL)) { Text(label) }
+                        enabled = (members.isEmpty() || present.size >= needed) && (too.isEmpty() || kind == Kind.MEET || kind == Kind.CALL)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(label)
+                            if (kind == Kind.DO && examples != null) Text(examples, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
             }
         },
         confirmButton = { if (onCalendar != null) TextButton(onClick = onCalendar) { Text("From calendar") } },
