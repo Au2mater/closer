@@ -57,3 +57,5 @@ Raised by one and left out: asking "Did you say hello to Maya?" after calling he
 ## Left out on purpose
 
 Gift lists, ideas by age, milestones, a "child" label.
+
+Relationships on the contact card, such as *Parent* or *Sibling*. Android keeps them as a name in plain text, not as a link to another contact, so they cannot say whom a button should call. Nothing in Closer depends on how people are related; whom to reach someone through can be anyone, and is a choice made for Closer.
