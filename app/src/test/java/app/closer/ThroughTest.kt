@@ -516,7 +516,7 @@ class ThroughScreensTest {
         val people = withOccasions(family(event(2, 30, Kind.MEET), all = listOf(sara, child(2, "Emil") { copy(via = 0) })), mapOf(2L to listOf(YearlyDate(BIRTHDAY, MonthDay.from(today)))), today).filter { it.person.id == 2L }
         show("birthday-nobody") { HomeContent(people, card(chooseStage(Stage(), people), people), true, true, {}, { opened = it }, {}, {}, false, {}) }
         rule.onNodeWithText("It's Emil's birthday").assertExists()
-        rule.onNodeWithText("Been in touch").performClick(); assertEquals(2L, opened)
+        rule.onNodeWithText("Note something").performClick(); assertEquals(2L, opened)
     }
     @Test fun pageWithNobodyInBetween() {
         show("page-nobody") { PersonContent(alone.of(2), {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, alongside = alone.of(2).alongside(alone)) }

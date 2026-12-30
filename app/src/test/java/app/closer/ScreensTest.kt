@@ -598,7 +598,7 @@ class ScreensTest {
         val mum = steady(1, "Mum", 15, 14, Kind.MEET to 30).with { copy(afar = true) }.let { it.copy(watched = it.watched.copy(identities = emptyList())) }
         show("home-afar-no-phone", content = home(listOf(mum)) { opened = it })
         rule.onNodeWithText("Plan").assertDoesNotExist()
-        rule.onNodeWithText("Been in touch").performClick()
+        rule.onNodeWithText("Note something").performClick()
         assertEquals(1L, opened)
     }
     @Test fun homeAsksIfYouWereInTouch() {
