@@ -108,6 +108,7 @@ import app.closer.domain.step
 import app.closer.notify.ChatWith
 import app.closer.notify.chat
 import app.closer.notify.possible
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -159,7 +160,7 @@ fun HomeContent(
                 LightStatusBar(card != Card.Quiet && !past)
                 LazyVerticalGrid(GridCells.Adaptive(if (LocalDensity.current.fontScale > 1.15f) 120.dp else 84.dp), Modifier.fillMaxSize(), grid,
                     contentPadding = PaddingValues(sides.first, 0.dp, sides.second, inner.calculateBottomPadding() + 96.dp)) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { Field(card, top, sides, onSettings, onOpen, act) { refresh.distanceFraction } }
+                    item(span = { GridItemSpan(maxLineSpan) }) { Field(card, people.first().status.today, top, sides, onSettings, onOpen, act) { refresh.distanceFraction } }
                     items(people.filter { it.person.id != card.state?.person?.id }, key = { it.person.id }) { Small(it, onOpen) }
                     if (!ready) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Finish setup", onSetup) }
                 }
@@ -176,12 +177,12 @@ private fun Quiet(text: String, onClick: () -> Unit) =
 
 /** The top of the screen: aubergine with someone in it, or pale and small when there is nothing to do. */
 @Composable
-private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions, pull: () -> Float) {
+private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions, pull: () -> Float) {
     val colors = LocalField.current
     val busy = card != Card.Quiet
     val depth by animateDpAsState(if (busy && card !is Card.Closing) 16.dp else 5.dp, tween(300), label = "field depth")
     val edge = remember { Path() }
-    var declined by remember { mutableStateOf(false) }
+    var declined by remember(today) { mutableStateOf(false) }
     val ground by animateColorAsState(if (busy) colors.ground else MaterialTheme.colorScheme.primaryContainer, tween(500), label = "field")
     val ink by animateColorAsState(if (busy) colors.ink else MaterialTheme.colorScheme.onPrimaryContainer, tween(500), label = "ink")
     CompositionLocalProvider(LocalContentColor provides ink) {
@@ -251,7 +252,15 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                         Someone(card.state, card.state.person.reminderTitle() + "?", if (card.state.waiting) "They wrote last" else step?.aside(), onOpen) { Hello(card.state, act, onOpen, plan = step?.kind == Kind.MEET) }
                         NotToday(ink) { declined = true; act.notToday(card.state.person.id) }
                     }
-                    Card.Quiet -> Text("Nothing for today", Modifier.padding(top = 64.dp, bottom = 36.dp).semantics { heading(); if (declined) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineSmall)
+                    Card.Quiet -> Text(
+                        dailyReflection(today),
+                        Modifier.padding(top = 64.dp, bottom = 36.dp).semantics {
+                            heading()
+                            if (declined) liveRegion = LiveRegionMode.Polite
+                        },
+                        style = MaterialTheme.typography.headlineSmall.copy(lineBreak = LineBreak.Heading),
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
             IconButton(onClick = onSettings, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Glyph(R.drawable.ic_tune, "Settings") }

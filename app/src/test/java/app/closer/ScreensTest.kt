@@ -131,12 +131,24 @@ class ScreensTest {
             state(2, "Jonas Berg", listOf(41), 30).with { copy(snoozeUntil = day + 2, lastNotified = day - 1, reminders = 1) },
             texted(3, "Sofie", 16).with { copy(reminders = 2, lastNotified = day - 1) }, state(4, "Freja", emptyList()).with { copy(created = day - 400) })))
         rule.onNodeWithText("Say hello to Freja?").assertExists()
+        rule.onNodeWithText(dailyReflection(today)).assertDoesNotExist()
         rule.onNodeWithContentDescription("Sofie, They wrote last, Reminder set aside").assertExists()
     }
     @Test fun homeAllQuiet() {
         show("home-quiet", content = home(listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))))
-        rule.onNodeWithText("Nothing for today").assertExists()
+        rule.onNodeWithText(dailyReflection(today)).assertExists()
         rule.onNodeWithText("Not today").assertDoesNotExist()
+    }
+    @Test fun quietHeaderFollowsTheHomeDate() {
+        val person = state(1, "Mum", listOf(1))
+        var day by mutableStateOf(today)
+        rule.setContent {
+            CloserTheme { home(listOf(person.copy(status = person.status.copy(today = day))))() }
+        }
+        rule.onNodeWithText(dailyReflection(today)).assertIsDisplayed()
+        rule.runOnIdle { day = today.plusDays(1) }
+        rule.onNodeWithText(dailyReflection(today.plusDays(1))).assertIsDisplayed()
+        rule.onNodeWithText(dailyReflection(today)).assertDoesNotExist()
     }
     @Test fun pullingTheHeaderKeepsPeopleInPlace() {
         var updates = 0
