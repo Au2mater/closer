@@ -116,7 +116,9 @@ fun chooseStage(was: Stage, states: List<PersonState>): Stage {
 fun Stage.shown(today: Long) = if (day != today || quiet || seenOn == today) this else copy(seen = seen + 1, seenOn = today)
 
 /** The user is not up to it today. That is an answer, and it is not asked again tomorrow. */
-fun Stage.notToday(s: PersonState) = s.status.today.toEpochDay().let { today -> copy(day = today, quiet = true, aside = aside + (s.person.id to today + s.stepBack())) }
+fun Stage.notToday(s: PersonState) = letRest(s).copy(day = s.status.today.toEpochDay(), quiet = true)
+/** Not invited to for a while, whoever's turn it is now. */
+fun Stage.letRest(s: PersonState) = copy(aside = aside + (s.person.id to s.status.today.toEpochDay() + s.stepBack()))
 
 /** What the home screen opens with. */
 sealed interface Card {

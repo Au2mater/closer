@@ -181,9 +181,9 @@ class Reminders(private val context: Context) {
         if (!ready()) return false
         val id = o.person.id
         val b = builder(o.headline(), id).untilMidnight(o.date, zone)
-        val chat = state.chat.takeIf { o.holiday != null && it.possible(context) }
+        val chat = state.chat.takeIf { (o.holiday != null || state.person.through) && it.possible(context) }
         chat?.let { b.addAction(0, state.chatLabel(), PendingIntent.getActivity(context, id.toInt(), MessageActivity.intent(context, id, it), IMMUTABLE)) }
-        state.lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id.toInt(), if (o.holiday != null) MessageActivity.call(context, id, it) else callIntent(it), IMMUTABLE)) }
+        state.reach.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id.toInt(), if (o.holiday != null || state.person.through) MessageActivity.call(context, id, it) else callIntent(it), IMMUTABLE)) }
         return post(o.key, id, b)
     }
 
@@ -208,7 +208,8 @@ class Reminders(private val context: Context) {
         if (!ready()) return false
         val p = state.person
         val s = state.status
-        val lead = state.lead
+        /** Seeing them starts with a word to whoever is in between, so that takes the place of a call. */
+        val ask = p.through && p.counting == Counts.VISITS
         val id = p.id.toInt()
         val asked = state.toConfirm
         fun action(name: String) = PendingIntent.getBroadcast(context, id, Intent(context, ReminderActions::class.java).setAction(name).putExtra(EXTRA_PERSON, p.id).apply {
@@ -217,9 +218,10 @@ class Reminders(private val context: Context) {
 
         val text = listOfNotNull(asked?.let { "It was planned for ${shortDate(it.date, s.today).replaceFirstChar(Char::lowercase)}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
         val b = builder(if (asked != null) p.askedAbout(p.name) else p.reminderTitle(), p.id).setContentText(text)
-        val chat = state.chat.takeIf { !p.everyday && asked == null && state.writeFirst && it.possible(context) }
+        val chat = state.chat.takeIf { !p.everyday && asked == null && (state.writeFirst || ask) && it.possible(context) }
+        val phone = state.reach.phone.takeIf { !ask || chat == null }
         chat?.let { b.addAction(0, state.chatLabel(), PendingIntent.getActivity(context, id, MessageActivity.intent(context, p.id, it), IMMUTABLE)) }
-        if (!p.everyday && asked == null) lead.phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
+        if (!p.everyday && asked == null) phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, if (p.through) MessageActivity.call(context, p.id, it) else callIntent(it), IMMUTABLE)) }
         if (asked != null) {
             // If others seem to have been there too, the page shows who before anything is noted.
             if (asked.with.map { it.id }.toSet() == state.own) {
@@ -227,8 +229,8 @@ class Reminders(private val context: Context) {
                 b.addAction(0, "We met", action(MET))
             }
         // There is room for three, and opening the reminder offers the rest.
-        } else if (!last || chat == null || lead.phone == null) b.addAction(0, if (p.everyday) "We did" else if (p.counting == Counts.VISITS) "We met" else "Been in touch", action(DONE))
-        if (last) b.addAction(0, "Less often", action(RELAX)) else if (chat == null || lead.phone == null) b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
+        } else if (!last || chat == null || phone == null) b.addAction(0, if (p.everyday) "We did" else if (p.counting == Counts.VISITS) "We met" else "Been in touch", action(DONE))
+        if (last) b.addAction(0, "Less often", action(RELAX)) else if (chat == null || phone == null) b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
         return post(null, p.id, b)
     }
 }

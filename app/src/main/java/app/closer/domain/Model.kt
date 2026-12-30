@@ -89,7 +89,14 @@ data class Person(
     @ColumnInfo(defaultValue = "1") val climb: Boolean = true,
     /** Close without meeting up, for whatever reason: Closer never suggests it. */
     @ColumnInfo(defaultValue = "0") val afar: Boolean = false,
+    /**
+     * Without a phone of their own, such as a child: the person through whom the user reaches them, or 0 if nobody was chosen.
+     * Null for everyone reached directly. Of a group it is only worked out, from the people in it.
+     */
+    val via: Long? = null,
 ) {
+    /** Reached through someone else, so the rungs of the ladder go by other words. */
+    val through get() = via != null
     val everyday get() = everydaySince != null
     /** Whoever is seen every day is not far, whatever was said before. */
     val apart get() = afar && !everyday

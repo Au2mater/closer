@@ -7,9 +7,9 @@ import java.time.YearMonth
 data class Day(val date: LocalDate, val events: List<Event>) {
     val main = events.highest().let { top -> events.filter { it.kind == top } }
 
-    fun describe(): String {
+    fun describe(through: Boolean = false): String {
         val ways = main.map { it.direction }.toSet() - Direction.UNKNOWN
-        return main.first().copy(direction = ways.singleOrNull() ?: Direction.UNKNOWN).describe()
+        return main.first().copy(direction = ways.singleOrNull() ?: Direction.UNKNOWN).describe(through)
     }
 }
 

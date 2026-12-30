@@ -143,8 +143,10 @@ fun longSilence(p: Person) = maxOf(LONG_SILENCE_DAYS, p.goalDays * 2)
  */
 fun warmUp(p: Person, all: List<Pair<Person, Status>>): Person? {
     val status = all.firstOrNull { it.first.id == p.id }?.second?.takeIf { it.isDue } ?: return null
+    // There it takes a plan with the parents, not courage.
+    if (p.through) return null
     if (status.daysSince != null && status.daysSince < longSilence(p)) return null
-    val others = all.filter { (o, s) -> o.id != p.id && !o.paused && !o.everyday && s.daysSince != null }
+    val others = all.filter { (o, s) -> o.id != p.id && !o.paused && !o.everyday && !o.through && s.daysSince != null }
     if (others.any { (_, s) -> s.daysSince == 0 && !s.theyWroteLast }) return null
     return others.filter { (_, s) -> s.daysSince!! <= CURRENT_DAYS }.minByOrNull { (_, s) -> s.daysSince!! }?.first
 }

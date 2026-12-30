@@ -40,6 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.RadioButton
+import app.closer.domain.BIRTHDAY
 import app.closer.R
 import app.closer.domain.MAX_GOAL_DAYS
 import app.closer.domain.PersonState
@@ -70,6 +74,8 @@ class GoalActions(
     val edit: (Person.() -> Person) -> Unit = {}, val everyday: (Boolean) -> Unit = {}, val together: (Int) -> Unit = {}, val deleteHistory: () -> Unit = {},
     val link: (Sender) -> Unit = {}, val unlink: (Identity) -> Unit = {},
     val join: (Long) -> Unit = {}, val joinNew: () -> Unit = {}, val leave: (Long) -> Unit = {}, val open: (Long) -> Unit = {},
+    /** Whom to reach them through: null is nobody, since they have a phone. */
+    val via: (Long?) -> Unit = {}, val viaNew: () -> Unit = {}, /** Opens it in the phone's Contacts. */ val contact: (Person) -> Unit = {}, val phoneNow: (Person) -> Unit = {},
     val remove: () -> Unit = {}, val back: () -> Unit = {},
 )
 
@@ -86,6 +92,9 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     var naming by rememberSaveable { mutableStateOf(false) }
     var greeting by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
+    var reaching by rememberSaveable { mutableStateOf(false) }
+    /** About whom there is more to say. */
+    var about by rememberSaveable { mutableStateOf<Long?>(null) }
     val mode = p.goalMode
     val days = p.goalDays
     /** A changed goal starts fresh. */
@@ -120,8 +129,12 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                         if (p.togetherDays > 1) ({ act.together(p.togetherDays - 1) }) else null, if (p.togetherDays < MAX_GOAL_DAYS) ({ act.together(p.togetherDays + 1) }) else null)
                 }
             }
+            // Also offered for a contact without a number: many keep a child there for the birthday.
+            if (p.through || !p.isGroup && !p.everyday && state.watched.phones.isEmpty()) Line("Reach them through",
+                state.via?.person?.name ?: if (p.through) "Nobody chosen yet" else "Someone else, if they have no phone", onClick = { reaching = true })
+            if (p.through && !p.isGroup) Line(p.name, state.birthdayText(p.id), onClick = { about = p.id })
             if (p.isGroup) {
-                for (m in state.members) Line(m.person.name) {
+                for (m in state.members) Line(m.person.name, if (m.person.through) state.birthdayText(m.person.id) else null, onClick = if (m.person.through) ({ about = m.person.id }) else null) {
                     IconButton(onClick = { if (state.members.size > 2) act.leave(m.person.id) else removing = true }) { Glyph(R.drawable.ic_close, "Take ${m.person.name} out") }
                 }
                 Line("Add someone", onClick = { joining = true })
@@ -135,7 +148,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 SwitchLine("Also on their own", "A separate goal for ${p.name}", p.solo) { act.edit { copy(solo = it) } }
             }
             if (!p.everyday && state.listed) SwitchLine("Stay close from afar", "Closer won't suggest meeting up", p.afar) { act.edit { copy(afar = it) } }
-            if (!p.isGroup) SwitchLine("Birthday reminder", state.occasions.filter { it.holiday == null }.joinToString { "${it.label} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
+            if (!p.isGroup && (!p.through || state.occasions.any { it.holiday == null })) SwitchLine("Birthday reminder", state.occasions.filter { it.holiday == null }.joinToString { "${it.label} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
                 .ifEmpty { "Add the date to ${p.name} in Contacts" }, p.remindDates) { act.edit { copy(remindDates = it) } }
             if (isNew && usual.isNotEmpty()) Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text("Holidays", style = MaterialTheme.typography.bodyLarge)
@@ -152,12 +165,12 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 }
                 if (!p.everyday && state.listed) SwitchLine("Remind me to be in touch", null, mode != GoalMode.NONE) { goal { copy(goalMode = if (it) GoalMode.MAX else GoalMode.NONE) } }
                 if (!p.everyday && state.listed) Segments("What counts", listOfNotNull(Counts.ANY to "Anything", Counts.CALLS to "Calls", (Counts.VISITS to "Meeting up").takeIf { !p.afar }), p.counting) { goal { copy(counts = it) } }
-                if (!p.everyday && state.listed && p.counting == Counts.ANY && state.needed == 1) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
-                if (!p.everyday && state.listed && mode != GoalMode.NONE && state.needed == 1) SwitchLine("Suggest a next step", "Now and then, such as a call when you mostly write", p.climb) { act.edit { copy(climb = it) } }
+                if (!p.everyday && state.listed && p.counting == Counts.ANY && state.needed == 1 && !p.through) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
+                if (!p.everyday && state.listed && mode != GoalMode.NONE && state.needed == 1) SwitchLine("Suggest a next step", if (p.through) "Something with just you and them, after a few visits" else "Now and then, such as a call when you mostly write", p.climb) { act.edit { copy(climb = it) } }
                 for (i in state.watched.identities.filter { it.origin == Origin.USER && it.kind == IdentityKind.NAME })
                     Line(i.value, i.channel.label) { IconButton(onClick = { act.unlink(i) }) { Glyph(R.drawable.ic_close, "Unlink ${i.value}") } }
                 if (p.isGroup) Line("Name", if (state.named) p.name else "Uses their names", onClick = { naming = true })
-                else Line("Link a chat name", "If they go by another name in a chat app", onClick = { linking = true })
+                else if (!p.through) Line("Link a chat name", "If they go by another name in a chat app", onClick = { linking = true })
                 if (state.groups.isNotEmpty()) Line("Together with others too", onClick = { joining = true })
                 if (p.everyday && !state.everydayViaGroup) Line("Delete earlier history", onClick = { forgetting = true })
             }
@@ -167,6 +180,21 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     }
 
     if (greeting) HolidaysDialog(p, state.status.today, region, act.edit) { greeting = false }
+    if (reaching) AlertDialog(
+        onDismissRequest = { reaching = false },
+        title = { Text("Who do you reach them through?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (o in others.filter { !it.person.through }) Choice(o.person.name, o.person.id == p.via) { reaching = false; act.via(o.person.id) }
+                if (p.through && !p.isGroup) Choice("Nobody, I reach them myself", false) { reaching = false; act.via(null) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { reaching = false; act.viaNew() }) { Text("Someone else") } },
+        dismissButton = { TextButton(onClick = { reaching = false }) { Text("Cancel") } },
+    )
+    (state.members + state).firstOrNull { it.person.id == about }?.let { s ->
+        AboutDialog(s.person, onContact = { about = null; act.contact(s.person) }, onPhone = { about = null; act.phoneNow(s.person) }, onClose = { about = null })
+    }
     if (joining) AlertDialog(
         onDismissRequest = { joining = false },
         title = { Text("Who comes with ${p.name}?") },
@@ -219,6 +247,34 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
         dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
     )
 }
+
+/** Of a group, its own state knows the dates of everyone in it. */
+private fun PersonState.birthdayText(of: Long) = occasions.firstOrNull { it.label == BIRTHDAY && it.person.id == of }?.let { "Birthday ${it.date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}" } ?: "Add a birthday"
+
+@Composable
+internal fun Choice(name: String, on: Boolean, onPick: () -> Unit) = Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onPick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    RadioButton(on, null)
+    Text(name, Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+}
+
+/** For someone reached through others. Name, birthday and number are on the contact card, as for anyone else, and changed there. */
+@Composable
+private fun AboutDialog(p: Person, onContact: () -> Unit, onPhone: () -> Unit, onClose: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text(p.name) },
+    text = {
+        Column {
+            FilledTonalButton(onContact, Modifier.fillMaxWidth()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Open contact")
+                    Text("Name, birthday and number", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            FilledTonalButton(onPhone, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("${p.name.substringBefore(' ')} has a phone now") }
+        }
+    },
+    confirmButton = { TextButton(onClose) { Text("Cancel") } },
+)
 
 /** On which holidays to greet someone. Every tap is saved; the dates show at once if the phone's country is not the right one. */
 @Composable

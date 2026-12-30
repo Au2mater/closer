@@ -6,15 +6,15 @@ import java.time.format.DateTimeFormatter
 
 fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
-fun Event.describe(): String {
+fun Event.describe(through: Boolean = false): String {
     val what = when (kind) {
-        Kind.DO -> "You did something for them"
+        Kind.DO -> if (through) "Did something, just you and them" else "You did something for them"
         Kind.MEET -> "Met up"
         Kind.CALL -> when (direction) {
             Direction.OUT -> "You called"; Direction.IN -> "They called"; Direction.UNKNOWN -> "Talked"
         }
         Kind.TEXT -> when (direction) {
-            Direction.OUT -> "You wrote"; Direction.IN -> "They wrote"; Direction.UNKNOWN -> "Messaged"
+            Direction.OUT -> if (through) "You sent something" else "You wrote"; Direction.IN -> "They wrote"; Direction.UNKNOWN -> "Messaged"
         }
     }
     return what
@@ -37,22 +37,22 @@ fun Person.goalText() = if (everyday) (if (togetherDays > 0) "Make time ${every(
 fun Person.nudge() = when (counting) {
     Counts.ANY -> "Say hello"
     Counts.CALLS -> "Call to catch up"
-    Counts.VISITS -> "Plan to meet"
+    Counts.VISITS -> if (through) "Plan something" else "Plan to meet"
 }
 
 fun Person.reminderTitle() = if (everyday) "Make time for $name?" else when (counting) {
     Counts.ANY -> "Say hello to $name"
     Counts.CALLS -> "Call $name to catch up"
-    Counts.VISITS -> "Plan to meet $name"
+    Counts.VISITS -> if (through) "Plan something with $name" else "Plan to meet $name"
 }
 
 /** After something in the calendar. From afar it was probably a call. */
 fun Person.askedAbout(name: String? = null, day: String? = null) = (if (apart) "Were you in touch" else "Did you meet") +
     (if (name == null) "" else if (apart) " with $name" else " $name") + (if (day == null) "" else " $day") + "?"
 
-/** For a group it says whom the button reaches. */
-fun PersonState.callLabel() = if (person.isGroup) "Call ${lead.person.name.substringBefore(' ')}" else "Call"
-fun PersonState.chatLabel() = if (person.isGroup) "Message ${lead.person.name.substringBefore(' ')}" else "Message"
+/** Says whom the button reaches, where that is not simply them. */
+fun PersonState.callLabel() = if (person.isGroup || person.through) "Call ${reach.person.name.substringBefore(' ')}" else "Call"
+fun PersonState.chatLabel() = if (person.isGroup || person.through) "Message ${reach.person.name.substringBefore(' ')}" else "Message"
 
 fun PersonState.goalText() = if (listed) person.goalText() else "Together with ${groups.first().label}"
 
