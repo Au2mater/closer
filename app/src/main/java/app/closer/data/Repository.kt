@@ -28,6 +28,7 @@ import app.closer.domain.near
 import app.closer.domain.toCongratulate
 import app.closer.domain.Membership
 import app.closer.domain.Person
+import app.closer.domain.Origin
 import app.closer.domain.states
 import app.closer.domain.withPlans
 import app.closer.domain.withOccasions
@@ -99,13 +100,19 @@ class Repository(
         reading.withLock {
             changing.withLock {
                 val found = mutableMapOf<Long, List<YearlyDate>>()
-                if (context.has(READ_CONTACTS)) for (w in dao.people()) {
-                    dates.value[w.person.id]?.let { found[w.person.id] = it }
-                    attempt("a contact") {
-                        val card = addressBook.find(w.person)
-                        found[w.person.id] = card?.dates.orEmpty()
-                        card?.let { c ->
-                            dao.refresh(w.person.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identitiesOf(w.person))
+                if (context.has(READ_CONTACTS)) {
+                    val linked = dao.people().filter { it.person.lookupKey.isNotEmpty() }
+                    for (batch in linked.chunked(200)) {
+                        var cards = emptyMap<Long, ContactCard>()
+                        attempt("contacts") { cards = addressBook.current(batch.map { it.person }) }
+                        for (w in batch) {
+                            val p = w.person
+                            dates.value[p.id]?.let { found[p.id] = it }
+                            attempt("a contact") {
+                                val card = cards[p.contactId]?.takeIf { it.lookupKey == p.lookupKey } ?: addressBook.find(p)
+                                found[p.id] = card?.dates.orEmpty()
+                                if (card != null) refreshContact(w, card)
+                            }
                         }
                     }
                 }
@@ -122,6 +129,17 @@ class Repository(
                 dao.pruneSenders(clock.millis() - KEEP_UNKNOWN)
                 dao.pruneSightings(clock.millis() - KEEP_SIGHTINGS)
             }
+        }
+    }
+
+    /** The snapshot is still current under changing. Avoid a Room write and observer updates for unchanged cards. */
+    private suspend fun refreshContact(w: Watched, card: ContactCard) {
+        val p = w.person
+        val updated = p.copy(contactId = card.contactId, lookupKey = card.lookupKey, name = card.name, photoUri = card.photoUri)
+        val identities = card.identitiesOf(p)
+        val old = w.identities.filter { it.origin == Origin.CONTACTS }
+        if (updated != p || old.map(::identityKey).toSet() != identities.map(::identityKey).toSet()) {
+            dao.refresh(updated, identities)
         }
     }
 

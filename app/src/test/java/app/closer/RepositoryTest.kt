@@ -100,6 +100,44 @@ class RepositoryTest {
         assertEquals(1, dao.people().size)
     }
 
+    @Test fun refreshBatchesContactQueriesAndKeepsDetailsSeparate() = runBlocking {
+        val mum = add(1)
+        val bo = add(2)
+        contacts = contacts.reversed().map { it.copy(phones = listOf("5555555${it.id}")) }
+        var queries = 0
+        fakeContacts(onQuery = { queries++ }) { contacts }
+        repeat(2) {
+            queries = 0
+            repo.sync()
+            assertEquals(5, queries)
+            assertEquals(mapOf(mum to listOf("55555551"), bo to listOf("55555552")), dao.people().associate { it.person.id to it.phones })
+        }
+    }
+
+    @Test fun failedBatchFallsBackToIndividualContacts() = runBlocking {
+        val mum = add(1)
+        val bo = add(2)
+        contacts = contacts.map { it.copy(name = "Updated ${it.name}") }
+        var first = true
+        fakeContacts(onQuery = {
+            if (first) {
+                first = false
+                throw IllegalArgumentException("Batch query rejected")
+            }
+        }) { contacts }
+        repo.sync()
+        assertEquals("Updated Mum", dao.person(mum)!!.name)
+        assertEquals("Updated Bo", dao.person(bo)!!.name)
+    }
+
+    @Test fun staleContactIdFollowsTheLookupKey() = runBlocking {
+        val mum = add(1)
+        dao.edit(mum) { copy(contactId = 2) }
+        repo.sync()
+        assertEquals(1L, dao.person(mum)!!.contactId)
+        assertEquals("Mum", dao.person(mum)!!.name)
+    }
+
     @Test fun followsRenamesAndNewNumbers() = runBlocking {
         calls = listOf(call("55555555", ago(50), 60, 1))
         val mum = add(1); repo.sync()
