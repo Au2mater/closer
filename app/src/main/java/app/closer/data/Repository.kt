@@ -103,7 +103,7 @@ class Repository(
                         val card = addressBook.find(w.person)
                         found[w.person.id] = card?.dates.orEmpty()
                         card?.let { c ->
-                            dao.refresh(w.person.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identities)
+                            dao.refresh(w.person.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identitiesOf(w.person))
                         }
                     }
                 }
@@ -242,33 +242,26 @@ class Repository(
     suspend fun addBetween(picked: Uri): Long? = add(picked) { copy(goalMode = GoalMode.NONE, remindDates = false) }?.first
     suspend fun nameOf(picked: Uri): String? = withContext(io) { addressBook.read(picked)?.name }
 
-    /** People without a phone of their own, by name. Several are a group from the start. Returns the row they got. */
-    suspend fun addThrough(names: List<String>, via: Long): Long = changing.withLock {
+    /** A child's card often has the number of a parent. A call from there is not from the child. */
+    private fun ContactCard.identitiesOf(p: Person) = if (p.through) emptyList() else identities
+
+    /** People without a phone of their own, by name, each a new contact on the phone. Several are a group from the start. Returns the row they got, or null if the contacts could not be saved. */
+    suspend fun addThrough(names: List<String>, via: Long): Long? = withContext(io) { changing.withLock {
+        val cards = addressBook.create(names) ?: return@withLock null
         val today = today().toEpochDay()
-        val ids = names.map { dao.add(Person(name = it, via = via, goalDays = THROUGH_DAYS, counts = Counts.VISITS, created = today), emptyList()) }
+        val ids = cards.map { c -> dao.add(Person(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri, via = via, goalDays = THROUGH_DAYS, counts = Counts.VISITS, created = today), emptyList()) }
         if (ids.size == 1) return@withLock ids.single()
         dao.group(ids[0], ids[1], today)!!.also { g -> for (id in ids.drop(2)) dao.addMember(g, id, today) }
-    }
+    } }
     /** From now on they are reached through [via], or directly if that is null. For someone reached directly until now, seeing each other becomes the goal. */
     suspend fun reachThrough(id: Long, via: Long?) = changing.withLock {
         val people = dao.memberships().filter { it.groupId == id }.map { it.personId }.ifEmpty { listOf(id) }
         for (p in people) if (p != via) dao.edit(p) { if (through || via == null) copy(via = via) else copy(via = via, counts = Counts.VISITS, goalDays = THROUGH_DAYS, snoozeUntil = null, reminders = 0) }
     }
-    /** Whether this contact is the one [id] is reached through. As their own phone it would make the two one person. */
-    suspend fun isBetween(id: Long, picked: Uri): Boolean = withContext(io) {
-        val via = dao.person(id)?.via?.let { dao.person(it) } ?: return@withContext false
-        via.lookupKey.isNotEmpty() && addressBook.read(picked)?.lookupKey == via.lookupKey
-    }
-    /** They have a phone now: the contact takes the place of the typed name, and the rest stays. If they were added from Contacts meanwhile, the next sync makes them one. */
-    suspend fun phoneNow(id: Long, picked: Uri): Boolean = withContext(io) {
-        val card = addressBook.read(picked) ?: return@withContext false
-        changing.withLock {
-            val p = dao.person(id) ?: return@withLock false
-            dao.edit(id) { copy(via = null) }
-            dao.refresh(p.copy(contactId = card.contactId, lookupKey = card.lookupKey, name = card.name, photoUri = card.photoUri), card.identities)
-            dates.update { it + (id to card.dates) }
-            true
-        }
+    /** They have a phone now, and are like anyone else from here on. Returns whether their number is on the contact card. */
+    suspend fun phoneNow(id: Long): Boolean {
+        reachThrough(id, null); sync()
+        return dao.people().firstOrNull { it.person.id == id }?.phones?.isNotEmpty() != false
     }
     /**
      * Asking the parent is an answer to an invitation: what comes next is up to them, so it is not asked again tomorrow, also if it is

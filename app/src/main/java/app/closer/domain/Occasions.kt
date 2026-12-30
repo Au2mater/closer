@@ -32,13 +32,11 @@ fun yearlyDay(text: String): MonthDay? = written.matchEntire(text.trim())?.destr
     try { MonthDay.of(month.toInt(), day.toInt()) } catch (_: DateTimeException) { null }
 }
 
-/** What the contact card says, and the birthday typed here unless the card has one. */
-private fun Person.dates(card: List<YearlyDate>) = card + listOfNotNull(birthday?.let(::yearlyDay)?.takeIf { card.none { it.label == BIRTHDAY } }?.let { YearlyDate(BIRTHDAY, it) })
 const val BIRTHDAY = "Birthday"
 
 /** [skipped] are those for whom a holiday today is done, greeted or not. */
 fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>, today: LocalDate, region: String = "", skipped: Set<Long> = emptySet()): List<PersonState> {
-    if (skipped.isEmpty() && dates.values.all { it.isEmpty() } && states.all { it.person.holidays.isEmpty() && it.person.birthday == null }) return states
+    if (skipped.isEmpty() && dates.values.all { it.isEmpty() } && states.all { it.person.holidays.isEmpty() }) return states
     val byId = states.associateBy { it.person.id }
     val paused = states.filter { it.person.paused }.map { it.person.id }.toSet()
     /** Birthdays first: they are about this person alone. */
@@ -46,7 +44,7 @@ fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>,
     val own = states.associate { s ->
         val p = s.person
         val active = p.id !in paused && (s.listed || s.groups.any { it.id !in paused })
-        val birthdays = if (p.isGroup) emptyList() else p.dates(dates[p.id].orEmpty()).map { d -> d.next(today).let { date ->
+        val birthdays = if (p.isGroup) emptyList() else dates[p.id].orEmpty().map { d -> d.next(today).let { date ->
             // Of a call to the parent Closer cannot tell that it was for the child, so going off to call is enough.
             Occasion(p, d.label, d.named, date, p.remindDates && active && !(p.through && date == today && p.id in skipped)) } }
         val holidays = p.greetedOn.map { h ->

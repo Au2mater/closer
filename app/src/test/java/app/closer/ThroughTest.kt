@@ -1,12 +1,10 @@
 package app.closer
 
 import android.Manifest.permission.READ_CONTACTS
+import android.Manifest.permission.WRITE_CONTACTS
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
@@ -115,17 +113,17 @@ class ThroughDomainTest {
             family(all = listOf(sara.copy(person = sara.person.change()), child(2, "Emil"))).let { assertEquals(emptyList<Long>(), it.of(2).alongside(it).map { s -> s.person.id }) }
     }
 
-    @Test fun aTypedBirthdayShowsTwoWeeksAheadAndAGreetingThroughTheParentIsEnough() {
+    @Test fun aBirthdayShowsTwoWeeksAheadAndAGreetingThroughTheParentIsEnough() {
         fun near(days: Long, skipped: Set<Long> = emptySet()) = MonthDay.from(today.plusDays(days)).let { d ->
-            withOccasions(family(all = listOf(sara, child(2, "Emil") { copy(birthday = "--%02d-%02d".format(d.monthValue, d.dayOfMonth)) }, child(3, "Ali"), both)), emptyMap(), today, skipped = skipped).of(9) }
+            withOccasions(family(all = listOf(sara, child(2, "Emil"), child(3, "Ali"), both)), mapOf(2L to listOf(YearlyDate(BIRTHDAY, d))), today, skipped = skipped).of(9) }
         assertEquals("Emil's birthday · 13 Jan", near(14).note())
         assertNull(near(15).near)
         assertTrue(near(0).toCongratulate)
         assertTrue(near(0).greetedUnseen(near(0).near!!))
         near(0, setOf(2L)).let { assertFalse(it.toCongratulate); assertTrue(it.greetingDone) }
-        // The card knows better, and nobody else's birthday comes earlier than it did.
+        // Nobody else's birthday comes earlier than it did.
         val card = mapOf(2L to listOf(YearlyDate(BIRTHDAY, MonthDay.of(3, 1))), 1L to listOf(YearlyDate(BIRTHDAY, MonthDay.from(today.plusDays(10)))))
-        val all = withOccasions(family(all = listOf(sara, child(2, "Emil") { copy(birthday = "--05-05") })), card, today)
+        val all = withOccasions(family(all = listOf(sara, child(2, "Emil"))), card, today)
         assertEquals(LocalDate.of(2027, 3, 1), all.of(2).occasions.single().date)
         assertNull(all.of(1).near)
     }
@@ -153,13 +151,17 @@ class ThroughRepositoryTest {
     private val repo get() = app.repository
     private val dao get() = repo.dao
     private var contacts = listOf(FakeContact(1, "Sara Holm", listOf("12345678")), FakeContact(2, "Emil Holm", listOf("87654321")))
-    @Before fun setUp() { shadowOf(app).grantPermissions(READ_CONTACTS); fakeContacts { contacts } }
+    @Before fun setUp() { shadowOf(app).grantPermissions(READ_CONTACTS, WRITE_CONTACTS); fakeContacts({ contacts += it }) { contacts } }
+    /** As the user would in the phone's Contacts. */
+    private suspend fun change(name: String, card: FakeContact.() -> FakeContact) { contacts = contacts.map { if (it.name == name) it.card() else it }; repo.sync() }
+    private fun FakeContact.born(day: String) = copy(dates = listOf(Triple(day, 3, null)))
+    private val dayNow get() = repo.today().toString().drop(5).let { if (it == "02-29") "--02-28" else "--$it" }
     private fun uri(id: Int) = Uri.parse("content://com.android.contacts/contacts/lookup/k$id/$id")
     private suspend fun state(id: Long) = repo.states().first { it.person.id == id }
 
     @Test fun brothersAndSistersShareARowHoweverMany() = runBlocking {
         val sara = repo.add(uri(1))!!.first
-        val g = repo.addThrough(listOf("Emil", "Ali", "Maya"), sara)
+        val g = repo.addThrough(listOf("Emil", "Ali", "Maya"), sara)!!
         repo.sync()
         state(g).let { assertEquals(listOf(true, true, 90, Counts.VISITS, sara), listOf(it.person.through, it.person.oneForAll, it.person.goalDays, it.person.counting, it.via?.person?.id)) }
         val emil = state(g).members.first { it.person.name == "Emil" }.person.id
@@ -172,12 +174,12 @@ class ThroughRepositoryTest {
         dao.deleteFor(dao.events(sara).single().sourceKey, state(g).own)
         assertEquals(1, dao.events(sara).size); assertEquals(listOf(Kind.DO), state(g).events.map { it.kind })
         // One alone is no group.
-        assertFalse(state(repo.addThrough(listOf("Noah"), sara)).person.isGroup)
+        assertFalse(state(repo.addThrough(listOf("Noah"), sara)!!).person.isGroup)
     }
 
     @Test fun withAParentAmongThemOneIsNoLongerEnough() = runBlocking {
         val sara = repo.add(uri(1))!!.first
-        val g = repo.addThrough(listOf("Emil", "Ali", "Maya"), sara)
+        val g = repo.addThrough(listOf("Emil", "Ali", "Maya"), sara)!!
         repo.addMember(g, sara)
         assertFalse(dao.person(g)!!.oneForAll)
         repo.log(sara, Kind.MEET, repo.today())
@@ -192,7 +194,7 @@ class ThroughRepositoryTest {
         val uncle = repo.addBetween(uri(1))!!
         assertEquals(GoalMode.NONE, dao.person(uncle)!!.goalMode)
         assertFalse(dao.person(uncle)!!.remindDates)
-        val child = repo.addThrough(listOf("Emil"), uncle)
+        val child = repo.addThrough(listOf("Emil"), uncle)!!
         repo.remove(uncle)
         assertEquals(0L, dao.person(child)!!.via)
         // Someone already here keeps their goal.
@@ -200,25 +202,50 @@ class ThroughRepositoryTest {
         assertEquals(sara, repo.addBetween(uri(1))); assertEquals(GoalMode.MAX, dao.person(sara)!!.goalMode)
     }
 
-    @Test fun oneOfThemGetsAPhone() = runBlocking {
+    @Test fun aChildIsAContactLikeAnyoneElse() = runBlocking {
         val sara = repo.add(uri(1))!!.first
-        val g = repo.addThrough(listOf("Emil", "Ali"), sara)
-        val emil = state(g).members.first { it.person.name == "Emil" }.person.id
-        repo.log(state(g).own.toList(), Kind.MEET, repo.today())
-        assertTrue(repo.phoneNow(emil, uri(2))); repo.sync()
-        state(emil).let { assertEquals("Emil Holm" to "87654321", it.person.name to it.phone); assertNull(it.person.via); assertEquals(1, it.events.size) }
-        assertTrue(state(g).members.first { it.person.id != emil }.person.through)
+        val g = repo.addThrough(listOf("Emil", "Ali"), sara)!!
+        assertEquals(listOf("Emil", "Ali"), contacts.drop(2).map { it.name })
+        assertEquals(contacts.drop(2).map { "k${it.id}" }.toSet(), state(g).members.map { it.person.lookupKey }.toSet())
+        // Renamed and given a birthday there, it shows here.
+        change("Emil") { copy(name = "Emil Holm Berg").born("--01-12") }
+        val emil = state(g).members.first { it.person.name == "Emil Holm Berg" }
+        assertEquals(12, state(emil.person.id).occasions.single().date.dayOfMonth)
+        // Removed here, the contact stays.
+        repo.remove(emil.person.id); assertEquals(4, contacts.size)
     }
 
-    @Test fun aPhoneThatIsAlreadyHereMakesThemOne() = runBlocking {
+    @Test fun nobodyIsAddedIfTheContactCannotBeSaved() = runBlocking {
         val sara = repo.add(uri(1))!!.first
-        val typed = repo.addThrough(listOf("Emil"), sara)
-        dao.edit(typed) { copy(birthday = "--01-12") }
-        repo.log(typed, Kind.MEET, repo.today())
-        repo.add(uri(2))
-        repo.phoneNow(typed, uri(2)); repo.sync()
-        val emil = dao.people().map { it.person }.single { it.name == "Emil Holm" }
-        assertNull(emil.via); assertEquals("--01-12", emil.birthday); assertEquals(1, dao.events(emil.id).size)
+        fakeContacts { contacts }
+        assertNull(repo.addThrough(listOf("Emil"), sara))
+        assertEquals(listOf(sara), dao.people().map { it.person.id })
+    }
+
+    @Test fun theParentsNumberOnAChildsCardCreditsOnlyTheParent() = runBlocking {
+        val sara = repo.add(uri(1))!!.first
+        val emil = repo.addThrough(listOf("Emil"), sara)!!
+        change("Emil") { copy(phones = listOf("12345678")) }
+        assertEquals(emptyList<Identity>(), dao.people().first { it.person.id == emil }.identities)
+        // The same for one who was here before.
+        val holm = repo.add(uri(2))!!.first
+        repo.reachThrough(holm, sara); repo.sync()
+        assertEquals(emptyList<Identity>(), dao.people().first { it.person.id == holm }.identities)
+    }
+
+    @Test fun oneOfThemGetsAPhone() = runBlocking {
+        val sara = repo.add(uri(1))!!.first
+        val g = repo.addThrough(listOf("Emil", "Ali"), sara)!!
+        val emil = state(g).members.first { it.person.name == "Emil" }.person.id
+        repo.log(state(g).own.toList(), Kind.MEET, repo.today())
+        // Without a number yet, their contact is opened to add it.
+        assertFalse(repo.phoneNow(emil))
+        change("Emil") { copy(phones = listOf("55555555")) }
+        state(emil).let { assertEquals("55555555", it.phone); assertNull(it.person.via); assertEquals(1, it.events.size) }
+        assertTrue(state(g).members.first { it.person.id != emil }.person.through)
+        val ali = state(g).members.first { it.person.id != emil }.person.id
+        change("Ali") { copy(phones = listOf("66666666")) }
+        assertTrue(repo.phoneNow(ali)); assertEquals("66666666", state(ali).phone)
     }
 
     @Test fun reachingAContactThroughSomeoneAndBack() = runBlocking {
@@ -235,7 +262,7 @@ class ThroughRepositoryTest {
     @Test fun askingTheParentIsAnAnswerForNow() = runBlocking {
         val sara = repo.add(uri(1))!!.first
         repo.log(sara, Kind.CALL, repo.today().minusDays(1))
-        val emil = repo.addThrough(listOf("Emil"), sara)
+        val emil = repo.addThrough(listOf("Emil"), sara)!!
         dao.edit(emil) { copy(created = created - 100) }
         assertEquals(emil, repo.stage(repo.states()).id)
         repo.askedVia(emil)
@@ -247,8 +274,8 @@ class ThroughRepositoryTest {
 
     @Test fun greetedOnTheDayThroughTheParent() = runBlocking {
         val sara = repo.add(uri(1))!!.first
-        val emil = repo.addThrough(listOf("Emil"), sara)
-        dao.edit(emil) { copy(birthday = repo.today().toString().drop(5).let { "--$it" }) }
+        val emil = repo.addThrough(listOf("Emil"), sara)!!
+        change("Emil") { born(dayNow) }
         assertTrue(state(emil).toCongratulate)
         repo.greeting(emil)
         assertFalse(state(emil).toCongratulate)
@@ -256,9 +283,9 @@ class ThroughRepositoryTest {
 
     @Test fun askingOnASharedPageIsTheGreetingToo() = runBlocking {
         val sara = repo.add(uri(1))!!.first
-        val g = repo.addThrough(listOf("Emil", "Ali"), sara)
+        val g = repo.addThrough(listOf("Emil", "Ali"), sara)!!
         val emil = state(g).members.first { it.person.name == "Emil" }.person.id
-        dao.edit(emil) { copy(birthday = repo.today().toString().drop(5).let { "--$it" }) }
+        change("Emil") { born(dayNow) }
         assertTrue(state(g).toCongratulate)
         assertEquals(listOf(g), repo.askedVia(g))
         assertFalse(state(g).toCongratulate)
@@ -266,7 +293,7 @@ class ThroughRepositoryTest {
 
     @Test fun askingRestsTheRowAlsoOnSomeoneElsesTurnAndFromAChildsOwnPage() = runBlocking {
         val sara = repo.add(uri(1))!!.first
-        val g = repo.addThrough(listOf("Emil", "Ali"), sara)
+        val g = repo.addThrough(listOf("Emil", "Ali"), sara)!!
         for (id in listOf(g, sara)) dao.edit(id) { copy(created = created - 200) }
         val day = repo.today().toEpochDay()
         dao.setStage(Stage(day, sara, day))
@@ -282,7 +309,7 @@ class ThroughRepositoryTest {
         val sara = repo.add(uri(1))!!.first
         repo.log(sara, Kind.CALL, repo.today().minusDays(1))
         // From afar there is a call next to the message.
-        val emil = repo.addThrough(listOf("Emil"), sara)
+        val emil = repo.addThrough(listOf("Emil"), sara)!!
         dao.edit(emil) { copy(created = created - 100, afar = true) }
         Reminders(app).update(repo, app.clock.zone)
         val manager = app.getSystemService(android.app.NotificationManager::class.java)
@@ -294,18 +321,11 @@ class ThroughRepositoryTest {
         assertTrue(emil in repo.stage(repo.states()).aside)
     }
 
-    @Test fun theParentsOwnContactIsNotTheChildsPhone() = runBlocking {
-        val sara = repo.add(uri(1))!!.first
-        val emil = repo.addThrough(listOf("Emil"), sara)
-        assertTrue(repo.isBetween(emil, uri(1))); assertFalse(repo.isBetween(emil, uri(2)))
-    }
-
     @Test fun aBackupKeepsWhoIsInBetween() = runBlocking {
         val sara = repo.add(uri(1))!!.first
-        val emil = repo.addThrough(listOf("Emil"), sara)
-        dao.edit(emil) { copy(birthday = "--01-12") }
+        val emil = repo.addThrough(listOf("Emil"), sara)!!
         repo.import(repo.export())
-        assertEquals(sara to "--01-12", dao.person(emil)!!.let { it.via to it.birthday })
+        assertEquals(sara, dao.person(emil)!!.via)
     }
 }
 
@@ -317,8 +337,8 @@ class ThroughScreensTest {
     private fun show(name: String, content: @Composable () -> Unit) { rule.setContent { CloserTheme(false, content) }; shot(name) }
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("build/screens/through-$name.png") }
     private val seen = arrayOf(event(1, 102, Kind.MEET, "x"), event(2, 102, Kind.MEET, "x"), event(3, 102, Kind.MEET, "x"), event(2, 148, Kind.TEXT, direction = Direction.OUT), event(3, 190, Kind.MEET), event(2, 280, Kind.MEET), event(1, 12, Kind.CALL))
-    private val boys = child(2, "Emil") { copy(birthday = "--01-12") }
-    private fun all(vararg e: Event = seen) = withOccasions(family(*e, all = listOf(sara, boys, child(3, "Ali"), both)), emptyMap(), today)
+    private val boys = child(2, "Emil")
+    private fun all(vararg e: Event = seen) = withOccasions(family(*e, all = listOf(sara, boys, child(3, "Ali"), both)), mapOf(2L to listOf(YearlyDate(BIRTHDAY, MonthDay.of(1, 12)))), today)
 
     @Test fun home() {
         var rested: Long? = null
@@ -376,18 +396,17 @@ class ThroughScreensTest {
         rule.onNode(hasText("Sara Holm") and androidx.compose.ui.test.isSelectable()).performClick()
         assertEquals(1L, via)
     }
-    /** Without the dialog around it: one with a text field is never idle under Robolectric. */
-    @Test fun aBirthdayHasNoYear() {
-        var day by mutableStateOf(""); var month by mutableStateOf<Int?>(null); var phone = false
-        show("about") { AboutFields(boys.person, "Emil", {}, day, { day = it }, month, { month = it }) { phone = true } }
-        rule.onNode(hasSetTextAction() and hasText("Birthday, day of the month")).performTextInput("31")
-        rule.onNodeWithText("Feb").performClick()
-        assertNull(birthday(day, month))
-        rule.onNodeWithText("Mar").performClick()
+    @Test fun theContactAndAPhoneOfTheirOwn() {
+        var opened: String? = null; var phone: Long? = null
+        val all = all()
+        show("about-behind") { GoalContent(all.of(9), emptyList(), listOf(all.of(1)), false, GoalActions(contact = { opened = it.name }, phoneNow = { phone = it.id })) }
+        rule.onNodeWithText("Add a birthday").performScrollTo().performClick()
         shot("about")
-        assertEquals("--03-31", birthday(day, month))
+        rule.onNodeWithText("Open contact").performClick()
+        assertEquals("Ali", opened)
+        rule.onNodeWithText("Birthday 12 Jan").performScrollTo().performClick()
         rule.onNodeWithText("Emil has a phone now").performClick()
-        assertTrue(phone)
+        assertEquals(2L, phone)
     }
     @Test fun adding() {
         var done: Pair<List<String>, Long>? = null
@@ -406,8 +425,9 @@ class ThroughScreensTest {
 @RunWith(RobolectricTestRunner::class)
 class AddThroughTest : LaunchTest() {
     @Test fun addingSomeoneWithoutAPhone() {
-        shadowOf(app).grantPermissions(READ_CONTACTS)
-        fakeContacts { emptyList() }
+        shadowOf(app).grantPermissions(READ_CONTACTS, WRITE_CONTACTS)
+        var contacts = emptyList<FakeContact>()
+        fakeContacts({ contacts += it }) { contacts }
         runBlocking { app.repository.dao.add(Person(name = "Sara", created = app.repository.today().toEpochDay()), emptyList()) }
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor(hasContentDescription("Add person"))
@@ -420,6 +440,7 @@ class AddThroughTest : LaunchTest() {
             waitFor(hasText("See each other"))
             rule.onNodeWithText("Done").performClick()
             waitFor(hasText("Every 3 months · through Sara"))
+            assertEquals(listOf("Emil"), contacts.map { it.name })
         }
     }
 }

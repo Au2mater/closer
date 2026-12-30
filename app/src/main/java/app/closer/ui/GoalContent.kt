@@ -41,11 +41,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.ui.text.input.KeyboardType
 import app.closer.domain.BIRTHDAY
-import app.closer.domain.yearlyDay
 import app.closer.R
 import app.closer.domain.MAX_GOAL_DAYS
 import app.closer.domain.PersonState
@@ -77,7 +75,7 @@ class GoalActions(
     val link: (Sender) -> Unit = {}, val unlink: (Identity) -> Unit = {},
     val join: (Long) -> Unit = {}, val joinNew: () -> Unit = {}, val leave: (Long) -> Unit = {}, val open: (Long) -> Unit = {},
     /** Whom to reach them through: null is nobody, since they have a phone. */
-    val via: (Long?) -> Unit = {}, val viaNew: () -> Unit = {}, val editOne: (Long, Person.() -> Person) -> Unit = { _, _ -> }, val phoneNow: (Long) -> Unit = {},
+    val via: (Long?) -> Unit = {}, val viaNew: () -> Unit = {}, /** Opens it in the phone's Contacts. */ val contact: (Person) -> Unit = {}, val phoneNow: (Person) -> Unit = {},
     val remove: () -> Unit = {}, val back: () -> Unit = {},
 )
 
@@ -95,7 +93,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     var greeting by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var reaching by rememberSaveable { mutableStateOf(false) }
-    /** Whose name and birthday is open. */
+    /** About whom there is more to say. */
     var about by rememberSaveable { mutableStateOf<Long?>(null) }
     val mode = p.goalMode
     val days = p.goalDays
@@ -188,15 +186,14 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (o in others.filter { !it.person.through }) Choice(o.person.name, o.person.id == p.via) { reaching = false; act.via(o.person.id) }
-                // Only where there is a contact to write to instead.
-                if (p.through && !p.isGroup && p.lookupKey.isNotEmpty()) Choice("Nobody, I reach them myself", false) { reaching = false; act.via(null) }
+                if (p.through && !p.isGroup) Choice("Nobody, I reach them myself", false) { reaching = false; act.via(null) }
             }
         },
         confirmButton = { TextButton(onClick = { reaching = false; act.viaNew() }) { Text("Someone else") } },
         dismissButton = { TextButton(onClick = { reaching = false }) { Text("Cancel") } },
     )
     (state.members + state).firstOrNull { it.person.id == about }?.let { s ->
-        AboutDialog(s.person, onPhone = { about = null; act.phoneNow(s.person.id) }, onClose = { about = null }) { name, birthday -> about = null; act.editOne(s.person.id) { copy(name = name, birthday = birthday) } }
+        AboutDialog(s.person, onContact = { about = null; act.contact(s.person) }, onPhone = { about = null; act.phoneNow(s.person) }, onClose = { about = null })
     }
     if (joining) AlertDialog(
         onDismissRequest = { joining = false },
@@ -245,7 +242,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     if (removing) AlertDialog(
         onDismissRequest = { removing = false },
         title = { Text(if (p.isGroup) "Show them separately?" else "Remove ${p.name}?") },
-        text = { Text(if (p.isGroup) "Everyone stays, each with their own goal and history." else "Deletes the goal and history here." + if (p.lookupKey.isEmpty()) "" else " The contact on your phone stays.") },
+        text = { Text(if (p.isGroup) "Everyone stays, each with their own goal and history." else "Deletes the goal and history here. The contact on your phone stays.") },
         confirmButton = { TextButton(onClick = act.remove) { Text(if (p.isGroup) "Show separately" else "Remove") } },
         dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
     )
@@ -260,37 +257,24 @@ internal fun Choice(name: String, on: Boolean, onPick: () -> Unit) = Row(Modifie
     Text(name, Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
 }
 
-/** For someone typed in by hand. */
+/** For someone reached through others. Name, birthday and number are on the contact card, as for anyone else, and changed there. */
 @Composable
-private fun AboutDialog(p: Person, onPhone: () -> Unit, onClose: () -> Unit, onSave: (String, String?) -> Unit) {
-    var name by rememberSaveable { mutableStateOf(p.name) }
-    var day by rememberSaveable { mutableStateOf(p.birthday?.let(::yearlyDay)?.dayOfMonth?.toString().orEmpty()) }
-    var month by rememberSaveable { mutableStateOf(p.birthday?.let(::yearlyDay)?.monthValue) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(p.name) },
-        text = { AboutFields(p, name, { name = it }, day, { day = it }, month, { month = it }, onPhone) },
-        confirmButton = { TextButton({ onSave(name.trim(), birthday(day, month)) }, enabled = name.isNotBlank() && (birthday(day, month) != null || day.isEmpty() && month == null)) { Text("Save") } },
-        dismissButton = { TextButton(onClose) { Text("Cancel") } },
-    )
-}
-
-/** As it is stored, or null if there is no such day. */
-internal fun birthday(day: String, month: Int?) = day.toIntOrNull()?.let { d -> month?.let { "--%02d-%02d".format(java.util.Locale.ROOT, it, d) } }?.takeIf { yearlyDay(it) != null }
-
-/** A day and a month is all there is to a birthday here. */
-@Composable
-internal fun AboutFields(p: Person, name: String, onName: (String) -> Unit, day: String, onDay: (String) -> Unit, month: Int?, onMonth: (Int?) -> Unit, onPhone: () -> Unit) =
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        // The name of a contact is changed there.
-        if (p.lookupKey.isEmpty()) OutlinedTextField(name, onName, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
-        OutlinedTextField(day, { onDay(it.filter(Char::isDigit).take(2)) }, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, label = { Text("Birthday, day of the month") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (m in java.time.Month.entries) FilterChip(month == m.value, { onMonth(if (month == m.value) null else m.value) }, { Text(m.getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])) })
+private fun AboutDialog(p: Person, onContact: () -> Unit, onPhone: () -> Unit, onClose: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text(p.name) },
+    text = {
+        Column {
+            FilledTonalButton(onContact, Modifier.fillMaxWidth()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Open contact")
+                    Text("Name, birthday and number", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            FilledTonalButton(onPhone, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("${p.name.substringBefore(' ')} has a phone now") }
         }
-        TextButton(onPhone, Modifier.padding(top = 8.dp)) { Text("${p.name.substringBefore(' ')} has a phone now") }
-    }
+    },
+    confirmButton = { TextButton(onClose) { Text("Cancel") } },
+)
 
 /** On which holidays to greet someone. Every tap is saved; the dates show at once if the phone's country is not the right one. */
 @Composable

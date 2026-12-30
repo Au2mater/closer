@@ -1332,7 +1332,7 @@ class RepositoryTest {
     /** Until version 0.34 everyone was reached directly. */
     @Test fun updatingLeavesEveryoneReachedDirectly() = runBlocking {
         val old = old(10, "INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created) VALUES (7, 1, 'k1', 'Mum', 'MAX', 21, 'ANY', 1, 0)")
-        old.dao().person(7)!!.let { assertNull(it.via); assertNull(it.birthday); assertFalse(it.through); assertEquals(21, it.goalDays) }
+        old.dao().person(7)!!.let { assertNull(it.via); assertFalse(it.through); assertEquals(21, it.goalDays) }
         old.close()
     }
 

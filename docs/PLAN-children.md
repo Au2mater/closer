@@ -28,20 +28,21 @@ Same four rungs, same order, other words, and a different start. A parcel never 
 
 - **Plus button:** a dialog, *Someone in my contacts* or *Someone without a phone* ("A child, for example").
 - **One new screen:** names, and "Who do you reach them through?", one of the people already in Closer or someone else from Contacts. The latter gets no goal, so choosing them starts no reminders.
-- **Goal screen:** starts at *See each other, every 3 months* (`Counts.VISITS`). *Reach them through* is a line there, also for a contact without a number. Tapping a child's name opens their name, birthday (no year) and *Emil has a phone now*.
+- **Goal screen:** starts at *See each other, every 3 months* (`Counts.VISITS`). *Reach them through* is a line there, also for a contact without a number. Tapping a child's name offers *Open contact*, for name, birthday and number, and *Emil has a phone now*.
 - **Home:** "Plan something with Emil & Ali?", *Plan* and *Message Sara*. Messaging her rests the invitation like *Not today*; the ring stays open.
 - **Their page:** chip "Every 3 months · through Sara"; buttons *Message Sara*, *Call Sara*, *Plan*, *Been in touch*.
 - **Been in touch:** *We met*, *We did something, just us*, *We talked*, *I sent something*. A chip *Sara too*, off at first. While it is on, only *We met* and *We talked* can be tapped, as only those are the same for both. On Sara's page the chip says *Emil & Ali too*. Deleting it on one page leaves the other alone.
 - **Next step:** one only, "Maybe something, just you and them? You could ask Sara." with *Fine as it is* and *Plan*.
 - **Birthdays:** the line under the face from two weeks before instead of one. No extra reminder.
-- **Growing up:** *Emil has a phone now* links a contact, one child at a time. History stays, the usual ladder applies.
+- **Growing up:** *Emil has a phone now*, one child at a time. If their contact has no number yet, it opens to add one. History stays, the usual ladder applies.
 
 ## Data
 
-Two columns on `Person`, database version 11. No new table and no new kind of contact.
+**A child is a contact, like anyone else.** The name is typed in Closer and saved as a new contact on the phone (`AddressBook.create`), so name, photo and birthday have one home, and there is no second kind of person. It is not joined with a namesake by itself. If it cannot be saved, nobody is added. A number on the card is ignored while they are reached through someone, because it is often the parent's, and a call from there would count for the child.
 
-- `via`: null for everyone you reach yourself; otherwise the id of whom to ask, or 0 if nobody is chosen. Stored on each child. A group is reached through someone if everyone in it is.
-- `birthday`: `--01-12`, only where there is no contact card with one.
+One column on `Person`, database version 11. No new table and no new kind of contact.
+
+`via` is null for everyone you reach yourself; otherwise the id of whom to ask, or 0 if nobody is chosen. Stored on each child. A group is reached through someone if everyone in it is.
 
 `PersonState.reach` is whom the buttons go to, `lead` is still who a message or call is credited to. Keeping those apart is what stops a call to Sara from closing the children's ring.
 

@@ -1,12 +1,17 @@
 package app.closer.data
 
+import android.content.ContentProviderOperation
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Event
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.Contacts
+import android.provider.ContactsContract.RawContacts
+import android.util.Log
 import app.closer.domain.Identity
 import app.closer.domain.IdentityKind
 import app.closer.domain.Origin
@@ -18,7 +23,7 @@ import app.closer.domain.yearlyDay
 data class ContactCard(val contactId: Long, val lookupKey: String, val name: String, val photoUri: String?, val identities: List<Identity>, val dates: List<YearlyDate> = emptyList())
 
 /**
- * Reads one address book contact with everything linked into it: Android joins the entries
+ * Reads one address book contact, or adds one. Reads it with everything linked into it: Android joins the entries
  * from Google, Samsung, WhatsApp and so on, and Samsung's "Link contacts" adds to that.
  */
 class AddressBook(private val cr: ContentResolver) {
@@ -46,6 +51,21 @@ class AddressBook(private val cr: ContentResolver) {
         }.filterNotNull().distinctBy { it.label.lowercase() to it.day }
         return head.copy(identities = all.filter { it.normalized.isNotEmpty() }.distinctBy { it.kind to it.normalized }, dates = dates)
     }
+
+    /**
+     * New contacts with just these names, where the phone keeps new contacts, all or none. Null if that failed.
+     * Not joined with a namesake: Android would otherwise take this Emil for another one.
+     */
+    fun create(names: List<String>): List<ContactCard>? = try {
+        val each = names.map { name -> listOf(
+            ContentProviderOperation.newInsert(RawContacts.CONTENT_URI).withValue(RawContacts.AGGREGATION_MODE, RawContacts.AGGREGATION_MODE_DISABLED),
+            ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValue(ContactsContract.Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE).withValue(StructuredName.DISPLAY_NAME, name)) }
+        val all = each.flatMapIndexed { i, (raw, data) -> listOf(raw.build(), data.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 2 * i).build()) }
+        cr.applyBatch(ContactsContract.AUTHORITY, ArrayList(all)).filterIndexed { i, _ -> i % 2 == 0 }.map { made ->
+            val id = cr.query(made.uri!!, arrayOf(RawContacts.CONTACT_ID), null, null, null).map { getLong(0) }.single()
+            read(ContentUris.withAppendedId(Contacts.CONTENT_URI, id))!!
+        }
+    } catch (e: Exception) { Log.w("Closer", "Could not add a contact", e); null }
 
     /** Follows a contact through renames and merges. Null if it is gone from the address book. */
     fun find(p: Person): ContactCard? {

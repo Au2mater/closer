@@ -43,9 +43,13 @@ Pick a listed use only if it is true. If none fits, say so in the free text; do 
 
 A video, if asked for: add a person, open *Settings > Access*, turn on *Calls and texts*, show the explanation and Android's questions, then a call appearing on that person's page.
 
+If asked about contacts:
+
+> READ_CONTACTS: to show and recognise the people the user added. WRITE_CONTACTS: only when the user types the name of someone without a phone, such as a child, which is saved as a new contact. Existing contacts are never changed or deleted.
+
 ## Other forms
 
-Suggested answers for 0.33. Whoever submits them vouches for them, so read each question as it is worded that day.
+Suggested answers for 0.35. Whoever submits them vouches for them, so read each question as it is worded that day.
 
 | Form | Answer |
 |---|---|

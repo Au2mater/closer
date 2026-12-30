@@ -18,13 +18,14 @@ class FakeProvider : ContentProvider() {
         return MatrixCursor(projection).apply { rows.forEach { r -> addRow(projection.map { require(it in r) { "No column $it for $uri" }; r[it] }) } }
     }
     override fun getType(uri: Uri): String? = null
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    var onInsert: (Uri, ContentValues) -> Uri? = { _, _ -> null }
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = onInsert(uri, values!!)
     override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
 }
 
-fun fake(authority: String, answer: (Uri, String?, Array<String>?) -> List<Map<String, Any?>>) {
-    Robolectric.buildContentProvider(FakeProvider::class.java).create(authority).get().answer = answer
+fun fake(authority: String, insert: (Uri, ContentValues) -> Uri? = { _, _ -> null }, answer: (Uri, String?, Array<String>?) -> List<Map<String, Any?>>) {
+    Robolectric.buildContentProvider(FakeProvider::class.java).create(authority).get().let { it.onInsert = insert; it.answer = answer }
 }
 
 /** A row in the phone's list of calendars. */
@@ -37,7 +38,13 @@ data class FakeContact(val id: Long, val name: String, val phones: List<String> 
     /** Entries of chat apps, by type. */
     val chats: Map<String, Long> = emptyMap())
 
-fun fakeContacts(contacts: () -> List<FakeContact>) = fake("com.android.contacts") { uri, _, args ->
+fun fakeContacts(/** Without it, adding one fails. */ onAdd: ((FakeContact) -> Unit)? = null, contacts: () -> List<FakeContact>) = fake("com.android.contacts", { uri, values ->
+    // The contact is there once its name is.
+    val new = (contacts().maxOfOrNull { it.id } ?: 0) + 1
+    if (onAdd == null) null
+    else if (uri.lastPathSegment == "raw_contacts") Uri.withAppendedPath(uri, "$new")
+    else uri.also { onAdd(FakeContact(values.getAsLong("raw_contact_id"), values.getAsString("data1"))) }
+}) { uri, _, args ->
     val path = uri.pathSegments
     val byArg = contacts().firstOrNull { "${it.id}" == args?.firstOrNull() }
     when {
@@ -46,6 +53,7 @@ fun fakeContacts(contacts: () -> List<FakeContact>) = fake("com.android.contacts
         path == listOf("data") && args!![1] in byArg?.chats.orEmpty() -> listOf(mapOf("_id" to byArg!!.chats[args[1]]))
         path == listOf("data") && !args!![1].endsWith("contact_event") -> emptyList()
         path == listOf("data") -> byArg?.dates.orEmpty().map { (date, type, label) -> mapOf("data1" to date, "data2" to type, "data3" to label) }
+        path[0] == "raw_contacts" && path.size == 2 -> listOf(mapOf("contact_id" to path[1].toLong()))
         path[0] == "raw_contacts" -> byArg?.rawNames.orEmpty().map { mapOf("display_name" to it) }
         path.contains("phones") -> byArg?.phones.orEmpty().map { mapOf("data1" to it) }
         path.contains("emails") -> byArg?.emails.orEmpty().map { mapOf("data1" to it) }

@@ -94,8 +94,6 @@ data class Person(
      * Null for everyone reached directly. Of a group it is only worked out, from the people in it.
      */
     val via: Long? = null,
-    /** As typed here, --01-12, for whoever has no contact card. Never with a year: nobody's age is asked for. */
-    val birthday: String? = null,
 ) {
     /** Reached through someone else, so the rungs of the ladder go by other words. */
     val through get() = via != null

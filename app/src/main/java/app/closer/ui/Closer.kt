@@ -3,6 +3,9 @@ package app.closer.ui
 import app.closer.data.has
 import app.closer.domain.Access
 import android.Manifest.permission.READ_CONTACTS
+import android.Manifest.permission.WRITE_CONTACTS
+import android.content.Intent
+import android.provider.ContactsContract.Contacts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -29,6 +32,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.closer.domain.Holiday
+import app.closer.domain.Person
 import app.closer.domain.alongside
 import app.closer.domain.greetOn
 import app.closer.domain.usualHolidays
@@ -71,9 +75,8 @@ fun Closer(model: MainViewModel) {
 
     /** While choosing a contact: whom they come with, or null when simply adding someone. */
     var joining by rememberSaveable { mutableStateOf<Long?>(null) }
-    /** While choosing a contact for something else: through whom to reach this person, 0 if they are still to be added, or whose phone it is. */
+    /** While choosing a contact for something else: through whom to reach this person, 0 if they are still to be added, as is their choice. */
     var between by rememberSaveable { mutableStateOf<Long?>(null) }
-    var phoneOf by rememberSaveable { mutableStateOf<Long?>(null) }
     /** Through whom to reach someone still to be added, as picked: the contact and its name. */
     var picked by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -81,10 +84,8 @@ fun Closer(model: MainViewModel) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
         val with = joining
         val via = between
-        val phone = phoneOf
-        joining = null; between = null; phoneOf = null
+        joining = null; between = null
         if (via != null) uri?.let { if (via == 0L) model.nameOf(it) { name -> picked = "$it" to name } else model.reachThrough(via, it) }
-        else if (phone != null) uri?.let { model.phoneNow(phone, it) }
         else if (uri != null && with != null) model.join(with, uri, ::showGroup)
         else if (uri != null) model.add(uri) { id, isNew ->
             // After the goal comes their page, to say hello from right away.
@@ -95,9 +96,18 @@ fun Closer(model: MainViewModel) {
 
     // Reading the picked contact needs access, which can have been withdrawn.
     val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) pick.launch(null) else { joining = null; between = null; phoneOf = null; stack.add(Setup) }
+        if (allowed) pick.launch(null) else { joining = null; between = null; stack.add(Setup) }
     }
     fun pickContact() { if (context.has(READ_CONTACTS)) pick.launch(null) else askContacts.launch(READ_CONTACTS) }
+
+    /** Names to save as contacts, while Android asks whether Closer may. It does not ask again if reading them is allowed. */
+    var toSave by remember { mutableStateOf<Pair<List<String>, Long>?>(null) }
+    fun addThrough(names: List<String>, via: Long) = model.addThrough(names, via, picked?.first?.let(android.net.Uri::parse)) { id -> back(); stack.add(PersonScreen(id)); stack.add(GoalScreen(id, true)) }
+    val askSave = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed ->
+        if (allowed.values.all { it }) toSave?.let { (names, via) -> addThrough(names, via) } else model.message.value = "Closer needs your contacts to add someone new."
+        toSave = null
+    }
+    fun openContact(p: Person) { if (!open(context, Intent(Intent.ACTION_EDIT).setDataAndType(Contacts.getLookupUri(p.contactId, p.lookupKey), Contacts.CONTENT_ITEM_TYPE).putExtra("finishActivityOnSaveCompleted", true))) model.message.value = "Could not open the contact." }
 
     Surface(Modifier.fillMaxSize()) {
         Box {
@@ -119,7 +129,7 @@ fun Closer(model: MainViewModel) {
                 entry<HolidayScreen> { key -> people?.let { all -> HolidayContent(key.holiday, all, onGreet = { id, on -> model.edit(id) { greetOn(key.holiday, on) } }, onBack = ::back) } ?: Gone(::back) }
                 entry<ThroughScreen> {
                     ThroughContent(people.orEmpty().filter { !it.person.isGroup && !it.person.through }, picked?.second, onPick = { between = 0; pickContact() }, onUnpick = { picked = null }, onBack = ::back) { names, via ->
-                        model.addThrough(names, via, picked?.first?.let(android.net.Uri::parse)) { id -> back(); stack.add(PersonScreen(id)); stack.add(GoalScreen(id, true)) }
+                        if (context.has(READ_CONTACTS) && context.has(WRITE_CONTACTS)) addThrough(names, via) else { toSave = names to via; askSave.launch(arrayOf(READ_CONTACTS, WRITE_CONTACTS)) }
                     }
                 }
                 entry<PersonScreen> { key ->
@@ -155,7 +165,7 @@ fun Closer(model: MainViewModel) {
                             deleteHistory = { model.deleteHistory(key.id) }, link = { model.link(it, key.id) }, unlink = model::unlink,
                             join = { model.join(key.id, it, ::showGroup) }, joinNew = { joining = key.id; pickContact() },
                             leave = { model.leave(key.id, it) }, open = { stack.add(PersonScreen(it)) },
-                            via = { model.reachThrough(key.id, it) }, viaNew = { between = key.id; pickContact() }, editOne = model::edit, phoneNow = { phoneOf = it; pickContact() },
+                            via = { model.reachThrough(key.id, it) }, viaNew = { between = key.id; pickContact() }, contact = ::openContact, phoneNow = { p -> model.phoneNow(p.id) { openContact(p) } },
                             remove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) }, back = ::back),
                             region = model.region, usual = usualHolidays(people.orEmpty().map { it.person }.filter { it.id != key.id }))
                     } ?: Gone(::back)

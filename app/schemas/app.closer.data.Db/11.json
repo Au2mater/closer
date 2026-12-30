@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 11,
-    "identityHash": "b02fa8d27cc1add43979c50ed7cf1848",
+    "identityHash": "5cc518949343bf4992c9b89eb8b7385d",
     "entities": [
       {
         "tableName": "person",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `contactId` INTEGER NOT NULL, `lookupKey` TEXT NOT NULL, `name` TEXT NOT NULL, `photoUri` TEXT, `goalMode` TEXT NOT NULL, `goalDays` INTEGER NOT NULL, `counts` TEXT NOT NULL, `countIncoming` INTEGER NOT NULL, `snoozeUntil` INTEGER, `lastNotified` INTEGER, `reminders` INTEGER NOT NULL DEFAULT 0, `paused` INTEGER NOT NULL DEFAULT 0, `created` INTEGER NOT NULL, `everydaySince` INTEGER, `seenUntil` INTEGER, `togetherDays` INTEGER NOT NULL DEFAULT 0, `isGroup` INTEGER NOT NULL DEFAULT 0, `oneForAll` INTEGER NOT NULL DEFAULT 1, `solo` INTEGER NOT NULL DEFAULT 0, `remindDates` INTEGER NOT NULL DEFAULT 1, `holidays` TEXT NOT NULL DEFAULT '', `climb` INTEGER NOT NULL DEFAULT 1, `afar` INTEGER NOT NULL DEFAULT 0, `via` INTEGER, `birthday` TEXT)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `contactId` INTEGER NOT NULL, `lookupKey` TEXT NOT NULL, `name` TEXT NOT NULL, `photoUri` TEXT, `goalMode` TEXT NOT NULL, `goalDays` INTEGER NOT NULL, `counts` TEXT NOT NULL, `countIncoming` INTEGER NOT NULL, `snoozeUntil` INTEGER, `lastNotified` INTEGER, `reminders` INTEGER NOT NULL DEFAULT 0, `paused` INTEGER NOT NULL DEFAULT 0, `created` INTEGER NOT NULL, `everydaySince` INTEGER, `seenUntil` INTEGER, `togetherDays` INTEGER NOT NULL DEFAULT 0, `isGroup` INTEGER NOT NULL DEFAULT 0, `oneForAll` INTEGER NOT NULL DEFAULT 1, `solo` INTEGER NOT NULL DEFAULT 0, `remindDates` INTEGER NOT NULL DEFAULT 1, `holidays` TEXT NOT NULL DEFAULT '', `climb` INTEGER NOT NULL DEFAULT 1, `afar` INTEGER NOT NULL DEFAULT 0, `via` INTEGER)",
         "fields": [
           {
             "fieldPath": "id",
@@ -161,11 +161,6 @@
             "fieldPath": "via",
             "columnName": "via",
             "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "birthday",
-            "columnName": "birthday",
-            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -594,7 +589,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b02fa8d27cc1add43979c50ed7cf1848')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5cc518949343bf4992c9b89eb8b7385d')"
     ]
   }
 }

@@ -428,7 +428,7 @@ abstract class CloserDao {
                 if (listed) edit(order.first().id) { copy(solo = true) }
                 edit(order.first().id) { copy(climb = climb && extra.climb, afar = afar || extra.afar,
                     // With a phone on either card they can be reached there.
-                    via = if (extra.through) via else null, birthday = birthday ?: extra.birthday).greetAlso(extra.holidays) }
+                    via = if (extra.through) via else null).greetAlso(extra.holidays) }
                 for (s in settings("calendar.%")) if (s.key.endsWith(".${extra.id}")) put(s.copy(key = s.key.removeSuffix("${extra.id}") + order.first().id))
                 setVia(extra.id, order.first().id)
                 moveMemberships(extra.id, order.first().id)

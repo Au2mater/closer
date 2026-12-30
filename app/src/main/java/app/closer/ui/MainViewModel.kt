@@ -142,16 +142,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // A second tap while the contact is being read would add them twice.
         if (adding?.isActive != true) adding = run {
             val between = if (picked == null) via else repository.addBetween(picked)
-            if (between == null) unreadable() else { then(repository.addThrough(names, between)); if (picked != null) run { sync() } }
+            if (between == null) unreadable()
+            else repository.addThrough(names, between)?.let(then) ?: run { message.value = "Could not save to your contacts." }
+            if (picked != null) run { sync() }
         }
     }
     private var adding: Job? = null
-    fun reachThrough(id: Long, via: Long?) = run { repository.reachThrough(id, via); clearAnswered() }
+    fun reachThrough(id: Long, via: Long?) = run { repository.reachThrough(id, via); sync() }
     fun reachThrough(id: Long, picked: Uri) = run { repository.addBetween(picked)?.let { repository.reachThrough(id, it); sync() } ?: unreadable() }
-    fun phoneNow(id: Long, picked: Uri) = run {
-        if (repository.isBetween(id, picked)) message.value = "That is who you reach them through."
-        else if (repository.phoneNow(id, picked)) sync() else unreadable()
-    }
+    fun phoneNow(id: Long, /** Their number is still to be added. */ noNumber: () -> Unit) = run { if (!repository.phoneNow(id)) noNumber(); clearAnswered() }
     /** The user went off to write to or call whoever is in between. */
     fun askedVia(id: Long) = run { repository.askedVia(id).forEach(Reminders(app)::cancel); clearAnswered() }
 

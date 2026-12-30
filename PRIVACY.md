@@ -6,7 +6,7 @@ Closer helps you stay in touch with people you choose. Everything it reads stays
 
 ## What Closer reads, only if you allow it
 
-**Contacts:** names, phone numbers, email addresses, photos, linked chat accounts, and birthdays and other dates, for the people you add.
+**Contacts:** names, phone numbers, email addresses, photos, linked chat accounts, and birthdays and other dates, for the people you add. If you add someone without a phone by typing a name, Closer saves it as a new contact, which may sync with the account your phone keeps contacts in. It never changes or deletes a contact.
 
 **Call log:** the number, time, length and direction of calls, to note when you talked with someone you added.
 
@@ -22,7 +22,7 @@ Closer also uses the country of your SIM card, to work out the dates of holidays
 
 ## What Closer keeps
 
-On your phone, in the app's private storage: the people you added, how to recognise them, your goals and choices, and when and how you were in touch. For people without a contact card you can type a name and a birthday, as a day and a month. These are kept in the same place, and in backups. Contact is kept for about a year. The names of people who wrote in a chat app and whom you have not added are kept too, so you can link them to someone. They are deleted about 90 days after they last wrote, unless you hid them in an earlier version.
+On your phone, in the app's private storage: the people you added, how to recognise them, your goals and choices, and when and how you were in touch. Contact is kept for about a year. The names of people who wrote in a chat app and whom you have not added are kept too, so you can link them to someone. They are deleted about 90 days after they last wrote, unless you hid them in an earlier version.
 
 Nothing is shared or sold.
 

@@ -50,7 +50,7 @@ fun AddDialog(onContact: () -> Unit, onThrough: () -> Unit, onDismiss: () -> Uni
     confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
 )
 
-/** People who are in no address book: what they are called, and who to ask about seeing them. Not their age, nor how they are related. */
+/** People to add to the phone's contacts: what they are called, and who to ask about seeing them. Not their age, nor how they are related. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThroughContent(
@@ -67,6 +67,7 @@ fun ThroughContent(
             }
             // Brothers and sisters, usually. They share a row.
             TextButton({ names = names + "" }, Modifier.padding(horizontal = 12.dp), enabled = names.none { it.isBlank() }) { Text("Add another name") }
+            Text("Saved to your contacts, where a birthday can be added.", Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Text("Who do you reach them through?", Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Column(Modifier.padding(horizontal = 24.dp)) {
                 if (picked != null) Choice(picked, true) {}
