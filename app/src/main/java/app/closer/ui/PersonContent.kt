@@ -137,7 +137,7 @@ fun PersonContent(
     // Wanting to is strongest on the day someone is added.
     val new = !everyday && !paused && state.person.goalMode != GoalMode.NONE && !state.person.isGroup && state.person.created == s.today.toEpochDay() && state.events.none { it.isHello && it.date(state.zone) == s.today }
     val openRing = state.ring() == Ring.OPEN
-    val invite = !visits && (openRing || new && state.planned == null)
+    val invite = !visits && (openRing || new && !s.isDue && state.planned == null && state.toConfirm == null)
     val history = remember(state) { state.history() }
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
@@ -157,7 +157,7 @@ fun PersonContent(
                     RingAvatar(state, 144.dp)
                     Spacer(Modifier.height(20.dp))
                     Text(state.person.name, Modifier.semantics {
-                        if (!everyday && !state.unknown) state.ringDescription()?.let { stateDescription = it }
+                        if (!everyday) state.ringDescription()?.let { stateDescription = it }
                     }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     Text(if (paused) "Paused" else if (everyday) "See every day" else if (state.unknown) "Nothing noted yet" else s.daysSince?.let(state::lastTime)
                         ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" },

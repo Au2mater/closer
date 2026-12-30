@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
@@ -167,6 +168,11 @@ class ScreensTest {
     @Test fun personNothingSeenYet() {
         show("person-new") { page(state(6, "Freja", emptyList(), counts = Counts.VISITS)) }
         rule.onNodeWithText("Nothing noted yet").assertExists()
+    }
+    @Test fun profileAnnouncesAnOpenRingEvenWithoutRecordedContact() {
+        val freja = state(6, "Freja", emptyList()).with { copy(created = today.minusDays(14).toEpochDay()) }
+        rule.setContent { CloserTheme { page(freja) } }
+        rule.onNode(hasStateDescription("Time to say hello")).assertExists()
     }
     @Test fun personJustAdded() {
         var wrote = false

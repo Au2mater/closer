@@ -179,6 +179,16 @@ class DomainTest {
         assertEquals(Ring.OPEN, due(1, "Mum", hello(30), event(0, Kind.TEXT)) { copy(counts = Counts.CALLS) }.ring())
     }
 
+    @Test fun decliningOnTheSnoozeDateRestsTheRing() {
+        val day = today.toEpochDay()
+        val mum = due(1, "Mum", hello(20)) { copy(snoozeUntil = day, lastNotified = day - 3) }
+        val returned = choose(Stage(aside = mapOf(1L to day + 1)), mum)
+        assertEquals(1L, returned.id)
+        assertEquals(Ring.OPEN, mum.copy(asideUntil = returned.aside[1L]).ring())
+        val declined = returned.notToday(mum)
+        assertEquals(Ring.NEUTRAL, mum.copy(asideUntil = declined.aside[1L]).ring())
+    }
+
     @Test fun settingAsideAnInvitationDoesNotClaimContact() {
         val day = today.toEpochDay()
         val mum = due(1, "Mum", hello(20))

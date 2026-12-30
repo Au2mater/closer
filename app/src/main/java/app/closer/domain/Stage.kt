@@ -163,7 +163,7 @@ fun PersonState.ring(): Ring {
         status.due == null -> Ring.NEUTRAL
         !status.isDue -> if (status.daysSince == null) Ring.NEUTRAL else Ring.CLOSED
         !inviting() -> Ring.NEUTRAL
-        (asideUntil ?: today) > today && person.snoozeUntil != today -> Ring.NEUTRAL
+        (asideUntil ?: today) > today -> Ring.NEUTRAL
         else -> Ring.OPEN
     }
 }
