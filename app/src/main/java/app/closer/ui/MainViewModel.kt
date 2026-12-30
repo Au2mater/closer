@@ -44,7 +44,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -93,11 +93,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val hour = dao.watchSetting(DailyCheck.HOUR).map { (it ?: DailyCheck.DEFAULT_HOUR).toInt() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyCheck.DEFAULT_HOUR.toInt())
 
-    private fun newDay() = repository.today().let { if (it != today.value) { settled.value = false; today.value = it } }
+    private fun newDay(): Boolean {
+        val date = repository.today()
+        if (date == today.value) return false
+        settled.value = false
+        today.value = date
+        return true
+    }
+
+    private var opening: Job? = null
 
     fun refresh() {
         newDay()
-        val reading = run { sync() }
+        val reading = run { sync() }.also { opening = it }
         run {
             withTimeoutOrNull(1000) { reading.join() }
             // Or it would invite to someone there is a plan with.
@@ -125,10 +133,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun update() {
         if (updating.value) return
         updating.value = true
-        newDay()
+        val dayChanged = newDay()
+        val inProgress = opening?.takeIf { it.isActive }
         run {
-            // Shown long enough to be seen, and for the spinner to notice that it started.
-            try { coroutineScope { launch { delay(600) }; sync() } } finally { updating.value = false; settled.value = true }
+            try {
+                coroutineScope {
+                    // Let Compose observe the pull even when the data is ready within one frame.
+                    launch { awaitFrame(); awaitFrame() }
+                    when {
+                        dayChanged -> sync()
+                        inProgress != null -> inProgress.join()
+                        else -> { repository.refreshActivity(); clearAnswered() }
+                    }
+                }
+            } finally {
+                updating.value = false
+                settled.value = true
+            }
         }
     }
 

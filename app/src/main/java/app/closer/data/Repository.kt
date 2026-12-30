@@ -46,6 +46,8 @@ import app.closer.domain.Watched
 import app.closer.domain.relax
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -122,14 +124,28 @@ class Repository(
                 // Before calls and texts, which can take a while the first time.
                 readCalendar()
             }
-            for (s in sources) if (context.has(s.permission) && !isOff(s.id)) attempt(s.id) { read(s) }
+            readActivity()
             changing.withLock {
-                dao.dropDuplicateTexts()
                 forgetOld()
                 dao.pruneSenders(clock.millis() - KEEP_UNKNOWN)
                 dao.pruneSightings(clock.millis() - KEEP_SIGHTINGS)
             }
         }
+    }
+
+    /** A pull uses the people already loaded on resume. Calendar, contacts and retention belong to full sync. */
+    suspend fun refreshActivity() = withContext(io) {
+        reading.withLock { readActivity() }
+    }
+
+    private suspend fun readActivity() {
+        // Independent providers can read together. Each result is still checked and committed under changing.
+        coroutineScope {
+            for (s in sources) if (context.has(s.permission) && !isOff(s.id)) {
+                launch { attempt(s.id) { read(s) } }
+            }
+        }
+        changing.withLock { dao.dropDuplicateTexts() }
     }
 
     /** The snapshot is still current under changing. Avoid a Room write and observer updates for unchanged cards. */

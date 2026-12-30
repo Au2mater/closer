@@ -294,16 +294,26 @@ class PullDownTest : LaunchTest() {
     @Test fun pullingDownReadsWhatIsNew() {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)
         var calls = emptyList<Map<String, Any?>>()
-        fake("call_log") { _, _, _ -> calls }
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        fake("call_log") { _, _, _ -> reads.incrementAndGet(); calls }
         runBlocking { app.repository.dao.add(Person(name = "Sofie", created = app.repository.today().toEpochDay()),
             listOf(identity(0, IdentityKind.PHONE, "12345678", Origin.CONTACTS))) }
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var model: MainViewModel
+            scenario.onActivity { model = androidx.lifecycle.ViewModelProvider(it)[MainViewModel::class.java] }
             waitFor(hasContentDescription("Sofie, No reminder due"))
             eventually { runBlocking { app.repository.dao.setting("sync.calls") != null } }
             calls = listOf(mapOf("number" to "12345678", "date" to System.currentTimeMillis() - 60_000, "duration" to 60, "type" to 2))
             rule.onNodeWithContentDescription("Sofie, No reminder due").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
             eventually { runBlocking { app.repository.dao.allEvents().size == 1 } }
             waitFor(hasContentDescription("Sofie, In touch"))
+            eventually { !model.updating.value }
+
+            // Pulling as the app resumes should join that read, even if the gesture is repeated.
+            val before = reads.get()
+            scenario.onActivity { model.refresh(); model.update(); model.update() }
+            eventually { !model.updating.value }
+            assertEquals(before + 1, reads.get())
         }
     }
 }
