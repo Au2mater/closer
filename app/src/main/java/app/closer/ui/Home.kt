@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
@@ -20,7 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,10 +29,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -55,6 +55,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -154,15 +156,28 @@ fun HomeContent(
             }) {
                 val top = inner.calculateTopPadding()
                 val sides = LocalLayoutDirection.current.let { inner.calculateStartPadding(it) to inner.calculateEndPadding(it) }
-                val grid = rememberLazyGridState()
+                val list = rememberLazyListState()
                 val behind = with(LocalDensity.current) { (top + FIELD_GAP).toPx() }
-                val past by remember(behind) { derivedStateOf { grid.layoutInfo.visibleItemsInfo.let { all -> all.isNotEmpty() && all.none { it.index == 0 && it.offset.y + it.size.height > behind } } } }
+                val past by remember(behind) { derivedStateOf { list.layoutInfo.visibleItemsInfo.let { all -> all.isNotEmpty() && all.none { it.index == 0 && it.offset + it.size > behind } } } }
                 LightStatusBar(card != Card.Quiet && !past)
-                LazyVerticalGrid(GridCells.Adaptive(if (LocalDensity.current.fontScale > 1.15f) 120.dp else 84.dp), Modifier.fillMaxSize(), grid,
-                    contentPadding = PaddingValues(sides.first, 0.dp, sides.second, inner.calculateBottomPadding() + 96.dp)) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { Field(card, people.first().status.today, top, sides, onSettings, onOpen, act) { refresh.distanceFraction } }
-                    items(people.filter { it.person.id != card.state?.person?.id }, key = { it.person.id }) { Small(it, onOpen) }
-                    if (!ready) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Finish setup", onSetup) }
+                val others = people.filter { it.person.id != card.state?.person?.id }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val bottom = inner.calculateBottomPadding() + 96.dp
+                    val width = maxWidth - sides.first - sides.second
+                    // By how many there are in all, so nobody grows or shrinks when someone is invited.
+                    val face = faceFor(people.size).let { if (low()) minOf(it, 72.dp) else it }
+                    val least = maxOf(face + 12.dp, if (LocalDensity.current.fontScale > 1.15f) 120.dp else 84.dp)
+                    val fit = (width / least).toInt().coerceAtLeast(1)
+                    val columns = if (card == Card.Quiet && !low()) minOf(fit, columnsFor(others.size)) else fit
+                    val cell = minOf(width / columns, maxOf(face * 1.5f, least))
+                    LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(sides.first, 0.dp, sides.second, bottom), verticalArrangement = Gathered) {
+                        // With nobody else to show, the invitation has the room to itself.
+                        item { Field(card, people.first().status.today, top, sides, if (others.isEmpty()) maxHeight - bottom else 0.dp, onSettings, onOpen, act) { refresh.distanceFraction } }
+                        items(rows(others, columns)) { row ->
+                            Row(Modifier.fillMaxWidth(), Arrangement.Center) { row.forEach { key(it.person.id) { Small(it, face, Modifier.width(cell), onOpen) } } }
+                        }
+                        if (!ready) item { Quiet("Finish setup", onSetup) }
+                    }
                 }
                 // Faces do not run into the clock.
                 if (past) Box(Modifier.fillMaxWidth().height(top).background(MaterialTheme.colorScheme.surface))
@@ -173,11 +188,36 @@ fun HomeContent(
 
 @Composable
 private fun Quiet(text: String, onClick: () -> Unit) =
-    Row { TextButton(onClick, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(text) } }
+    Row(Modifier.fillMaxWidth(), Arrangement.Center) { TextButton(onClick, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(text) } }
+
+/** Few people get larger faces, so one or two do not look like the start of a list. Everyone's is the same size. */
+private fun faceFor(count: Int) = when (count) { 1 -> 168.dp; 2 -> 136.dp; 3 -> 124.dp; 4 -> 104.dp; 5, 6 -> 92.dp; in 7..9 -> 84.dp; in 10..12 -> 72.dp; else -> 64.dp }
+
+/** At most this many side by side on a quiet day, so a few people form a group instead of a line. */
+private fun columnsFor(count: Int) = when (count) { 0, 1 -> 1; in 2..4 -> 2; in 5..9 -> 3; else -> Int.MAX_VALUE }
+
+/** Full rows, except that the last two share what is left, so nobody ends up alone below a crowd. */
+internal fun <T> rows(all: List<T>, columns: Int): List<List<T>> {
+    val left = all.size % columns
+    if (left == 0 || all.size < columns) return all.chunked(columns)
+    val shared = columns + left
+    val (full, rest) = all.take(all.size - shared) to all.takeLast(shared)
+    return full.chunked(columns) + rest.chunked((shared + 1) / 2)
+}
+
+/** The field stays at the top; whoever is below it rests in the middle of the room left. Only matters while it all fits. */
+private object Gathered : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        if (sizes.isEmpty()) return
+        outPositions[0] = 0
+        var y = sizes[0] + ((totalSize - sizes.sum()) / 2).coerceAtLeast(0)
+        for (i in 1 until sizes.size) { outPositions[i] = y; y += sizes[i] }
+    }
+}
 
 /** The top of the screen: aubergine with someone in it, or pale and small when there is nothing to do. */
 @Composable
-private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions, pull: () -> Float) {
+private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, height: Dp, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions, pull: () -> Float) {
     val colors = LocalField.current
     val busy = card != Card.Quiet
     val depth by animateDpAsState(if (busy && card !is Card.Closing) 16.dp else 5.dp, tween(300), label = "field depth")
@@ -203,7 +243,7 @@ private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, on
             edge.close()
             drawPath(edge, ground)
         }.padding(sides.first, top, sides.second, FIELD_GAP)) {
-            Column(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().animateContentSize().heightIn(min = (height - top - FIELD_GAP).coerceAtLeast(0.dp)).padding(horizontal = 24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 when (card) {
                     is Card.Closing -> {
                         // Seen, not said: the ring closes, and that is all.
@@ -334,15 +374,16 @@ private fun LightStatusBar(on: Boolean) {
 }
 
 @Composable
-private fun Small(state: PersonState, onOpen: (Long) -> Unit) {
+private fun Small(state: PersonState, face: Dp, modifier: Modifier, onOpen: (Long) -> Unit) {
     val c = MaterialTheme.colorScheme
     val note = state.note()
-    Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpen(state.person.id) }.semantics(mergeDescendants = true) { contentDescription = state.spoken() }
+    val type = MaterialTheme.typography
+    Column(modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpen(state.person.id) }.semantics(mergeDescendants = true) { contentDescription = state.spoken() }
         .padding(horizontal = 4.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        RingAvatar(state, 64.dp)
-        Text(state.person.name, Modifier.padding(top = 6.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium,
+        RingAvatar(state, face)
+        Text(state.person.name, Modifier.padding(top = if (face > 100.dp) 12.dp else 6.dp).clearAndSetSemantics {}, style = if (face > 150.dp) type.titleLarge else if (face > 100.dp) type.titleMedium else type.labelLarge, fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (note != null) Text(note, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+        if (note != null) Text(note, Modifier.clearAndSetSemantics {}, style = if (face > 100.dp) type.bodyMedium else type.bodySmall, textAlign = TextAlign.Center,
             color = if (state.toConfirm != null || state.near?.date == state.status.today) c.primary else c.onSurfaceVariant)
     }
 }

@@ -1,5 +1,6 @@
 package app.closer.ui
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +61,8 @@ fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier, onFi
     val track = if (onField) field.ink.copy(alpha = 0.18f) else c.surfaceContainerHighest
     val honey = if (onField) field.ring else c.tertiary
     val ring = state.ring()
-    val stroke = if (size > 100.dp) 7.dp else 3.5.dp
+    // From 3.5 on a small face to 7 on the largest.
+    val stroke = 1.5.dp + size / 32
     Box(modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val sweep = if (ring == Ring.CLOSED) OPEN_SWEEP + (360f - OPEN_SWEEP) * closed() else OPEN_SWEEP
@@ -81,7 +84,7 @@ fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier, onFi
 @Composable
 private fun Face(state: PersonState, size: Dp, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
-    val photo by rememberPhoto(state.person.photoUri)
+    val photo by rememberPhoto(state.person.photoUri, with(LocalDensity.current) { size.roundToPx() })
     val shape = modifier.size(size).clip(CircleShape)
     photo?.let { Image(it, null, shape, contentScale = ContentScale.Crop) }
         ?: Box(shape.background(c.secondaryContainer), contentAlignment = Alignment.Center) {
@@ -98,11 +101,21 @@ private val photos = object : LruCache<String, ImageBitmap>(16_000_000) {
     override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
 }
 
+/** No larger than needed for a face [px] wide, so photos of many people fit in memory. */
+internal fun photo(bytes: ByteArray, px: Int): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    options.inSampleSize = (minOf(options.outWidth, options.outHeight) / px.coerceAtLeast(1)).coerceAtLeast(1).takeHighestOneBit()
+    options.inJustDecodeBounds = false
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+/** Shows the size seen last until the one needed here is read. */
 @Composable
-private fun rememberPhoto(uri: String?) = LocalContext.current.contentResolver.let { cr ->
-    produceState(uri?.let(photos::get), uri) {
+private fun rememberPhoto(uri: String?, px: Int) = LocalContext.current.contentResolver.let { cr ->
+    produceState(uri?.let(photos::get), uri, px) {
         value = if (uri == null) null else withContext(Dispatchers.IO) {
-            try { cr.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }?.also { photos.put(uri, it) } }
+            try { cr.openInputStream(Uri.parse(uri))?.use { photo(it.readBytes(), px)?.asImageBitmap() }?.also { photos.put(uri, it) } }
             catch (e: IOException) { null } catch (e: SecurityException) { null }
         }
     }
