@@ -16,6 +16,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import app.closer.ui.MainViewModel
+import app.closer.ui.dailyReflection
+import java.util.TimeZone
 import app.closer.domain.*
 import app.closer.notify.EXTRA_PERSON
 import app.closer.work.DailyCheck
@@ -340,6 +342,28 @@ class HolidaysTest : LaunchTest() {
             rule.onNodeWithContentDescription("Settings").performClick()
             for (step in listOf("Holidays", "Christmas", "Mum")) { waitFor(hasText(step)); rule.onNodeWithText(step).performClick(); rule.waitForIdle() }
             eventually { runBlocking { dao.person(id)!!.greetedOn == setOf(Holiday.CHRISTMAS) } }
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class QuietDayTest : LaunchTest() {
+    @Test fun dateChangesWhileHomeStaysOpen() {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("GMT-12:00"))
+            val today = app.repository.today()
+            runBlocking { app.repository.dao.add(Person(name = "Mum", paused = true, created = today.toEpochDay()), emptyList()) }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitFor(hasText(dailyReflection(today)))
+                TimeZone.setDefault(TimeZone.getTimeZone("GMT+14:00"))
+                app.sendBroadcast(Intent(Intent.ACTION_TIMEZONE_CHANGED))
+                val next = app.repository.today()
+                check(next > today)
+                waitFor(hasText(dailyReflection(next)))
+            }
+        } finally {
+            TimeZone.setDefault(original)
         }
     }
 }
