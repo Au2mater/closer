@@ -1086,12 +1086,12 @@ class RepositoryTest {
         assertNull(g()!!.status.daysSince)
         repo.log(listOf(mum, emil), Kind.MEET, repo.today())
         assertEquals(0, g()!!.status.daysSince)
-        dao.deleteForAll(g()!!.events.single().sourceKey)
+        dao.deleteFor(g()!!.events.single().sourceKey, g()!!.own)
         repo.log(listOf(mum), Kind.CALL, repo.today())
         assertNull(g()!!.status.daysSince)
         repo.log(listOf(mum, emil), Kind.CALL, repo.today())
         assertEquals(0, g()!!.status.daysSince)
-        dao.deleteForAll(g()!!.events.single().sourceKey)
+        dao.deleteFor(g()!!.events.single().sourceKey, g()!!.own)
         assertEquals(0, events(emil).size)
 
         val text = repo.export()
@@ -1326,6 +1326,13 @@ class RepositoryTest {
     @Test fun updatingLeavesMeetingUpAsItWas() = runBlocking {
         val old = old(9, "INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created) VALUES (7, 1, 'k1', 'Mum', 'MAX', 21, 'VISITS', 1, 0)")
         assertEquals(false to Counts.VISITS, old.dao().person(7)!!.let { it.afar to it.counts })
+        old.close()
+    }
+
+    /** Until version 0.34 everyone was reached directly. */
+    @Test fun updatingLeavesEveryoneReachedDirectly() = runBlocking {
+        val old = old(10, "INSERT INTO person (id, contactId, lookupKey, name, goalMode, goalDays, counts, countIncoming, created) VALUES (7, 1, 'k1', 'Mum', 'MAX', 21, 'ANY', 1, 0)")
+        old.dao().person(7)!!.let { assertNull(it.via); assertNull(it.birthday); assertFalse(it.through); assertEquals(21, it.goalDays) }
         old.close()
     }
 

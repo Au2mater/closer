@@ -36,7 +36,7 @@ private val chatEntry = mapOf(
 data class ChatWith(val id: Long, val contactId: Long, val lookupKey: String, val phone: String?, val channel: Channel?)
 
 /** For a group, whoever of them was in touch last. The app is the one last written in. */
-val PersonState.chat get() = lead.let { l ->
+val PersonState.chat get() = reach.let { l ->
     ChatWith(l.person.id, l.person.contactId, l.person.lookupKey, l.phone, l.events.firstOrNull { it.kind == Kind.TEXT && it.channel != Channel.ANY }?.let { if (it.source == Event.BEEPER) Channel.BEEPER else it.channel })
 }
 
@@ -86,7 +86,7 @@ class MessageActivity : Activity() {
         }
         val to = ChatWith(intent.getLongExtra(ID, 0), intent.getLongExtra(CONTACT, 0), intent.getStringExtra(LOOKUP).orEmpty(), intent.getStringExtra(PHONE), intent.getStringExtra(CHANNEL)?.let(Channel::valueOf))
         Reminders(app).cancelAbout(about)
-        if (openFirst(this, to.ways(this))) app.scope.launch { app.repository.messaging(to.id); greeted() }
+        if (openFirst(this, to.ways(this))) app.scope.launch { app.repository.messaging(to.id); greeted(); app.repository.askedVia(about) }
         finish()
     }
 

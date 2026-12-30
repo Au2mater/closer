@@ -1,0 +1,80 @@
+package app.closer.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import app.closer.domain.PersonState
+
+/** Behind the plus button. */
+@Composable
+fun AddDialog(onContact: () -> Unit, onThrough: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Who do you want to stay close to?") },
+    text = {
+        Column {
+            FilledTonalButton(onContact, Modifier.fillMaxWidth()) { Text("Someone in my contacts") }
+            FilledTonalButton(onThrough, Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Someone without a phone")
+                    Text("A child, for example", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    },
+    confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
+)
+
+/** People who are in no address book: what they are called, and who to ask about seeing them. Not their age, nor how they are related. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThroughContent(
+    /** Who can be chosen, by name. */ people: List<PersonState>, /** Picked from the contacts, not here yet. */ picked: String?,
+    onPick: () -> Unit, onUnpick: () -> Unit, onBack: () -> Unit, /** With 0 for nobody, or for whoever was picked. */ onDone: (List<String>, Long) -> Unit,
+) {
+    var names by rememberSaveable { mutableStateOf(listOf("")) }
+    var via by rememberSaveable { mutableStateOf(0L) }
+    Scaffold(topBar = { TopAppBar(title = { Text("Someone without a phone") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
+        Column(Modifier.padding(inner).consumeWindowInsets(inner).imePadding().verticalScroll(rememberScrollState())) {
+            names.forEachIndexed { i, name ->
+                OutlinedTextField(name, { names = names.toMutableList().apply { set(i, it) } }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), singleLine = true,
+                    label = { Text("Name") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+            }
+            // Brothers and sisters, usually. They share a row.
+            TextButton({ names = names + "" }, Modifier.padding(horizontal = 12.dp), enabled = names.none { it.isBlank() }) { Text("Add another name") }
+            Text("Who do you reach them through?", Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                if (picked != null) Choice(picked, true) {}
+                for (p in people) Choice(p.person.name, picked == null && p.person.id == via) { onUnpick(); via = p.person.id }
+            }
+            TextButton(onPick, Modifier.padding(horizontal = 12.dp)) { Text("Someone else") }
+            Button({ onDone(names.map { it.trim() }.filter { it.isNotEmpty() }, if (picked == null) via else 0) }, Modifier.align(Alignment.CenterHorizontally).padding(24.dp),
+                enabled = names.any { it.isNotBlank() } && (via != 0L || picked != null)) { Text("Next") }
+        }
+    }
+}

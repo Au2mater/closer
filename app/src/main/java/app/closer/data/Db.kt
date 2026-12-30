@@ -38,11 +38,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class, Membership::class],
-    version = 10,
+    version = 11,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class), AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7, spec = NoAverageGoals::class), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
-        AutoMigration(from = 9, to = 10)],
+        AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): CloserDao
@@ -80,6 +80,9 @@ abstract class CloserDao {
     abstract suspend fun setPaused(id: Long, paused: Boolean)
     @Query("UPDATE person SET snoozeUntil = :day WHERE id = :id")
     abstract suspend fun setSnooze(id: Long, day: Long?)
+    /** Whoever was reached through this person is from now on reached through another, or through nobody. */
+    @Query("UPDATE person SET via = :to WHERE via = :from")
+    abstract suspend fun setVia(from: Long, to: Long)
     @Query("DELETE FROM person WHERE id = :id")
     abstract suspend fun deletePerson(id: Long)
 
@@ -145,7 +148,9 @@ abstract class CloserDao {
         if (members.any { it.personId == personId }) return
         join(groupId, personId, now, today)
         if (person(personId)?.afar == true) edit(groupId) { copy(afar = true) }
-        if (members.size == 2) edit(groupId) { copy(oneForAll = false) }
+        // Brothers and sisters without a phone are seen together however many they are.
+        val through = (members.map { it.personId } + personId).all { person(it)?.through == true }
+        if (members.size == 2 && !through) edit(groupId) { copy(oneForAll = false) }
     }
 
     /** Someone's own Everyday stays: it is a promise not to store anything, and only the user takes it back. */
@@ -175,6 +180,7 @@ abstract class CloserDao {
             val members = all.filter { it.groupId == g }
             if (members.size <= 2) release(g, members.filter { it.personId != id }, today)
         }
+        setVia(id, 0)
         deletePerson(id)
         if (far) for (m in all) if (m.personId == id) nearAgain(m.groupId)
         dissolveSmallGroups()
@@ -215,8 +221,9 @@ abstract class CloserDao {
 
     @Query("UPDATE person SET seenUntil = :day WHERE id IN (:ids)")
     abstract suspend fun setSeenUntil(ids: List<Long>, day: Long)
-    @Query("DELETE FROM event WHERE source = 'manual' AND sourceKey = :key")
-    abstract suspend fun deleteForAll(key: String)
+    /** Only for these: someone else who was there too keeps it. */
+    @Query("DELETE FROM event WHERE source = 'manual' AND sourceKey = :key AND personId IN (:people)")
+    abstract suspend fun deleteFor(key: String, people: Collection<Long>)
 
     // Identities
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(i: Identity): Long
@@ -418,8 +425,11 @@ abstract class CloserDao {
                 moveEvents(extra.id, order.first().id)
                 moveNames(extra.id, order.first().id)
                 if (listed) edit(order.first().id) { copy(solo = true) }
-                edit(order.first().id) { copy(climb = climb && extra.climb, afar = afar || extra.afar).greetAlso(extra.holidays) }
+                edit(order.first().id) { copy(climb = climb && extra.climb, afar = afar || extra.afar,
+                    // With a phone on either card they can be reached there.
+                    via = if (extra.through) via else null, birthday = birthday ?: extra.birthday).greetAlso(extra.holidays) }
                 for (s in settings("calendar.%")) if (s.key.endsWith(".${extra.id}")) put(s.copy(key = s.key.removeSuffix("${extra.id}") + order.first().id))
+                setVia(extra.id, order.first().id)
                 moveMemberships(extra.id, order.first().id)
                 deletePerson(extra.id)
             }

@@ -44,6 +44,14 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Together with.** People who come as a couple, a family or a circle get one row and one goal. *One of them is enough* suits couples and families; without it, only what you log for at least two of them together counts, such as a dinner or a group call, or a message you send to a small group chat with them. Everyone keeps their own history, and can also have a goal of their own.
 
+**Someone without a phone.** For children in the family, and anyone else you reach through someone else. *+ > Someone without a phone* asks for their names and whom you reach them through, usually a parent. It never asks for age or how you are related. Brothers and sisters added at once share a row.
+- The goal starts at *See each other, every 3 months*. Being in touch with the parent does not close their ring. Nor does talking with them or sending something, unless you turn on *Stay close from afar*.
+- *Plan* comes first and *Message Sara* second. Tapping the second rests the invitation as *Not today* does, since the rest is up to Sara. It is noted for her only.
+- *Been in touch* has *We met*, *We did something, just us*, *We talked* and *I sent something*. *Sara too* notes the first or the third for her as well; on her page it is the other way round. It is off until you tap it. It is not there for someone you see every day, or who is here only to pass things on.
+- The one next step is *Maybe something, just you and them?*, after three visits or more within a year, the first at least two months ago. Not if you did so in the past year, and never from afar.
+- Under *Edit*, tap a name to add a birthday, as a day and a month, or once they have a phone: *Emil has a phone now* links their contact, keeps the history, and from then on they are like anyone else. *Reach them through* changes whom to ask. It is also there for a contact without a number.
+- Someone picked from the contacts only to reach them through gets no goal, so Closer never reminds you of them.
+
 **See every day.** For people at home or at work: no days, no goal, and no new calls or messages stored. What was there is hidden and can be deleted. An optional invitation suggests making time for them. Setting a goal again starts from that day, and reads what the phone's own log still has.
 
 **Calendar.** Closer reads the calendar store that Samsung Calendar, Google Calendar and others share on the phone, so it needs no sign-in. It never writes to it.
@@ -54,7 +62,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 - Entries that name someone, or have them as a guest, are found by themselves. If one is wrong, tap it on their page while it is still ahead and choose *Not with* and their name; that covers every time it repeats. All-day entries and those with more than ten guests are not guessed at.
 - Titles are read when needed and never stored. Only your answers are, by event number, and they are not part of a backup.
 
-**Birthdays.** Birthdays, anniversaries and other dates on someone's contact card show on their page, and under their face from a week before. On the day there is one reminder, at 9:00 and instead of any other about them, also for people you see every day. *Birthday reminder* turns this off for one person: right after adding them, or later under *Edit*. Closer only reads these dates; add or change them in the phone's Contacts.
+**Birthdays.** Birthdays, anniversaries and other dates on someone's contact card show on their page, and under their face from a week before, or two for someone without a phone, since a parcel takes time. On the day there is one reminder, at 9:00 and instead of any other about them, also for people you see every day. *Birthday reminder* turns this off for one person: right after adding them, or later under *Edit*. Closer only reads these dates; add or change them in the phone's Contacts. For someone without a phone you can type a birthday in Closer. Going off to call or message the parent on the day is taken as the greeting.
 
 **Holidays.** Choose under *Edit > Holidays* on which holidays you want to greet someone, or under *Settings > Holidays* whom to greet on each; nothing is chosen from the start. On the day you are invited to say hello: a reminder at 9:00, one for everyone together if there are several, and the home screen goes through them one by one. *Not today* skips someone until the next time. For people you see every day, and circles where one is not enough, tapping *Message* or *Call* there is taken as the greeting, and nothing is noted about it. For people you keep together, it is chosen for them as one, and Mother's Day, Father's Day and Valentine's Day for each on their own page. When adding someone, the holidays you chose most for others can be tapped right away. The dates are worked out on the phone, for the country of the SIM card: Christmas is on the 24th in Denmark and on the 25th in Britain. Eid can be a day off from what is announced locally. Hanukkah is its first whole day, after the evening it begins. For any other day, add a date to the contact card.
 
@@ -115,7 +123,7 @@ GitHub can build it too: once a raised version is on `main`, or when *Actions > 
 
 `domain` goals, matching, wording (plain Kotlin) · `data` Room database, contacts, sources · `notify` chat notifications and reminders · `work` daily check · `ui` Compose screens
 
-How groups and everyday people were thought through: [plan](docs/PLAN-groups-and-everyday.md). The calendar is in `data/Calendar.kt` and `domain/Plans.kt`.
+How groups and everyday people were thought through: [plan](docs/PLAN-groups-and-everyday.md). And people without a phone: [plan](docs/PLAN-children.md). The calendar is in `data/Calendar.kt` and `domain/Plans.kt`.
 
 Font: Figtree, SIL Open Font License (`app/src/main/assets/figtree-license.txt`).
 

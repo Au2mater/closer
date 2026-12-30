@@ -12,6 +12,7 @@ import app.closer.domain.Agenda
 import app.closer.domain.CalendarChoice
 import app.closer.domain.Channel
 import app.closer.domain.Counts
+import app.closer.domain.GoalMode
 import app.closer.domain.historyStart
 import app.closer.domain.date
 import app.closer.domain.MAX_GOAL_DAYS
@@ -225,16 +226,46 @@ class Repository(
         Event(personId = it, kind = kind, channel = Channel.ANY, direction = Direction.UNKNOWN, time = time, source = Event.MANUAL, sourceKey = key) })
 
     /** Adds the picked contact, or finds it if already watched. Returns the person and whether they are new. */
-    suspend fun add(picked: Uri): Pair<Long, Boolean>? = withContext(io) {
+    suspend fun add(picked: Uri): Pair<Long, Boolean>? = add(picked) { this }
+    private suspend fun add(picked: Uri, change: Person.() -> Person): Pair<Long, Boolean>? = withContext(io) {
         val card = addressBook.read(picked) ?: return@withContext null
         changing.withLock {
             dao.people().firstOrNull { card.lookupKey.isNotEmpty() && it.person.lookupKey == card.lookupKey }?.let { return@withLock it.person.id to false }
             val id = dao.add(Person(contactId = card.contactId, lookupKey = card.lookupKey, name = card.name, photoUri = card.photoUri,
-                created = today().toEpochDay()), card.identities)
+                created = today().toEpochDay()).change(), card.identities)
             dates.update { it + (id to card.dates) }
             id to true
         }
     }
+    /** Someone to reach others through. New here, they get no goal: the user did not ask to be reminded of them. */
+    suspend fun addBetween(picked: Uri): Long? = add(picked) { copy(goalMode = GoalMode.NONE) }?.first
+    suspend fun nameOf(picked: Uri): String? = withContext(io) { addressBook.read(picked)?.name }
+
+    /** People without a phone of their own, by name. Several are a group from the start. Returns the row they got. */
+    suspend fun addThrough(names: List<String>, via: Long): Long = changing.withLock {
+        val today = today().toEpochDay()
+        val ids = names.map { dao.add(Person(name = it, via = via, goalDays = THROUGH_DAYS, counts = Counts.VISITS, created = today), emptyList()) }
+        if (ids.size == 1) return@withLock ids.single()
+        dao.group(ids[0], ids[1], today)!!.also { g -> for (id in ids.drop(2)) dao.addMember(g, id, today) }
+    }
+    /** From now on they are reached through [via], or directly if that is null. For someone reached directly until now, seeing each other becomes the goal. */
+    suspend fun reachThrough(id: Long, via: Long?) = changing.withLock {
+        val people = dao.memberships().filter { it.groupId == id }.map { it.personId }.ifEmpty { listOf(id) }
+        for (p in people) if (p != via) dao.edit(p) { if (through || via == null) copy(via = via) else copy(via = via, counts = Counts.VISITS, goalDays = THROUGH_DAYS, snoozeUntil = null, reminders = 0) }
+    }
+    /** They have a phone now: the contact takes the place of the typed name, and the rest stays. If they were added from Contacts meanwhile, the next sync makes them one. */
+    suspend fun phoneNow(id: Long, picked: Uri): Boolean = withContext(io) {
+        val card = addressBook.read(picked) ?: return@withContext false
+        changing.withLock {
+            val p = dao.person(id) ?: return@withLock false
+            dao.edit(id) { copy(via = null) }
+            dao.refresh(p.copy(contactId = card.contactId, lookupKey = card.lookupKey, name = card.name, photoUri = card.photoUri), card.identities)
+            dates.update { it + (id to card.dates) }
+            true
+        }
+    }
+    /** Asking the parent is an answer to an invitation: what comes next is up to them, so it is not asked again tomorrow. */
+    suspend fun askedVia(id: Long) { if (states().firstOrNull { it.person.id == id }?.person?.through == true) notToday(id) }
 
     suspend fun record(seen: List<Seen>) = withContext(io) { if (seen.isNotEmpty()) changing.withLock { if (!isOff(Event.NOTIFICATION)) dao.record(seen) } }
 
@@ -365,6 +396,8 @@ class Repository(
         catch (e: RuntimeException) { Log.w("Closer", "Could not read $what", e); Unit }
 
     companion object {
+        /** Often enough to know each other, and possible beside everything else in a family. Our judgement. */
+        const val THROUGH_DAYS = 90
         const val SKIPPED = "skipped."
         private const val DAY = 24 * 3600_000L
         private const val YEAR = 365 * DAY

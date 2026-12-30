@@ -77,6 +77,7 @@ import app.closer.domain.stretches
 import app.closer.domain.isHello
 import app.closer.domain.lastTime
 import app.closer.domain.explain
+import app.closer.domain.withVia
 import app.closer.domain.step
 import app.closer.domain.title
 import app.closer.domain.whereYouAre
@@ -105,6 +106,7 @@ fun PersonContent(
     onLog: (Kind, LocalDate, List<Long>) -> Unit, onDeleteEvent: (Event) -> Unit, onGoal: () -> Unit, onBack: () -> Unit,
     region: String = "", onEdit: (Person.() -> Person) -> Unit = {},
     onStay: () -> Unit = {}, onAfar: () -> Unit = {}, explainRing: Boolean = false,
+    /** Who may have been there as well. */ alongside: List<PersonState> = emptyList(), /** Went off to call. */ onCalled: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val s = state.status
@@ -115,8 +117,8 @@ fun PersonContent(
     /** One answer is enough: nothing else is suggested in its place while the page is open. */
     var answered by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Event?>(null) }
-    val lead = state.lead
-    val phone = lead.phone
+    val phone = state.reach.phone
+    val through = state.person.through
     val visits = state.person.counting == Counts.VISITS && !everyday
     // Wanting to is strongest on the day someone is added.
     val new = !everyday && !paused && state.person.goalMode != GoalMode.NONE && !state.person.isGroup && state.person.created == s.today.toEpochDay() && state.events.none { it.isHello && it.date(state.zone) == s.today }
@@ -144,12 +146,12 @@ fun PersonContent(
                         ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
-                    else AssistChip(onGoal, { Text(state.goalText() + if (state.person.apart && state.listed) " · from afar" else "") }, Modifier.padding(top = 4.dp))
+                    else AssistChip(onGoal, { Text(state.goalText() + if (state.person.apart && state.listed) " · from afar" else "" + state.via?.let { " · through ${it.person.name.substringBefore(' ')}" }.orEmpty()) }, Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(16.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(if (phone != null && chat != null && !paused) 16.dp else 24.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Always in the same place; only the colour says which one the goal is about.
                         if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }
-                        if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { open(context, callIntent(phone)) }
+                        if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { if (open(context, callIntent(phone))) onCalled() }
                         if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
                         Action(R.drawable.ic_check, if (everyday) "Made time" else "Been in touch") { logging = true }
                     }
@@ -162,14 +164,14 @@ fun PersonContent(
                     else if (state.planned != null) Unit
                     else if (warmUp != null) Suggestion("Hard to start?", "Saying hello to ${warmUp.name} first can make it easier.") { TextButton({ onOpen(warmUp.id) }) { Text("Go to ${warmUp.name}") } }
                     else if (goalTooTight(state.person, s)) Suggestion("Is ${every(state.person.goalDays)} too often?") { TextButton(onRelax) { Text("Try ${every(relaxedDays(state.person.goalDays))}") } }
-                    else if (step != null && !answered) Suggestion(step.title(), step.explain(state.person.apart)) {
+                    else if (step != null && !answered) Suggestion(step.title(through), state.explain(step)) {
                         if (step.kind == Kind.MEET) TextButton({ answered = true; onAfar() }) { Text("Not meeting up") }
                         else TextButton(onStay) { Text("Fine as it is") }
                         when (step.kind) {
                             Kind.TEXT -> if (chat != null) TextButton({ onMessage(chat) }) { Text(state.chatLabel()) }
                             Kind.CALL -> if (phone != null) TextButton({ open(context, callIntent(phone)) }) { Text(state.callLabel()) }
                             Kind.MEET -> TextButton(onPlan) { Text("Plan") }
-                            Kind.DO -> TextButton({ did = true }) { Text("I did") }
+                            Kind.DO -> if (through) TextButton(onPlan) { Text("Plan") } else TextButton({ did = true }) { Text("I did") }
                         }
                     }
                     Spacer(Modifier.height(28.dp))
@@ -198,7 +200,7 @@ fun PersonContent(
                 }
                 items(days, key = { "${it.date}" }) { d ->
                     val only = d.events.singleOrNull()
-                    Line(d.describe(), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ deleting = only }) else null) {
+                    Line(d.describe(through), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ deleting = only }) else null) {
                         Text(shortDate(d.date, s.today), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -243,7 +245,7 @@ fun PersonContent(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     // What the user noted can be deleted one by one; the rest is only counted.
-                    val rows = d.events.groupBy { Triple(it.describe(), state.details(listOf(it)), it.id.takeIf { _ -> it.source == Event.MANUAL }) }
+                    val rows = d.events.groupBy { Triple(it.describe(through), state.details(listOf(it)), it.id.takeIf { _ -> it.source == Event.MANUAL }) }
                     for ((row, same) in rows) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(row.first, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
@@ -262,7 +264,7 @@ fun PersonContent(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete this entry?") },
-            text = { Text("${e.describe()}, ${shortDate(e.date(state.zone), s.today)}") },
+            text = { Text("${e.describe(through)}, ${shortDate(e.date(state.zone), s.today)}") },
             confirmButton = { TextButton(onClick = { deleting = null; onDeleteEvent(e) }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
@@ -270,12 +272,14 @@ fun PersonContent(
     if (did) LogDialog(s.today, listOf(Kind.DO to "I did something for them"), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }) { kind, date, who ->
         did = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
     if (logging) LogDialog(s.today,
-        if (everyday) listOf(Kind.MEET to "We made time") else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote", Kind.DO to "I did something for them"),
-        state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
+        if (everyday) listOf(Kind.MEET to "We made time")
+        else if (through) listOf(Kind.MEET to "We met", Kind.DO to "We did something, just us", Kind.CALL to "We talked", Kind.TEXT to "I sent something")
+        else listOf(Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote", Kind.DO to "I did something for them"),
+        state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }, self = state.person.id, alongside = alongside) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
 
 /** Who, if not everyone, and through which app. */
-private fun PersonState.details(events: List<Event>) = (listOfNotNull(who(events)) + events.map { it.channel }.filter { it != Channel.PHONE }.map { it.label }.filter { it.isNotEmpty() }.distinct())
+private fun PersonState.details(events: List<Event>) = (listOfNotNull(who(events), withVia(events)) + events.map { it.channel }.filter { it != Channel.PHONE }.map { it.label }.filter { it.isNotEmpty() }.distinct())
     .joinToString(" · ").ifEmpty { null }
 
 /** Set apart from the rest of the page, and soft: something to consider, with its answers right there. */
@@ -318,11 +322,14 @@ private fun WhoWasThere(people: List<Person>, absent: List<Long>, modifier: Modi
 /** One tap on what happened is enough; the day is today unless changed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List<Person>, needed: Int, earliest: LocalDate?, entry: Entry?, onCalendar: (() -> Unit)?, onDismiss: () -> Unit, onLog: (Kind, LocalDate, List<Long>) -> Unit) {
+fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List<Person>, needed: Int, earliest: LocalDate?, entry: Entry?, onCalendar: (() -> Unit)?, onDismiss: () -> Unit,
+    self: Long = 0, /** Offered as "Sara too". Only for what is the same for both: a card to a child is no word to the mother. */ alongside: List<PersonState> = emptyList(), onLog: (Kind, LocalDate, List<Long>) -> Unit) {
     var day by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var absent by rememberSaveable { mutableStateOf(emptyList<Long>()) }
     val present = members.map { it.id } - absent.toSet()
+    var too by rememberSaveable { mutableStateOf(emptyList<Long>()) }
+    val all = if (too.isEmpty()) present else present.ifEmpty { listOf(self) } + alongside.filter { it.person.id in too }.flatMap { it.own }
     val date = LocalDate.ofEpochDay(day)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -330,8 +337,15 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (members.isNotEmpty()) WhoWasThere(members, absent) { absent = it }
+                if (alongside.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (o in alongside) (o.person.id in too).let { on ->
+                        FilterChip(on, { too = if (on) too - o.person.id else too + o.person.id }, { Text("${if (o.person.isGroup) o.person.name else o.person.name.substringBefore(' ')} too") },
+                            leadingIcon = if (on) ({ Glyph(R.drawable.ic_check, null, Modifier.size(18.dp)) }) else null)
+                    }
+                }
                 for ((kind, label) in choices)
-                    FilledTonalButton(onClick = { onLog(kind, date, present) }, Modifier.fillMaxWidth(), enabled = members.isEmpty() || present.size >= needed) { Text(label) }
+                    FilledTonalButton(onClick = { onLog(kind, date, all) }, Modifier.fillMaxWidth(),
+                        enabled = (members.isEmpty() || present.size >= needed) && (too.isEmpty() || kind == Kind.MEET || kind == Kind.CALL)) { Text(label) }
             }
         },
         confirmButton = { if (onCalendar != null) TextButton(onClick = onCalendar) { Text("From calendar") } },

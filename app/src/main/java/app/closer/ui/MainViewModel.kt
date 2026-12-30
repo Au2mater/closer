@@ -135,6 +135,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun nameOf(picked: Uri, then: (String) -> Unit) = run { repository.nameOf(picked)?.let(then) ?: unreadable() }
+    private fun unreadable() { message.value = "Could not read that contact." }
+    /** People without a phone, reached through [via], or through a contact who is not here yet. */
+    fun addThrough(names: List<String>, via: Long, picked: Uri?, then: (Long) -> Unit) = run {
+        val between = if (picked == null) via else repository.addBetween(picked)
+        if (between == null) unreadable() else { then(repository.addThrough(names, between)); if (picked != null) sync() }
+    }
+    fun reachThrough(id: Long, via: Long?) = run { repository.reachThrough(id, via); clearAnswered() }
+    fun reachThrough(id: Long, picked: Uri) = run { repository.addBetween(picked)?.let { repository.reachThrough(id, it); sync() } ?: unreadable() }
+    fun phoneNow(id: Long, picked: Uri) = run { if (repository.phoneNow(id, picked)) sync() else unreadable() }
+    /** The user went off to write to or call whoever is in between. */
+    fun askedVia(id: Long) = run { repository.greeting(id); repository.askedVia(id); clearAnswered() }
+
     /** Changes the person as stored now, not as last drawn. */
     fun edit(id: Long, change: Person.() -> Person) = run { dao.edit(id, change); clearAnswered() }
     fun pause(id: Long, paused: Boolean) = run { dao.setPaused(id, paused); clearAnswered() }
@@ -171,7 +184,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAbout(e: Entry, id: Long, with: Boolean) = run { repository.setAbout(e, id, with); clearAnswered() }
     fun useCalendar(id: Long, on: Boolean) = run { repository.useCalendar(id, on); clearAnswered() }
     fun creatingFor(id: Long, then: () -> Unit) = run { repository.creatingFor(id); then() }
-    fun deleteEvent(e: Event, forAll: Boolean) = run { if (forAll) dao.deleteForAll(e.sourceKey) else dao.deleteEvent(e.id) }
+    fun deleteEvent(e: Event, all: Collection<Long>) = run { if (all.size > 1) dao.deleteFor(e.sourceKey, all) else dao.deleteEvent(e.id) }
 
     /** Puts two together, or one more into a group. Hands over the group if that made a new one. */
     fun join(id: Long, other: Long, then: (Long) -> Unit) = run { joinNow(id, other, then) }

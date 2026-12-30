@@ -90,6 +90,7 @@ fun PersonState.step(): Step? {
     val since = historyStart(status.today)
     // Seen every day until lately, of which nothing was stored: what is known does not tell what is new to them.
     if ((person.seenUntil ?: 0) >= since.toEpochDay()) return null
+    if (person.through) return outing()
     // From afar there is no such rung, also after a visit: the next step goes by the others.
     val rungs = if (person.apart) ladder - Kind.MEET else ladder
     val start = inTouchSince() ?: return null
@@ -105,8 +106,18 @@ fun PersonState.step(): Step? {
     return step?.takeIf { it.kind != Kind.MEET || plans.isEmpty() }
 }
 
+/**
+ * For whoever is reached through others there is one step only: from seeing them with the family to something of their own.
+ * Offered after a few visits, and never again once it happened, since how far it goes is up to the child and the parents.
+ */
+private const val VISITS_BEFORE = 3
+private fun PersonState.outing(): Step? = days().let { days ->
+    val visits = days.on(Kind.MEET)
+    Step(Kind.DO, false).takeIf { !person.apart && plans.isEmpty() && days.on(Kind.DO).isEmpty() && visits.size >= VISITS_BEFORE && visits.max() >= SETTLE_DAYS }
+}
+
 /** On the person's page. */
-fun Step.title() = when (kind) {
+fun Step.title(through: Boolean = false) = if (through) "Maybe something, just you and them?" else when (kind) {
     Kind.TEXT -> "Maybe a hello in between?"
     Kind.CALL -> "Maybe a call?"
     Kind.MEET -> "Maybe meet up?"
@@ -123,9 +134,14 @@ fun Step.explain(afar: Boolean = false) = when (kind) {
     Kind.DO -> if (afar) "It could be a letter, a parcel, or something small you thought of." else "It could be a meal, a helping hand, or something small you thought of."
 }
 
-private fun rungName(kind: Kind) = when (kind) { Kind.TEXT -> "writing"; Kind.CALL -> "talking"; Kind.MEET -> "meeting up"; Kind.DO -> "doing something for them" }
+/** The parents know best whether it suits, so they are part of the suggestion. */
+fun PersonState.explain(step: Step) = if (!person.through) step.explain(person.apart)
+    else listOfNotNull(via?.let { "You could ask ${it.person.name.substringBefore(' ')}." }, "An hour or two is a fine start.").joinToString(" ")
+
+private fun rungName(kind: Kind, through: Boolean) = if (through) when (kind) { Kind.TEXT -> "sending something"; Kind.CALL -> "talking"; Kind.MEET -> "meeting up"; Kind.DO -> "doing something, just you and them" }
+    else when (kind) { Kind.TEXT -> "writing"; Kind.CALL -> "talking"; Kind.MEET -> "meeting up"; Kind.DO -> "doing something for them" }
 
 /** In words, highest rung first. What did not happen is not mentioned: it is no gap to fill. */
 fun PersonState.whereYouAre() = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }
-    .groupBy({ it.second }, { rungName(it.first) }).entries.joinToString(", ") { (often, names) ->
+    .groupBy({ it.second }, { rungName(it.first, person.through) }).entries.joinToString(", ") { (often, names) ->
         listOf(names.dropLast(1).joinToString(", "), names.last()).filter { it.isNotEmpty() }.joinToString(" and ") + " ${often.label}" }

@@ -1,6 +1,6 @@
 # Closer: privacy policy
 
-*For the Android app Closer (`io.github.au2mater.closer`). Last changed 29 December 2026. The same text is in the app, under Settings > Privacy policy.*
+*For the Android app Closer (`io.github.au2mater.closer`). Last changed 30 December 2026. The same text is in the app, under Settings > Privacy policy.*
 
 Closer helps you stay in touch with people you choose. Everything it reads stays on your phone. The app has no internet permission, so it cannot send anything to its developer or to anyone else. There are no accounts, no ads and no tracking.
 
@@ -22,7 +22,7 @@ Closer also uses the country of your SIM card, to work out the dates of holidays
 
 ## What Closer keeps
 
-On your phone, in the app's private storage: the people you added, how to recognise them, your goals and choices, and when and how you were in touch. Contact is kept for about a year. The names of people who wrote in a chat app and whom you have not added are kept too, so you can link them to someone. They are deleted about 90 days after they last wrote, unless you hid them in an earlier version.
+On your phone, in the app's private storage: the people you added, how to recognise them, your goals and choices, and when and how you were in touch. For people without a contact card you can type a name and a birthday, as a day and a month. These are kept in the same place, and in backups. Contact is kept for about a year. The names of people who wrote in a chat app and whom you have not added are kept too, so you can link them to someone. They are deleted about 90 days after they last wrote, unless you hid them in an earlier version.
 
 Nothing is shared or sold.
 

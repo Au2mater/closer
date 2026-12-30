@@ -25,6 +25,8 @@ data class PersonState(
     val occasions: List<Occasion> = emptyList(),
     /** Today's holiday is over for them or someone in the group: "Not today", or greeted where Closer does not look. Also once it is no longer chosen. */
     val greetingDone: Boolean = false,
+    /** The one through whom the user reaches them. */
+    val via: PersonState? = null,
     /** For a group: who was part of each moment. */
     private val present: Map<Pair<String, String>, Set<Long>> = emptyMap(),
 ) {
@@ -47,10 +49,26 @@ data class PersonState(
     /** Whom to call or write: for a group, whoever of them was in touch last. */
     val lead: PersonState get() = members.sortedWith(compareBy({ it.person.everyday }, { -(it.status.last?.time ?: 0) })).let { m -> m.firstOrNull { it.phone != null } ?: m.firstOrNull() } ?: this
 
+    /** Whom the buttons call or write. Not who is credited with it: that a parent was called does not mean that the child was. */
+    val reach: PersonState get() = if (person.through) via ?: this else lead
+
     /** Who took part, when that was not simply everyone. */
     fun who(events: List<Event>): String? = events.flatMap { present[it.moment].orEmpty() }.toSet().let { who -> members.filter { it.person.id in who } }
         .takeIf { it.isNotEmpty() && it.size < members.size }?.let { joinNames(it.map { m -> m.person.name }) }
 }
+
+/** Whether someone reached through others was with the one in between that time. */
+fun PersonState.withVia(events: List<Event>) = via?.takeIf { v -> v.events.any { a -> events.any { it.moment == a.moment } } }?.person?.name?.let { "With ${it.substringBefore(' ')}" }
+
+/**
+ * Who may have been there as well: for a child the parent, and for a parent the children. Offered, never assumed.
+ * Not someone seen every day, about whom nothing is stored, nor someone who is here only to reach others.
+ */
+fun PersonState.alongside(all: List<PersonState>): List<PersonState> = when {
+    person.everyday -> emptyList()
+    person.through -> all.filter { it.person.id == via?.person?.id && (!it.listed || it.person.goalMode != GoalMode.NONE) }
+    else -> all.filter { it.listed && it.person.through && it.via?.person?.id in own }
+}.filter { !it.person.everyday && it.members.none { m -> m.person.everyday } }
 
 /** The same call, message or meeting, whoever it is stored with. */
 private val Event.moment get() = source to sourceKey
@@ -86,28 +104,31 @@ fun states(all: List<Watched>, memberships: List<Membership>, events: List<Event
     fun label(g: Person, without: Long? = null) =
         g.name.ifBlank { joinNames(memberIds[g.id].orEmpty().filter { it != without }.mapNotNull { names[it] }.sortedBy { it.lowercase() }) }
 
-    val people = singles.map { w ->
+    val alone = singles.map { w ->
         val own = w.person
         val mine = groupIds[own.id].orEmpty().mapNotNull { groups[it]?.person }
         val viaGroup = mine.mapNotNull { it.everydaySince }.minOrNull().takeIf { own.everydaySince == null }
-        val alone = mine.isEmpty() || own.solo
+        val listed = mine.isEmpty() || own.solo
         // Without a row of their own they are as far away as the group, where that is said.
-        val shown = own.copy(everydaySince = own.everydaySince ?: viaGroup, afar = own.afar || !alone && mine.any { it.afar }, goalMode = if (alone) own.goalMode else GoalMode.NONE,
-            togetherDays = if (alone) own.togetherDays else 0)
+        val shown = own.copy(everydaySince = own.everydaySince ?: viaGroup, afar = own.afar || !listed && mine.any { it.afar }, goalMode = if (listed) own.goalMode else GoalMode.NONE,
+            togetherDays = if (listed) own.togetherDays else 0)
         val history = byPerson[own.id].orEmpty()
         PersonState(w.copy(person = shown), visible(shown, history, zone), status(shown, history, today, zone), zone,
             groups = mine.map { GroupRef(it.id, label(it, own.id)) }, everydayViaGroup = viaGroup != null)
     }
+    val between = alone.associateBy { it.person.id }
+    val people = alone.map { s -> s.person.via?.let { s.copy(via = between[it]) } ?: s }
     val byId = people.associateBy { it.person.id }
     return people + groups.values.map { w ->
         val members = memberIds[w.person.id].orEmpty().mapNotNull { byId[it] }.sortedBy { it.person.name.lowercase() }
-        val shown = w.person.copy(name = label(w.person))
+        val via = members.takeIf { all -> all.isNotEmpty() && all.all { it.person.through } }?.let { all -> all.firstNotNullOfOrNull { it.via } }
+        val shown = w.person.copy(name = label(w.person), via = if (members.isNotEmpty() && members.all { it.person.through }) via?.person?.id ?: 0 else null)
         // A meeting with others stays theirs too, even if one of them has become everyday since.
         val stored = members.flatMap { m -> if (m.person.everyday) byPerson[m.person.id].orEmpty().filter { it.kind covers Kind.MEET } else m.events }.groupBy { it.moment }
         val open = members.flatMap { it.events }.map { it.moment }.toSet()
         val moments = stored.filter { (moment, same) -> moment in open || same.size > 1 }
         val history = groupEvents(shown.oneForAll || shown.everyday, moments)
         PersonState(w.copy(person = shown), visible(shown, history, zone), status(shown, history, today, zone), zone,
-            members = members, present = moments.mapValues { (_, same) -> same.map { it.personId }.toSet() }, named = w.person.name.isNotBlank())
+            members = members, via = via, present = moments.mapValues { (_, same) -> same.map { it.personId }.toSet() }, named = w.person.name.isNotBlank())
     }
 }

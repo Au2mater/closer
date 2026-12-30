@@ -80,6 +80,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.text.style.LineBreak
 import app.closer.R
 import app.closer.domain.askedAbout
 import app.closer.domain.Card
@@ -198,9 +199,11 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                     }
                     is Card.Congratulate -> {
                         val holiday = card.occasion.holiday != null
+                        // Of a child, Closer cannot see it either.
+                        val unseen = holiday || card.occasion.person.through
                         Someone(card.state, card.occasion.headline() + if (holiday) "?" else "", null, onOpen) {
                             // For a group, whoever has the birthday.
-                            Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act, onOpen, greeting = card.occasion.person.id.takeIf { holiday })
+                            Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act, onOpen, greeting = card.occasion.person.id.takeIf { unseen })
                         }
                         // There can be others to greet, who should not have to wait behind this one.
                         if (holiday) NotToday(ink) { declined = true; act.skip(card.occasion, card.state.person.id) }
@@ -251,7 +254,7 @@ private fun Above() = Spacer(Modifier.height(if (low()) 12.dp else 40.dp))
 private fun Someone(state: PersonState, title: String, sub: String?, onOpen: (Long) -> Unit, buttons: @Composable FlowRowScope.() -> Unit) {
     Above()
     RingAvatar(state, faceSize(), Modifier.clip(CircleShape).clickable(onClickLabel = "Open", role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = state.spoken() }, onField = true)
-    Text(title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+    Text(title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center)
     if (sub != null) Text(sub, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
     FlowRow(Modifier.padding(top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), content = buttons)
 }
@@ -259,17 +262,19 @@ private fun Someone(state: PersonState, title: String, sub: String?, onOpen: (Lo
 /** Writing first and calling next to it, unless the goal asks for a call or a visit. A holiday greeting asks for neither; [greeting] is whom it is for. */
 @Composable
 private fun Hello(state: PersonState, act: HomeActions, onOpen: (Long) -> Unit, greeting: Long? = null, plan: Boolean = false) {
-    val opened = { if (greeting != null) act.greeting(greeting) }
+    // Asking the parent is an answer: the rest is up to them.
+    val opened = { if (greeting != null) act.greeting(greeting) else if (state.person.through) act.notToday(state.person.id) }
     val visit = state.person.counting == Counts.VISITS && greeting == null
     val writeFirst = state.writeFirst || greeting != null
     val chat = state.chat.takeIf { it.possible(LocalContext.current) }
-    val phone = state.lead.phone
+    val phone = state.reach.phone
+    val ask = visit && state.person.through && chat != null
     val ways = listOfNotNull(
         chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { writeFirst },
         ("Plan" to { act.plan(state.person.id) }).takeIf { visit },
         // What was suggested comes right after writing, instead of a third choice.
-        phone?.let { state.callLabel() to { act.call(it, opened) } }.takeIf { !plan || chat == null },
-        chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { !writeFirst && !visit },
+        phone?.let { state.callLabel() to { act.call(it, opened) } }.takeIf { !ask && (!plan || chat == null) },
+        chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { !writeFirst && (!visit || ask) },
         ("Plan" to { act.plan(state.person.id) }).takeIf { plan && !visit },
     ).ifEmpty { listOf(if (state.person.apart) "Been in touch" to { onOpen(state.person.id) } else "Plan" to { act.plan(state.person.id) }) }
     ways.forEachIndexed { i, (label, go) -> if (i == 0) Strong(label, go) else Soft(label, go) }

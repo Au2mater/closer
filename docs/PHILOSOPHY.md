@@ -108,6 +108,12 @@ All of this is association. People who are well also find it easier to keep frie
 
 **Two ways to misread it.** That a tie on a low rung is a failure: a yearly message can be all that both want. And that kindness has to be earned in order: when someone needs help, help.
 
+#### Children, and others without a phone
+
+Nothing we read is about uncles, aunts or grandparents and an app, so this is our own judgement, not a finding. The research above is about adults who can write back.
+
+We took the one principle that should still hold, to start with the smallest thing that reaches someone, and asked what that is for a child. It is not a message. So the rungs stay, with other words, and the goal starts at seeing each other. What sets these people apart is not their age but that you reach them through someone else, so that is all the app asks. It suggests time of your own once there have been a few visits, says *You could ask* the parent, and does not count how far you got.
+
 ## Where an app like this can do harm
 
 - **Counting can spoil things.** Measuring enjoyable activities made people do more and enjoy them less [17, *summary*; not tested on friendship].

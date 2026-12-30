@@ -23,6 +23,8 @@ data class Occasion(val person: Person, val label: String, val named: Boolean, v
 val Holiday.key get() = "holiday.$name"
 
 private const val NEAR_DAYS = 7L
+/** For whoever is reached through others there is usually a gift to find, or a day to agree on. */
+private const val NEAR_DAYS_THROUGH = 14L
 private val written = Regex("""(?:\d{4}|-)-?(\d\d)-?(\d\d)(?:[T ].*)?""")
 
 /** Contact cards hold 1980-03-14, or --03-14 without a year. Anything else is not guessed at. */
@@ -30,9 +32,13 @@ fun yearlyDay(text: String): MonthDay? = written.matchEntire(text.trim())?.destr
     try { MonthDay.of(month.toInt(), day.toInt()) } catch (_: DateTimeException) { null }
 }
 
+/** What the contact card says, and the birthday typed here unless the card has one. */
+private fun Person.dates(card: List<YearlyDate>) = card + listOfNotNull(birthday?.let(::yearlyDay)?.takeIf { card.none { it.label == BIRTHDAY } }?.let { YearlyDate(BIRTHDAY, it) })
+const val BIRTHDAY = "Birthday"
+
 /** [skipped] are those for whom a holiday today is done, greeted or not. */
 fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>, today: LocalDate, region: String = "", skipped: Set<Long> = emptySet()): List<PersonState> {
-    if (skipped.isEmpty() && dates.values.all { it.isEmpty() } && states.all { it.person.holidays.isEmpty() }) return states
+    if (skipped.isEmpty() && dates.values.all { it.isEmpty() } && states.all { it.person.holidays.isEmpty() && it.person.birthday == null }) return states
     val byId = states.associateBy { it.person.id }
     val paused = states.filter { it.person.paused }.map { it.person.id }.toSet()
     /** Birthdays first: they are about this person alone. */
@@ -40,7 +46,9 @@ fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>,
     val own = states.associate { s ->
         val p = s.person
         val active = p.id !in paused && (s.listed || s.groups.any { it.id !in paused })
-        val birthdays = if (p.isGroup) emptyList() else dates[p.id].orEmpty().map { Occasion(p, it.label, it.named, it.next(today), p.remindDates && active) }
+        val birthdays = if (p.isGroup) emptyList() else p.dates(dates[p.id].orEmpty()).map { d -> d.next(today).let { date ->
+            // Of a call to the parent Closer cannot tell that it was for the child, so going off to call is enough.
+            Occasion(p, d.label, d.named, date, p.remindDates && active && !(p.through && date == today && p.id in skipped)) } }
         val holidays = p.greetedOn.map { h ->
             val date = h.next(today, region)
             // Greeted together is greeted, unless that is paused.
@@ -62,13 +70,13 @@ private fun PersonState.open(o: Occasion) = o.date == status.today && (members.f
  * Whether a hello to them would go unseen: nothing is stored about someone seen every day, also when they are the one to reach a group by, and one of a circle is not
  * enough for its goal. For a holiday it is, so there it counts that the user went off to write or call.
  */
-fun PersonState.greetedUnseen(o: Occasion) = o.holiday != null && (members.firstOrNull { it.person.id == o.person.id } ?: this).let { it.lead.person.everyday || it.needed > 1 }
+fun PersonState.greetedUnseen(o: Occasion) = (members.firstOrNull { it.person.id == o.person.id } ?: this).let { it.person.through || o.holiday != null && (it.lead.person.everyday || it.needed > 1) }
 
 /**
  * Close enough to mention in the list. A holiday only on the day, or everyone would have the same line for a week.
  * In a group there can be several today: then the first who is still to be greeted.
  */
-val PersonState.near: Occasion? get() = occasions.filter { it.remind && !person.paused && it.date <= status.today.plusDays(if (it.holiday != null) 0 else NEAR_DAYS) }
+val PersonState.near: Occasion? get() = occasions.filter { it.remind && !person.paused && it.date <= status.today.plusDays(if (it.holiday != null) 0 else if (it.person.through) NEAR_DAYS_THROUGH else NEAR_DAYS) }
     .let { all -> all.firstOrNull { open(it) } ?: all.firstOrNull() }
 
 /** For their page: of the holidays only the next one, and for a group only whoever is next, so that it stays short. */

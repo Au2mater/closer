@@ -29,6 +29,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.closer.domain.Holiday
+import app.closer.domain.alongside
 import app.closer.domain.greetOn
 import app.closer.domain.usualHolidays
 import app.closer.domain.warmUp
@@ -45,6 +46,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object CalendarsScreen : NavKey
 @Serializable data object HolidaysScreen : NavKey
 @Serializable data class HolidayScreen(val holiday: Holiday) : NavKey
+/** For people without a phone. */
+@Serializable data object ThroughScreen : NavKey
 @Serializable data class GoalScreen(val id: Long, val isNew: Boolean) : NavKey
 
 @Composable
@@ -68,11 +71,21 @@ fun Closer(model: MainViewModel) {
 
     /** While choosing a contact: whom they come with, or null when simply adding someone. */
     var joining by rememberSaveable { mutableStateOf<Long?>(null) }
+    /** While choosing a contact for something else: through whom to reach this person, 0 if they are still to be added, or whose phone it is. */
+    var between by rememberSaveable { mutableStateOf<Long?>(null) }
+    var phoneOf by rememberSaveable { mutableStateOf<Long?>(null) }
+    /** Through whom to reach someone still to be added, as picked: the contact and its name. */
+    var picked by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     fun showGroup(id: Long) { stack.removeAll { it is GoalScreen || it is PersonScreen }; stack.add(PersonScreen(id)); stack.add(GoalScreen(id, false)) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
         val with = joining
-        joining = null
-        if (uri != null && with != null) model.join(with, uri, ::showGroup)
+        val via = between
+        val phone = phoneOf
+        joining = null; between = null; phoneOf = null
+        if (via != null) uri?.let { if (via == 0L) model.nameOf(it) { name -> picked = "$it" to name } else model.reachThrough(via, it) }
+        else if (phone != null) uri?.let { model.phoneNow(phone, it) }
+        else if (uri != null && with != null) model.join(with, uri, ::showGroup)
         else if (uri != null) model.add(uri) { id, isNew ->
             // After the goal comes their page, to say hello from right away.
             stack.add(PersonScreen(id))
@@ -82,7 +95,7 @@ fun Closer(model: MainViewModel) {
 
     // Reading the picked contact needs access, which can have been withdrawn.
     val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) pick.launch(null) else { joining = null; stack.add(Setup) }
+        if (allowed) pick.launch(null) else { joining = null; between = null; phoneOf = null; stack.add(Setup) }
     }
     fun pickContact() { if (context.has(READ_CONTACTS)) pick.launch(null) else askContacts.launch(READ_CONTACTS) }
 
@@ -91,7 +104,7 @@ fun Closer(model: MainViewModel) {
             NavDisplay(stack, onBack = ::back, entryProvider = entryProvider {
                 entry<Home> {
                     val setup = rememberSetup()
-                    HomeContent(people?.filter { it.listed }, model.card.collectAsStateWithLifecycle().value, setup.essentialsDone(off), setup.contacts, onAdd = ::pickContact, onOpen = { stack.add(PersonScreen(it)) },
+                    HomeContent(people?.filter { it.listed }, model.card.collectAsStateWithLifecycle().value, setup.essentialsDone(off), setup.contacts, onAdd = { adding = true }, onOpen = { stack.add(PersonScreen(it)) },
                         onSetup = { stack.add(Setup) }, onSettings = { stack.add(Settings) },
                         updating = model.updating.collectAsStateWithLifecycle().value, onUpdate = model::update,
                         act = HomeActions(message = { to, then -> model.messaging(to, then) { ways -> openFirst(context, ways) } }, call = { phone, then -> if (open(context, callIntent(phone))) then() },
@@ -104,14 +117,20 @@ fun Closer(model: MainViewModel) {
                 entry<HolidaysScreen> { HolidaysContent(people.orEmpty(), model.day, model.region, onOpen = { stack.add(HolidayScreen(it)) }, onBack = ::back) }
                 // Waits for the people, since who is in the list is settled when it opens.
                 entry<HolidayScreen> { key -> people?.let { all -> HolidayContent(key.holiday, all, onGreet = { id, on -> model.edit(id) { greetOn(key.holiday, on) } }, onBack = ::back) } ?: Gone(::back) }
+                entry<ThroughScreen> {
+                    ThroughContent(people.orEmpty().filter { !it.person.isGroup && !it.person.through }, picked?.second, onPick = { between = 0; pickContact() }, onUnpick = { picked = null }, onBack = ::back) { names, via ->
+                        model.addThrough(names, via, picked?.first?.let(android.net.Uri::parse)) { id -> back(); stack.add(PersonScreen(id)); stack.add(GoalScreen(id, true)) }
+                    }
+                }
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        PersonContent(p, onMessage = { model.messaging(it) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
+                        PersonContent(p, onMessage = { model.messaging(it, { if (p.person.through) model.askedVia(key.id) }) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
                             onAnswer = { plan, who, kind -> model.answer(plan, key.id, who, kind) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
-                            onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.person.isGroup) },
+                            onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.own) },
                             onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back, region = model.region, onEdit = { model.edit(key.id, it) },
                             onStay = { model.edit(key.id) { copy(climb = false) } }, onAfar = { model.edit(key.id) { copy(afar = true) } },
+                            alongside = p.alongside(people.orEmpty()), onCalled = { if (p.person.through) model.askedVia(key.id) },
                             // Once, with the first person of all.
                             explainRing = people?.size == 1 && !p.person.everyday && !p.person.paused && p.person.created == p.status.today.toEpochDay())
                     } ?: Gone(::back)
@@ -136,6 +155,7 @@ fun Closer(model: MainViewModel) {
                             deleteHistory = { model.deleteHistory(key.id) }, link = { model.link(it, key.id) }, unlink = model::unlink,
                             join = { model.join(key.id, it, ::showGroup) }, joinNew = { joining = key.id; pickContact() },
                             leave = { model.leave(key.id, it) }, open = { stack.add(PersonScreen(it)) },
+                            via = { model.reachThrough(key.id, it) }, viaNew = { between = key.id; pickContact() }, editOne = model::edit, phoneNow = { phoneOf = it; pickContact() },
                             remove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) }, back = ::back),
                             region = model.region, usual = usualHolidays(people.orEmpty().map { it.person }.filter { it.id != key.id }))
                     } ?: Gone(::back)
@@ -145,6 +165,7 @@ fun Closer(model: MainViewModel) {
             hello?.let { h -> people?.firstOrNull { it.person.id == h.id }?.takeIf { p -> p.events.none { it.time >= h.at } }?.let { p ->
                 HelloDialog(p.person.name) { yes -> model.saidHello(h, yes) }
             } }
+            if (adding) AddDialog(onContact = { adding = false; pickContact() }, onThrough = { adding = false; picked = null; stack.add(ThroughScreen) }, onDismiss = { adding = false })
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     }

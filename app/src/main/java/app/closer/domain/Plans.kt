@@ -58,7 +58,9 @@ private fun List<String>.has(phrase: List<String>) = phrase.any { it.length > 1 
  * unless it fits more than one person here. This may be wrong, so it only ever leads to a question.
  */
 private class Names(private val people: List<PersonState>, groups: List<PersonState>) {
-    private val names = people.map { p -> p to (p.watched.identities.filter { it.kind == IdentityKind.NAME && it.channel == Channel.ANY }.map { it.value } + p.person.name).map(::words) }
+    private val names = people.map { p -> p to (p.watched.identities.filter { it.kind == IdentityKind.NAME && it.channel == Channel.ANY }.map { it.value } + p.person.name).map(::words)
+        // "Emil" is all there is of a name typed here, and then only a first name: "Lunch with Emil Berg" is about someone else, if he is here too.
+        .filter { !p.person.through || it.size > 1 } }
     private val firstNames = people.groupBy { words(it.person.name).firstOrNull() }.filter { (name, who) -> name != null && who.size == 1 }.map { (name, who) -> listOf(name!!) to who }
     private val groupNames = groups.filter { it.named }.map { g -> words(g.person.name) to g.members.filter { it in people } }
 

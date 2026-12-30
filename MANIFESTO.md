@@ -38,6 +38,8 @@ If you write once a year, at the holidays, the next step is not a weekend togeth
 
 **It is not a rule.** When someone is ill or grieving, go straight to the top and bring soup. If calling an old friend feels right, call. If you live far apart, a video call may be as high as it goes for years, and that can be plenty. Tell Closer, and it leaves meeting up out. Stepping down is fine too.
 
+**With a child the ladder starts elsewhere.** A nephew or a grandchild has no phone to write to. The first rung is a card or a parcel, and most of it is being there, usually when the family is together. Higher up is something of your own, such as a day out or a night at yours. You do the climbing, and their parents hold the ladder: the child and they decide how far up it goes. A family dinner is plenty.
+
 **Nobody can be at the top with everyone.** Time and energy run out. So picture three circles around you.
 
 ![Three circles around you: a small inner one with room for a few people, a middle one with room for some, and a large outer one with room for many.](docs/circles.svg)
