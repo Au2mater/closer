@@ -189,7 +189,7 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
                         LaunchedEffect(s.person.id) {
                             lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
                             delay(500)
-                            close.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
+                            close.animateTo(1f, tween(400, easing = FastOutSlowInEasing))
                             // Seen, so also when the user leaves right away.
                             try { delay(1200) } finally { act.closed(s.person.id) }
                         }

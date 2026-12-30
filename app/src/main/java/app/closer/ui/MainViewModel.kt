@@ -67,6 +67,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today,
         combine(repository.agenda, repository.dates, dao.watchSettings("${Repository.SKIPPED}%"), ::Triple)) { people, memberships, events, today, (agenda, dates, skipped) ->
         withOccasions(withPlans(states(people, memberships, events, today, app.clock.zone), agenda, app.clock.millis()), dates, today, repository.region(), repository.skipped(skipped)).sortedWith(byName)
+    }.combine(dao.watchSettings("${Stage.ASIDE}%")) { states, rows ->
+        val aside = Stage.of(rows).aside
+        states.map { state -> aside[state.person.id]?.let { state.copy(asideUntil = it) } ?: state }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** False while the first look at a new day is still going on, or it would invite to someone you just saw. Not for long: nobody should wait. */

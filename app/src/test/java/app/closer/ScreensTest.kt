@@ -130,7 +130,7 @@ class ScreensTest {
             state(2, "Jonas Berg", listOf(41), 30).with { copy(snoozeUntil = day + 2, lastNotified = day - 1, reminders = 1) },
             texted(3, "Sofie", 16).with { copy(reminders = 2, lastNotified = day - 1) }, state(4, "Freja", emptyList()).with { copy(created = day - 400) })))
         rule.onNodeWithText("Say hello to Freja?").assertExists()
-        rule.onNodeWithContentDescription("Sofie, They wrote last, Time to say hello").assertExists()
+        rule.onNodeWithContentDescription("Sofie, They wrote last, Reminder set aside").assertExists()
     }
     @Test fun homeAllQuiet() {
         show("home-quiet", content = home(listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))))
@@ -141,7 +141,7 @@ class ScreensTest {
         var closed: Long? = null
         rule.mainClock.autoAdvance = false
         rule.setContent { CloserTheme { HomeContent(people, Card.Closing(state(1, "Mum", listOf(0))), true, true, {}, {}, {}, {}, false, {}, HomeActions(closed = { closed = it })) } }
-        rule.mainClock.advanceTimeBy(1100)
+        rule.mainClock.advanceTimeBy(700)
         captureScreenRoboImage("build/screens/home-closing.png")
         assertEquals(null, closed)
         rule.mainClock.advanceTimeBy(1200)
@@ -440,7 +440,7 @@ class ScreensTest {
     @Test fun homePlans() {
         show("home-plans", content = home(listOf(people[2].copy(toConfirm = plan("Lunch", -1, 3)), mum.copy(plans = listOf(plan("Dinner with Mum", 6, 1))), people[1], people[3], people[4]).sortedWith(byName)))
         rule.onNodeWithText("Did you meet Sofie?").assertExists()
-        rule.onNodeWithContentDescription("Mum, Planned: 26 Dec, Time to say hello").assertExists()
+        rule.onNodeWithContentDescription("Mum, Planned: 26 Dec").assertExists()
     }
     @Test fun personAsksIfYouMet() {
         var met: List<Long>? = null

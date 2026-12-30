@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +65,9 @@ import androidx.compose.ui.unit.dp
 import app.closer.R
 import app.closer.domain.askedAbout
 import app.closer.domain.PersonState
+import app.closer.domain.Ring
+import app.closer.domain.ring
+import app.closer.domain.ringDescription
 import app.closer.domain.Channel
 import app.closer.domain.Counts
 import app.closer.domain.Event
@@ -132,7 +136,8 @@ fun PersonContent(
     val visits = state.person.counting == Counts.VISITS && !everyday
     // Wanting to is strongest on the day someone is added.
     val new = !everyday && !paused && state.person.goalMode != GoalMode.NONE && !state.person.isGroup && state.person.created == s.today.toEpochDay() && state.events.none { it.isHello && it.date(state.zone) == s.today }
-    val invite = (s.isDue || new) && !visits && state.planned == null
+    val openRing = state.ring() == Ring.OPEN
+    val invite = !visits && (openRing || new && state.planned == null)
     val history = remember(state) { state.history() }
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
@@ -151,7 +156,9 @@ fun PersonContent(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     RingAvatar(state, 144.dp)
                     Spacer(Modifier.height(20.dp))
-                    Text(state.person.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                    Text(state.person.name, Modifier.semantics {
+                        if (!everyday && !state.unknown) state.ringDescription()?.let { stateDescription = it }
+                    }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     Text(if (paused) "Paused" else if (everyday) "See every day" else if (state.unknown) "Nothing noted yet" else s.daysSince?.let(state::lastTime)
                         ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -162,10 +169,10 @@ fun PersonContent(
                         // Always in the same place; only the colour says which one the goal is about.
                         if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }
                         if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { if (open(context, callIntent(phone))) onCalled() }
-                        if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && s.isDue && state.planned == null, onPlan)
+                        if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && openRing, onPlan)
                         Action(R.drawable.ic_check, "Note something") { logging = true }
                     }
-                    if (explainRing) Text("The ring closes when you are in touch, and slowly opens again as time passes.", Modifier.padding(top = 24.dp),
+                    if (explainRing && s.due != null) Text("The ring closes after contact that counts toward your goal. It opens when it’s time again.", Modifier.padding(top = 24.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     // One suggestion at most.
                     if (state.toConfirm != null) Suggestion(state.person.askedAbout(day = shortDate(state.toConfirm.date, s.today).let { if (it == "Today" || it == "Yesterday") it.lowercase() else "on $it" })) {

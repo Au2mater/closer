@@ -3,9 +3,6 @@ package app.closer.ui
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,45 +43,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.closer.R
 import app.closer.domain.PersonState
-import app.closer.domain.Status
+import app.closer.domain.Ring
+import app.closer.domain.ring
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.time.temporal.ChronoUnit
 
-/** How much of the time between last contact and due date has passed. */
-fun Status.progress(created: Long): Float {
-    val due = due ?: return 0f
-    val from = daysSince?.let { today.minusDays(it.toLong()) } ?: java.time.LocalDate.ofEpochDay(created)
-    val whole = ChronoUnit.DAYS.between(from, due)
-    if (whole <= 0) return 1f
-    return (ChronoUnit.DAYS.between(from, today).toFloat() / whole).coerceIn(0f, 1f)
-}
+private const val OPEN_SWEEP = 270f
 
-/**
- * The person's face, held by a ring. Closed when you were just in touch, it opens from the top as
- * days pass, and rests as a cradle underneath when it is time again. Logging contact closes it.
- */
+/** The only motion is the once-per-hello closure supplied by Home. */
 @Composable
 fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier, onField: Boolean = false, closed: () -> Float = { 1f }) {
     val c = MaterialTheme.colorScheme
     val field = LocalField.current
     val track = if (onField) field.ink.copy(alpha = 0.18f) else c.surfaceContainerHighest
     val honey = if (onField) field.ring else c.tertiary
-    val s = state.status
-    val whole = state.person.everyday && !state.person.paused
-    val held = whole || s.due != null && (s.daysSince != null || s.isDue)
-    val sweep by animateFloatAsState(60f + 300f * (1f - s.progress(state.person.created)), tween(700, easing = FastOutSlowInEasing), label = "ring")
+    val ring = state.ring()
     val stroke = if (size > 100.dp) 7.dp else 3.5.dp
     Box(modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            // From the cradle to where it is.
-            val sweep = 60f + (sweep - 60f) * closed()
+            val sweep = if (ring == Ring.CLOSED) OPEN_SWEEP + (360f - OPEN_SWEEP) * closed() else OPEN_SWEEP
             val w = stroke.toPx()
             val at = Offset(w / 2, w / 2)
             val box = Size(this.size.width - w, this.size.height - w)
             drawArc(track, 0f, 360f, false, at, box, style = Stroke(w))
-            if (held) drawArc(honey, 90f - sweep / 2, sweep, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
+            if (ring != Ring.NEUTRAL) drawArc(honey, 90f - sweep / 2, sweep, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
         }
         if (state.members.size < 2) Face(state, size * 0.76f)
         else {

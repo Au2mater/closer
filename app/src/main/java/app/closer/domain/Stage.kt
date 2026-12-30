@@ -152,9 +152,37 @@ fun PersonState.note(): String? = near.let { near ->
     else if (waiting) "They wrote last" else null
 }
 
-/** What the ring shows, for those who cannot see it. */
-fun PersonState.spoken(): String = listOfNotNull(person.name, note(), if (person.paused) null else if (person.everyday) "See every day" else if (status.isDue) "Time to ${person.nudge().replaceFirstChar(Char::lowercase)}"
-    else if (status.daysSince != null && status.due != null) "In touch" else null).joinToString(", ")
+/** A prompt only when a hello fits. An open ring never grows more urgent. */
+enum class Ring { NEUTRAL, CLOSED, OPEN }
+
+fun PersonState.ring(): Ring {
+    val today = status.today.toEpochDay()
+    return when {
+        person.paused -> Ring.NEUTRAL
+        person.everyday -> Ring.CLOSED
+        status.due == null -> Ring.NEUTRAL
+        !status.isDue -> if (status.daysSince == null) Ring.NEUTRAL else Ring.CLOSED
+        !inviting() -> Ring.NEUTRAL
+        (asideUntil ?: today) > today && person.snoozeUntil != today -> Ring.NEUTRAL
+        else -> Ring.OPEN
+    }
+}
+
+/** The name and any note are already spoken separately. */
+fun PersonState.ringDescription(): String? = when (ring()) {
+    Ring.OPEN -> "Time to ${person.nudge().replaceFirstChar(Char::lowercase)}"
+    Ring.CLOSED -> if (person.everyday) "See every day" else "In touch"
+    Ring.NEUTRAL -> when {
+        person.paused -> null
+        status.due == null -> "No regular reminders"
+        !status.isDue -> "No reminder due"
+        planned != null || toConfirm != null -> null
+        !listed -> null
+        else -> "Reminder set aside"
+    }
+}
+
+fun PersonState.spoken(): String = listOfNotNull(person.name, note(), ringDescription()).joinToString(", ")
 
 /** Everyone in the same place every day. By name, since any other order would be a ranking. */
 val byName: Comparator<PersonState> = compareBy({ it.person.paused }, { it.person.name.lowercase() })

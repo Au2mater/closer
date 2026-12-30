@@ -167,6 +167,35 @@ class DomainTest {
     /** The same, on a day that Closer is opened. */
     private fun open(was: Stage, vararg s: PersonState) = choose(was, *s).let { it.shown(s[0].status.today.toEpochDay()) }.also { assertEquals(it, choose(it, *s)); assertEquals(it, it.shown(s[0].status.today.toEpochDay())) }
 
+    @Test fun ringRestsUntilTheExistingDueDate() {
+        fun ring(vararg events: Event) = due(1, "Mum", *events) { copy(goalDays = 14) }.ring()
+        for (kind in listOf(Kind.CALL, Kind.MEET, Kind.DO, Kind.TEXT)) {
+            val interval = if (kind == Kind.TEXT) 7L else 14L
+            for (day in 0L until interval) assertEquals(Ring.CLOSED, ring(event(day, kind)))
+            assertEquals(Ring.OPEN, ring(event(interval, kind)))
+            assertEquals(Ring.OPEN, ring(event(180, kind)))
+        }
+        assertEquals(Ring.CLOSED, ring(hello(13), event(8, Kind.TEXT)))
+        assertEquals(Ring.OPEN, due(1, "Mum", hello(30), event(0, Kind.TEXT)) { copy(counts = Counts.CALLS) }.ring())
+    }
+
+    @Test fun settingAsideAnInvitationDoesNotClaimContact() {
+        val day = today.toEpochDay()
+        val mum = due(1, "Mum", hello(20))
+        val later = mum.copy(asideUntil = day + 1)
+        assertEquals(Ring.NEUTRAL, later.ring())
+        assertEquals("Mum, Reminder set aside", later.spoken())
+        assertEquals(Ring.OPEN, mum.copy(asideUntil = day).ring())
+        assertEquals(Ring.NEUTRAL, due(1, "Mum", hello(20)) { copy(snoozeUntil = day + 1) }.ring())
+        val plan = Plan(Entry(1, 0, 0, "Lunch"), listOf(mum.person), today.plusDays(2))
+        assertEquals(Ring.NEUTRAL, mum.copy(plans = listOf(plan)).ring())
+        assertEquals(Ring.NEUTRAL, mum.copy(toConfirm = plan).ring())
+        assertEquals(Ring.NEUTRAL, due(1, "Mum").ring())
+        assertEquals(Ring.NEUTRAL, due(1, "Mum", hello(1)) { copy(goalMode = GoalMode.NONE) }.ring())
+        assertEquals(Ring.NEUTRAL, due(1, "Mum", hello(1)) { copy(paused = true) }.ring())
+        assertEquals(Ring.CLOSED, due(1, "Mum") { copy(everydaySince = day) }.ring())
+    }
+
     @Test fun invitesWhoeverIsEasiestAndAfterAHelloWhoeverWaitedLongest() {
         val day = today.toEpochDay()
         val jonas = due(1, "Jonas", hello(200)); val sofie = due(2, "Sofie", hello(20)); val emil = due(3, "Emil", hello(60))
