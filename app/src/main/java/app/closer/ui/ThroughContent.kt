@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,6 +13,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -59,8 +61,19 @@ fun ThroughContent(
 ) {
     var names by rememberSaveable { mutableStateOf(listOf("")) }
     var via by rememberSaveable { mutableStateOf(0L) }
-    Scaffold(topBar = { TopAppBar(title = { Text("Someone without a phone") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
-        Column(Modifier.padding(inner).consumeWindowInsets(inner).imePadding().verticalScroll(rememberScrollState())) {
+    val scroll = rememberScrollState()
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Someone without a phone") }, navigationIcon = { BackButton(onBack) }) },
+        // Always in sight, also with many people to choose from, and above the keyboard.
+        bottomBar = {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (scroll.canScrollForward) HorizontalDivider()
+                Button({ onDone(names.map { it.trim() }.filter { it.isNotEmpty() }, if (picked == null) via else 0) }, Modifier.padding(vertical = 12.dp),
+                    enabled = names.any { it.isNotBlank() } && (via != 0L || picked != null)) { Text("Next") }
+            }
+        },
+    ) { inner ->
+        Column(Modifier.padding(inner).consumeWindowInsets(inner).verticalScroll(scroll)) {
             names.forEachIndexed { i, name ->
                 OutlinedTextField(name, { names = names.toMutableList().apply { set(i, it) } }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), singleLine = true,
                     label = { Text("Name") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
@@ -74,8 +87,6 @@ fun ThroughContent(
                 for (p in people) Choice(p.person.name, picked == null && p.person.id == via) { onUnpick(); via = p.person.id }
             }
             TextButton(onPick, Modifier.padding(horizontal = 12.dp)) { Text("Someone else") }
-            Button({ onDone(names.map { it.trim() }.filter { it.isNotEmpty() }, if (picked == null) via else 0) }, Modifier.align(Alignment.CenterHorizontally).padding(24.dp),
-                enabled = names.any { it.isNotBlank() } && (via != 0L || picked != null)) { Text("Next") }
         }
     }
 }
