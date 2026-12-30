@@ -138,6 +138,46 @@ class ScreensTest {
         rule.onNodeWithText("Nothing for today").assertExists()
         rule.onNodeWithText("Not today").assertDoesNotExist()
     }
+    private val names = listOf("Mum", "Jonas Berg", "Sofie", "Granddad", "Emil Holm", "Freja", "Anna Kristine Lund", "Kasper", "Ida", "Noah", "Clara", "Oscar", "Alma", "Viggo", "Karla", "Malthe", "Ella")
+    private fun some(count: Int) = names.take(count).mapIndexed { i, name -> state(i + 1L, name, listOf(1)) }
+    private fun boundsOf(name: String) = rule.onNodeWithContentDescription(name, substring = true).fetchSemanticsNode().boundsInRoot
+    @Test fun homeSuitsAnyNumberOfPeople() {
+        var people by mutableStateOf(some(1))
+        rule.setContent { CloserTheme { HomeContent(people, card(chooseStage(Stage(), people), people), true, true, {}, {}, {}, {}, false, {}) } }
+        val middle = rule.onRoot().fetchSemanticsNode().boundsInRoot.center.x
+        for (count in listOf(1, 2, 3, 4, 5, 7, 9, 10, 17)) {
+            people = some(count)
+            shot("home-quiet-$count")
+            // Whoever is last, alone or not, is part of a row around the middle.
+            val row = names.take(count).filter { count < 10 }.map { boundsOf(it) }.groupBy { it.top }.values
+            row.forEach { assertEquals(middle, (it.minOf { b -> b.left } + it.maxOf { b -> b.right }) / 2, 2f) }
+        }
+    }
+    @Test fun homeInvitesWithFewPeople() {
+        var people by mutableStateOf(listOf(mum))
+        rule.setContent { CloserTheme { HomeContent(people, card(chooseStage(Stage(), people), people), true, true, {}, {}, {}, {}, false, {}) } }
+        for (count in 1..5) {
+            people = listOf(mum) + some(count).drop(1)
+            shot("home-invited-$count")
+            rule.onNodeWithText("Say hello to Mum?").assertIsDisplayed()
+            rule.onNodeWithText("Not today").assertIsDisplayed()
+        }
+    }
+    @Test @Config(qualifiers = "w740dp-h360dp-land") fun homeSidewaysWithOne() {
+        show("home-sideways-1", content = home(some(1)))
+        rule.onNodeWithContentDescription("Mum", substring = true).assertIsDisplayed()
+    }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.5f) fun homeSmallWithLargeText() = show("home-small-large-text", content = home(some(3)))
+    @Test fun theLastRowsShare() {
+        fun sizes(count: Int, columns: Int) = rows((1..count).toList(), columns).also { assertEquals((1..count).toList(), it.flatten()) }.map { it.size }
+        assertEquals(listOf(4, 4, 4, 3, 2), sizes(17, 4))
+        assertEquals(listOf(4, 4, 4, 4), sizes(16, 4))
+        assertEquals(listOf(3, 2, 2), sizes(7, 3))
+        assertEquals(listOf(2, 1), sizes(3, 2))
+        assertEquals(listOf(3), sizes(3, 4))
+        assertEquals(listOf(1, 1), sizes(2, 1))
+        assertEquals(emptyList<Int>(), sizes(0, 4))
+    }
     @Test fun pullingTheHeaderKeepsPeopleInPlace() {
         var updates = 0
         val quiet = listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))

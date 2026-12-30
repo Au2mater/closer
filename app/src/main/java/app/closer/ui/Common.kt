@@ -59,7 +59,8 @@ fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier, onFi
     val track = if (onField) field.ink.copy(alpha = 0.18f) else c.surfaceContainerHighest
     val honey = if (onField) field.ring else c.tertiary
     val ring = state.ring()
-    val stroke = if (size > 100.dp) 7.dp else 3.5.dp
+    // From 3.5 on a small face to 7 on the largest.
+    val stroke = 1.5.dp + size / 32
     Box(modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val sweep = if (ring == Ring.CLOSED) OPEN_SWEEP + (360f - OPEN_SWEEP) * closed() else OPEN_SWEEP
