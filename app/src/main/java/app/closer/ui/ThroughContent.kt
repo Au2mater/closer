@@ -52,6 +52,9 @@ fun AddDialog(onContact: () -> Unit, onThrough: () -> Unit, onDismiss: () -> Uni
     confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
 )
 
+/** Instead of someone through whom to reach others. */
+internal const val NOBODY = "Nobody in particular"
+
 /** People to add to the phone's contacts: what they are called, and who to ask about seeing them. Not their age, nor how they are related. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,7 +72,7 @@ fun ThroughContent(
             Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (scroll.canScrollForward) HorizontalDivider()
                 Button({ onDone(names.map { it.trim() }.filter { it.isNotEmpty() }, if (picked == null) via else 0) }, Modifier.padding(vertical = 12.dp),
-                    enabled = names.any { it.isNotBlank() } && (via != 0L || picked != null)) { Text("Next") }
+                    enabled = names.any { it.isNotBlank() }) { Text("Next") }
             }
         },
     ) { inner ->
@@ -83,6 +86,8 @@ fun ThroughContent(
             Text("Saved to your contacts, where a birthday can be added.", Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Text("Who do you reach them through?", Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Column(Modifier.padding(horizontal = 24.dp)) {
+                // Chosen from the start: it is only for the buttons, and there may be two parents, or a grandmother where you all meet.
+                Choice(NOBODY, picked == null && via == 0L) { onUnpick(); via = 0 }
                 if (picked != null) Choice(picked, true) {}
                 for (p in people) Choice(p.person.name, picked == null && p.person.id == via) { onUnpick(); via = p.person.id }
             }
