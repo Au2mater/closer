@@ -5,6 +5,7 @@ import android.Manifest.permission.WRITE_CONTACTS
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
@@ -407,6 +408,14 @@ class ThroughScreensTest {
         rule.onNodeWithText("Birthday 12 Jan").performScrollTo().performClick()
         rule.onNodeWithText("Emil has a phone now").performClick()
         assertEquals(2L, phone)
+    }
+    @Test fun nextIsInSightHoweverManyThereAre() {
+        val many = (1L..20).map { n -> all().of(1).let { it.copy(watched = it.watched.copy(person = it.person.copy(id = n, name = "Person $n"))) } }
+        show("add-many") { ThroughContent(many, null, {}, {}, {}) { _, _ -> } }
+        rule.onNodeWithText("Next").assertIsDisplayed()
+        // The last choice is not behind it.
+        rule.onNodeWithText("Someone else").performScrollTo().assertIsDisplayed()
+        shot("add-many-end")
     }
     @Test fun adding() {
         var done: Pair<List<String>, Long>? = null
