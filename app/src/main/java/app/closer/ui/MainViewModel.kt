@@ -136,7 +136,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun nameOf(picked: Uri, then: (String) -> Unit) = run { repository.nameOf(picked)?.let(then) ?: unreadable() }
+    fun nameOf(picked: Uri, then: (String) -> Unit) = run { if (!refused(picked)) repository.nameOf(picked)?.let(then) ?: unreadable() }
+    private suspend fun refused(picked: Uri, id: Long = 0) = repository.cannotBeBetween(picked, id)?.also { message.value = "$it is someone without a phone." } != null
     private fun unreadable() { message.value = "Could not read that contact." }
     /** People without a phone, reached through [via], or through a contact who is not here yet. */
     fun addThrough(names: List<String>, via: Long, picked: Uri?, then: (Long) -> Unit) {
@@ -150,22 +151,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     private var adding: Job? = null
     fun reachThrough(id: Long, via: Long?) = run { repository.reachThrough(id, via); sync() }
-    fun reachThrough(id: Long, picked: Uri) = run { repository.addBetween(picked)?.let { repository.reachThrough(id, it); sync() } ?: unreadable() }
-    /** Someone who is not in the phone's contacts any more, and what was to be done with their contact. */
-    class Missing(val id: Long, val name: String, val birthday: MonthDay?, val then: (Uri) -> Unit)
-    /** Whom to offer a new contact for. */
+    fun reachThrough(id: Long, picked: Uri) = run { if (!refused(picked, id)) repository.addBetween(picked)?.let { repository.reachThrough(id, it); sync() } ?: unreadable() }
+    /** Someone whose contact was not found, and the birthday that was to be saved there, or else it was to be opened. */
+    class Missing(val id: Long, val name: String, val birthday: MonthDay?)
     val missing = MutableStateFlow<Missing?>(null)
-    /** Opens their contact, or offers to make one. */
-    fun contact(p: Person, then: (Uri) -> Unit) = run { repository.contactOf(p.id)?.let(then) ?: run { missing.value = Missing(p.id, p.name, null, then) } }
-    fun setBirthday(p: Person, day: MonthDay) = run { if (repository.contactOf(p.id) == null) missing.value = Missing(p.id, p.name, day) {} else saveBirthday(p.id, day) }
+    /** Finds their contact, or offers another. */
+    fun contact(id: Long, then: (Uri) -> Unit) = run { repository.contactOf(id)?.let(then) ?: miss(id, null) }
+    fun setBirthday(id: Long, day: MonthDay) = run { if (repository.contactOf(id) == null) miss(id, day) else saveBirthday(id, day) }
+    private suspend fun miss(id: Long, birthday: MonthDay?) { missing.value = dao.person(id)?.let { Missing(id, it.name, birthday) } }
     private suspend fun saveBirthday(id: Long, day: MonthDay) { if (repository.setBirthday(id, day)) clearAnswered() else message.value = NOT_SAVED }
-    fun saveContact(m: Missing) = run {
+    /** Links them to [picked], or to a new contact, and goes on with what was asked for. */
+    fun saveContact(id: Long, picked: Uri?, then: (Uri) -> Unit) = run {
+        val birthday = missing.value?.takeIf { it.id == id }?.birthday
         missing.value = null
-        if (!repository.saveContact(m.id)) message.value = NOT_SAVED
-        else if (m.birthday != null) saveBirthday(m.id, m.birthday)
-        else repository.contactOf(m.id)?.let(m.then)
+        val wrong = if (picked != null) repository.relink(id, picked) else NOT_SAVED.takeIf { !repository.saveContact(id) }
+        if (wrong != null) message.value = wrong
+        else if (birthday != null) saveBirthday(id, birthday)
+        // The one just picked needs no second look.
+        else if (picked == null) repository.contactOf(id)?.let(then)
     }
-    fun phoneNow(id: Long, /** Their number is still to be added. */ noNumber: () -> Unit) = run { if (!repository.phoneNow(id)) noNumber(); clearAnswered() }
+    /** From here on like anyone else. The number on the card may be missing, or that of a parent, so the card is shown. */
+    fun phoneNow(id: Long, show: () -> Unit) = run { repository.reachThrough(id, null); show(); sync() }
     /** The user went off to write to or call whoever is in between. */
     fun askedVia(id: Long) = run { repository.askedVia(id).forEach(Reminders(app)::cancel); clearAnswered() }
 

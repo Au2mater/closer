@@ -264,22 +264,34 @@ class Repository(
     suspend fun contactOf(id: Long): Uri? = withContext(io) { dao.person(id)?.let(addressBook::find)?.let { Contacts.getLookupUri(it.contactId, it.lookupKey) } }
     /** Saves a birthday on the contact, where anyone else's is. False if that failed. */
     suspend fun setBirthday(id: Long, day: MonthDay): Boolean = withContext(io) {
-        val card = dao.person(id)?.let(addressBook::find) ?: return@withContext false
-        addressBook.setBirthday(card.contactId, day).also { sync() }
-    }
-    /** A new contact for someone whose contact is gone. What Closer knows about them stays. */
-    suspend fun saveContact(id: Long): Boolean = withContext(io) {
+        // Not while the contacts are being read, which would bring back the old one.
         changing.withLock {
             val p = dao.person(id) ?: return@withLock false
-            val c = addressBook.create(listOf(p.name))?.single() ?: return@withLock false
-            dao.refresh(p.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identitiesOf(p))
-            true
+            val card = addressBook.find(p) ?: return@withLock false
+            addressBook.setBirthday(card.contactId, day).also { addressBook.find(p)?.let { c -> dates.update { it + (id to c.dates) } } }
         }
     }
-    /** They have a phone now, and are like anyone else from here on. Returns whether their number is on the contact card. */
-    suspend fun phoneNow(id: Long): Boolean {
-        reachThrough(id, null); sync()
-        return dao.people().firstOrNull { it.person.id == id }?.phones?.isNotEmpty() != false
+    /** A new contact for someone whose contact is gone. What Closer knows about them stays. */
+    suspend fun saveContact(id: Long): Boolean = withContext(io) { changing.withLock {
+        val p = dao.person(id) ?: return@withLock false
+        addressBook.create(listOf(p.name))?.single()?.let { linkTo(p, it) } != null
+    } }
+    private suspend fun linkTo(p: Person, c: ContactCard) {
+        dao.refresh(p.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identitiesOf(p))
+        dates.update { it + (p.id to c.dates) }
+    }
+    /** The contact of someone whose contact was not found, such as on a new phone. Null if it worked, or else what to say. */
+    suspend fun relink(id: Long, picked: Uri): String? = withContext(io) { changing.withLock {
+        val c = addressBook.read(picked)
+        val p = dao.person(id)
+        // Two people with one contact would become one.
+        val other = dao.people().map { it.person }.firstOrNull { it.id != id && c != null && c.lookupKey.isNotEmpty() && it.lookupKey == c.lookupKey }
+        if (c == null || p == null) "Could not read that contact." else if (other != null) "${other.name} is in Closer already." else { linkTo(p, c); null }
+    } }
+    /** Whoever is without a phone cannot be the way to reach others, nor to reach themselves. Their name if so. */
+    suspend fun cannotBeBetween(picked: Uri, id: Long = 0): String? = withContext(io) {
+        val key = addressBook.read(picked)?.lookupKey.orEmpty()
+        dao.people().map { it.person }.firstOrNull { key.isNotEmpty() && it.lookupKey == key && (it.through || it.id == id) }?.name
     }
     /**
      * Asking the parent is an answer to an invitation: what comes next is up to them, so it is not asked again tomorrow, also if it is

@@ -12,7 +12,7 @@ data class YearlyDate(val label: String, val day: MonthDay, /** The user's own w
 
 /** The next time a date on someone's contact card comes around, or a holiday on which to greet them. */
 data class Occasion(val person: Person, val label: String, val named: Boolean, val date: LocalDate, /** Whether to say so in the list and on the day. */ val remind: Boolean,
-    val holiday: Holiday? = null) {
+    val holiday: Holiday? = null, /** As it is on the contact card: [date] can be the 28th of February for the 29th. */ val day: MonthDay? = null) {
     // The user's own words can be about something sad, so they are repeated and nothing is made of them.
     fun title(name: String = person.name) = if (named || holiday != null) "$name: $label" else "$name's ${label.lowercase()}"
     /** What to say on the day. */
@@ -46,7 +46,7 @@ fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>,
         val active = p.id !in paused && (s.listed || s.groups.any { it.id !in paused })
         val birthdays = if (p.isGroup) emptyList() else dates[p.id].orEmpty().map { d -> d.next(today).let { date ->
             // Of a call to the parent Closer cannot tell that it was for the child, so going off to call is enough.
-            Occasion(p, d.label, d.named, date, p.remindDates && active && !(p.through && date == today && p.id in skipped)) } }
+            Occasion(p, d.label, d.named, date, p.remindDates && active && !(p.through && date == today && p.id in skipped), day = d.day) } }
         val holidays = p.greetedOn.map { h ->
             val date = h.next(today, region)
             // Greeted together is greeted, unless that is paused.

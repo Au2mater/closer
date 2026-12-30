@@ -58,12 +58,12 @@ fun fakeContacts(/** Takes the place of the one with that id, if any. Without it
     val byArg = contacts().firstOrNull { "${it.id}" == args?.firstOrNull() }
     when {
         path[0] == "contacts" -> contacts().filter { "k${it.id}" in path || "${it.id}" == path.last() }
-            .map { mapOf("_id" to it.id, "lookup" to "k${it.id}", "display_name" to it.name, "photo_thumb_uri" to null) }
+            .map { mapOf("_id" to it.id, "lookup" to "k${it.id}", "display_name" to it.name, "photo_thumb_uri" to null, "name_raw_contact_id" to it.id) }
         path == listOf("data") && args!![1] in byArg?.chats.orEmpty() -> listOf(mapOf("_id" to byArg!!.chats[args[1]]))
         path == listOf("data") && !args!![1].endsWith("contact_event") -> emptyList()
         path == listOf("data") -> byArg?.dates.orEmpty().mapIndexed { i, (date, type, label) -> mapOf("_id" to byArg!!.id * 100 + i, "data1" to date, "data2" to type, "data3" to label) }
         path[0] == "raw_contacts" && path.size == 2 -> listOf(mapOf("contact_id" to path[1].toLong()))
-        path[0] == "raw_contacts" -> byArg?.rawNames.orEmpty().map { mapOf("_id" to byArg!!.id, "raw_contact_is_read_only" to 0, "display_name" to it) }
+        path[0] == "raw_contacts" -> byArg?.rawNames.orEmpty().map { mapOf("_id" to byArg!!.id, "display_name" to it) }
         path.contains("phones") -> byArg?.phones.orEmpty().map { mapOf("data1" to it) }
         path.contains("emails") -> byArg?.emails.orEmpty().map { mapOf("data1" to it) }
         else -> error("Unexpected $uri")

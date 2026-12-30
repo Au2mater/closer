@@ -52,14 +52,19 @@ fun AddDialog(onContact: () -> Unit, onThrough: () -> Unit, onDismiss: () -> Uni
     confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
 )
 
-/** Their contact was deleted, or never came along to this phone. */
+/** Their contact was deleted, or is another one on a new phone. */
 @Composable
-fun NoContactDialog(name: String, birthday: Boolean, onSave: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+fun NoContactDialog(name: String, onSave: () -> Unit, onPick: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Save $name as a contact?") },
-    text = { Text("$name is not in your contacts." + if (birthday) " The birthday is kept there." else "") },
-    confirmButton = { TextButton(onSave) { Text("Save contact") } },
-    dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    title = { Text("Closer can't find $name in your contacts") },
+    text = {
+        Column {
+            Text("Their birthday and number are kept there.", Modifier.padding(bottom = 16.dp))
+            FilledTonalButton(onSave, Modifier.fillMaxWidth()) { Text("Save a new contact") }
+            FilledTonalButton(onPick, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Choose from contacts") }
+        }
+    },
+    confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
 )
 
 /** Instead of someone through whom to reach others. */

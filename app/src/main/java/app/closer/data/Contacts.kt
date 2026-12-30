@@ -64,20 +64,30 @@ class AddressBook(private val cr: ContentResolver) {
             ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID, 2 * i)
                 .withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE).withValue(StructuredName.DISPLAY_NAME, name).build()) }
         val made = cr.applyBatch(ContactsContract.AUTHORITY, ArrayList(all)).filterIndexed { i, _ -> i % 2 == 0 }.map { ContentUris.parseId(it.uri!!) }
-        made.map { raw ->
-            keepApart(raw)
-            read(ContentUris.withAppendedId(Contacts.CONTENT_URI, contactOf(raw)))!!
+        try {
+            made.map { raw ->
+                // Joined with a namesake is a pity, and can be undone in Contacts.
+                attempt { keepApart(raw) }
+                read(ContentUris.withAppendedId(Contacts.CONTENT_URI, contactOf(raw)))!!
+            }
+        } catch (e: Exception) {
+            // Or trying again would add them twice.
+            for (raw in made) cr.delete(ContentUris.withAppendedId(RawContacts.CONTENT_URI, raw), null, null)
+            throw e
         }
     }
 
     private fun contactOf(raw: Long) = cr.query(ContentUris.withAppendedId(RawContacts.CONTENT_URI, raw), arrayOf(RawContacts.CONTACT_ID), null, null, null).map { getLong(0) }.single()
-    /** The entries joined into a contact, those that can be written to first. */
-    private fun rawsOf(contact: Long) = cr.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.RAW_CONTACT_IS_READ_ONLY),
-        "${RawContacts.CONTACT_ID} = ? AND ${RawContacts.DELETED} = 0", arrayOf("$contact"), null).map { getLong(0) to (getInt(1) != 0) }.sortedBy { it.second }
+    /** The entries joined into a contact. First the one it has its name from, which is hardly that of a chat app. */
+    private fun rawsOf(contact: Long): List<Long> {
+        val main = cr.query(ContentUris.withAppendedId(Contacts.CONTENT_URI, contact), arrayOf(Contacts.NAME_RAW_CONTACT_ID), null, null, null).map { getLong(0) }.firstOrNull()
+        return cr.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID), "${RawContacts.CONTACT_ID} = ? AND ${RawContacts.DELETED} = 0", arrayOf("$contact"), null)
+            .map { getLong(0) }.sortedBy { it != main }
+    }
 
     /** Android joins namesakes, and would take this Emil for another one. */
     private fun keepApart(raw: Long) {
-        val others = rawsOf(contactOf(raw)).map { it.first } - raw
+        val others = rawsOf(contactOf(raw)) - raw
         if (others.isNotEmpty()) cr.applyBatch(ContactsContract.AUTHORITY, ArrayList(others.map {
             ContentProviderOperation.newUpdate(AggregationExceptions.CONTENT_URI).withValue(AggregationExceptions.TYPE, AggregationExceptions.TYPE_KEEP_SEPARATE)
                 .withValue(AggregationExceptions.RAW_CONTACT_ID1, raw).withValue(AggregationExceptions.RAW_CONTACT_ID2, it).build()
@@ -89,10 +99,10 @@ class AddressBook(private val cr: ContentResolver) {
         val there = cr.query(Data.CONTENT_URI, arrayOf(Data._ID, Event.START_DATE, Event.TYPE), "${Data.CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf("$contact", Event.CONTENT_ITEM_TYPE), null)
             .map { Triple(getLong(0), getString(1).orEmpty(), getInt(2)) }.filter { it.third == Event.TYPE_BIRTHDAY }
         if (there.isEmpty()) cr.insert(Data.CONTENT_URI, ContentValues().apply {
-            put(Data.RAW_CONTACT_ID, rawsOf(contact).first { !it.second }.first); put(Data.MIMETYPE, Event.CONTENT_ITEM_TYPE); put(Event.TYPE, Event.TYPE_BIRTHDAY); put(Event.START_DATE, "$day")
+            put(Data.RAW_CONTACT_ID, rawsOf(contact).first()); put(Data.MIMETYPE, Event.CONTENT_ITEM_TYPE); put(Event.TYPE, Event.TYPE_BIRTHDAY); put(Event.START_DATE, "$day")
         }) != null
         else there.map { (id, old, _) ->
-            val year = Regex("^\\d{4}(?=-)").find(old)?.value?.toInt()?.takeIf(day::isValidYear)
+            val year = Regex("^\\d{4}(?=-?\\d\\d)").find(old)?.value?.toInt()?.takeIf(day::isValidYear)
             cr.update(ContentUris.withAppendedId(Data.CONTENT_URI, id), ContentValues().apply { put(Event.START_DATE, year?.let { "${day.atYear(it)}" } ?: "$day") }, null, null) > 0
         }.any { it }
     } ?: false

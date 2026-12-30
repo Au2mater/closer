@@ -28,13 +28,13 @@ Same four rungs, same order, other words, and a different start. A parcel never 
 
 - **Plus button:** a dialog, *Someone in my contacts* or *Someone without a phone* ("A child, for example").
 - **One new screen:** names, and "Who do you reach them through?": *Nobody in particular*, which is where it starts, one of the people already in Closer, or someone else from Contacts. It is only for the buttons and *Sara too*; there may be two parents, or you meet at a grandmother's. Someone else from Contacts gets no goal, so choosing them starts no reminders.
-- **Goal screen:** starts at *See each other, every 3 months* (`Counts.VISITS`). *Reach them through* is a line there, also for a contact without a number. Tapping a child's name offers a birthday to type, saved on the contact, *Open contact*, and *Emil has a phone now*. If the contact is gone, Closer offers to save a new one.
+- **Goal screen:** starts at *See each other, every 3 months* (`Counts.VISITS`). *Reach them through* is a line there, also for a contact without a number. Tapping a child's name offers a birthday, on two wheels for day and month as in the phone's Contacts and saved there, *Open contact*, and *Emil has a phone now*. If the contact is not found, Closer offers to save a new one or to choose another.
 - **Home:** "Plan something with Emil & Ali?", *Plan* and *Message Sara*. Messaging her rests the invitation like *Not today*; the ring stays open.
 - **Their page:** chip "Every 3 months · through Sara"; buttons *Message Sara*, *Call Sara*, *Plan*, *Been in touch*.
 - **Been in touch:** *We met*, *We did something, just us*, *We talked*, *I sent something*. A chip *Sara too*, off at first. While it is on, only *We met* and *We talked* can be tapped, as only those are the same for both. On Sara's page the chip says *Emil & Ali too*. Deleting it on one page leaves the other alone.
 - **Next step:** one only, "Maybe something, just you and them? You could ask Sara." with *Fine as it is* and *Plan*.
 - **Birthdays:** the line under the face from two weeks before instead of one. No extra reminder.
-- **Growing up:** *Emil has a phone now*, one child at a time. If their contact has no number yet, it opens to add one. History stays, the usual ladder applies.
+- **Growing up:** *Emil has a phone now*, one child at a time. Their contact opens, to add the number or to see that it is not a parent's. History stays, the usual ladder applies.
 
 ## Data
 

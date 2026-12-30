@@ -58,7 +58,8 @@ fun match(people: List<Watched>, seen: Seen): Match? {
             return byName(seen.channel).second
         }
         val key = uri.substringAfter("/lookup/", "").substringBefore('/').substringBefore('?')
-        if (key.isNotEmpty()) people.singleOrNull { it.person.lookupKey == key }?.let { return Match(it.person, null) }
+        // On a child's card it is the parent who writes.
+        if (key.isNotEmpty()) people.singleOrNull { it.person.lookupKey == key && !it.person.through }?.let { return Match(it.person, null) }
     }
     byName(seen.channel).let { (hit, m) -> if (hit) return m }
     if (seen.name.none { it.isLetter() }) return byPhone(seen.name).second
