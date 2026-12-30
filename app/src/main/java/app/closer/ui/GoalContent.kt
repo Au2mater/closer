@@ -65,6 +65,7 @@ import app.closer.domain.on
 import app.closer.domain.plural
 import app.closer.domain.rhythms
 import java.time.LocalDate
+import java.time.MonthDay
 
 /** A gentle default for making time with someone seen every day. Our judgement. */
 private const val TOGETHER_DAYS = 30
@@ -75,7 +76,7 @@ class GoalActions(
     val link: (Sender) -> Unit = {}, val unlink: (Identity) -> Unit = {},
     val join: (Long) -> Unit = {}, val joinNew: () -> Unit = {}, val leave: (Long) -> Unit = {}, val open: (Long) -> Unit = {},
     /** Whom to reach them through, 0 for nobody in particular. */
-    val via: (Long) -> Unit = {}, val viaNew: () -> Unit = {}, /** Opens it in the phone's Contacts. */ val contact: (Person) -> Unit = {}, val phoneNow: (Person) -> Unit = {},
+    val via: (Long) -> Unit = {}, val viaNew: () -> Unit = {}, /** Opens it in the phone's Contacts. */ val contact: (Person) -> Unit = {}, val birthday: (Person, MonthDay) -> Unit = { _, _ -> }, val phoneNow: (Person) -> Unit = {},
     val remove: () -> Unit = {}, val back: () -> Unit = {},
 )
 
@@ -95,6 +96,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     var reaching by rememberSaveable { mutableStateOf(false) }
     /** About whom there is more to say. */
     var about by rememberSaveable { mutableStateOf<Long?>(null) }
+    /** And whose birthday is being chosen. */
+    var dating by rememberSaveable { mutableStateOf(false) }
     val mode = p.goalMode
     val days = p.goalDays
     /** A changed goal starts fresh. */
@@ -193,7 +196,9 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
         dismissButton = { TextButton(onClick = { reaching = false }) { Text("Cancel") } },
     )
     (state.members + state).firstOrNull { it.person.id == about }?.let { s ->
-        AboutDialog(s.person, onContact = { about = null; act.contact(s.person) }, onPhone = { about = null; act.phoneNow(s.person) }, onClose = { about = null })
+        val born = state.birthday(s.person.id)
+        if (dating) DayDialog("${s.person.name}'s birthday", born ?: MonthDay.from(state.status.today), onDismiss = { about = null; dating = false }) { about = null; dating = false; act.birthday(s.person, it) }
+        else AboutDialog(s.person, state.birthdayText(s.person.id), onBirthday = { dating = true }, onContact = { about = null; act.contact(s.person) }, onPhone = { about = null; act.phoneNow(s.person) }, onClose = { about = null })
     }
     if (joining) AlertDialog(
         onDismissRequest = { joining = false },
@@ -249,7 +254,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
 }
 
 /** Of a group, its own state knows the dates of everyone in it. */
-private fun PersonState.birthdayText(of: Long) = occasions.firstOrNull { it.label == BIRTHDAY && it.person.id == of }?.let { "Birthday ${it.date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}" } ?: "Add a birthday"
+private fun PersonState.birthday(of: Long) = occasions.firstOrNull { it.label == BIRTHDAY && it.person.id == of }?.day
+private fun PersonState.birthdayText(of: Long) = birthday(of)?.let { "Birthday ${it.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}" } ?: "Add a birthday"
 
 @Composable
 internal fun Choice(name: String, on: Boolean, onPick: () -> Unit) = Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onPick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -257,20 +263,21 @@ internal fun Choice(name: String, on: Boolean, onPick: () -> Unit) = Row(Modifie
     Text(name, Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
 }
 
-/** For someone reached through others. Name, birthday and number are on the contact card, as for anyone else, and changed there. */
+/** For someone reached through others. The birthday is saved on the contact card, where anyone else's is; the rest is changed there. */
 @Composable
-private fun AboutDialog(p: Person, onContact: () -> Unit, onPhone: () -> Unit, onClose: () -> Unit) = AlertDialog(
+private fun AboutDialog(p: Person, birthday: String, onBirthday: () -> Unit, onContact: () -> Unit, onPhone: () -> Unit, onClose: () -> Unit) = AlertDialog(
     onDismissRequest = onClose,
     title = { Text(p.name) },
     text = {
         Column {
-            FilledTonalButton(onContact, Modifier.fillMaxWidth()) {
+            FilledTonalButton(onBirthday, Modifier.fillMaxWidth()) { Text(birthday) }
+            FilledTonalButton(onContact, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Open contact") }
+            FilledTonalButton(onPhone, Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Open contact")
-                    Text("Name, birthday and number", style = MaterialTheme.typography.bodySmall)
+                    Text("${p.name.substringBefore(' ')} has a phone now")
+                    Text("Add the number to the contact", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            FilledTonalButton(onPhone, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("${p.name.substringBefore(' ')} has a phone now") }
         }
     },
     confirmButton = { TextButton(onClose) { Text("Cancel") } },

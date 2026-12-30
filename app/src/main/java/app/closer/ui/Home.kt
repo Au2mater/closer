@@ -276,7 +276,7 @@ private fun Hello(state: PersonState, act: HomeActions, onOpen: (Long) -> Unit, 
         phone?.let { state.callLabel() to { act.call(it, opened) } }.takeIf { !ask && (!plan || chat == null) },
         chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { !writeFirst && (!visit || ask) },
         ("Plan" to { act.plan(state.person.id) }).takeIf { plan && !visit },
-    ).ifEmpty { listOf(if (state.person.apart) "Been in touch" to { onOpen(state.person.id) } else "Plan" to { act.plan(state.person.id) }) }
+    ).ifEmpty { listOf(if (state.person.apart || greeting != null) "Been in touch" to { onOpen(state.person.id) } else "Plan" to { act.plan(state.person.id) }) }
     ways.forEachIndexed { i, (label, go) -> if (i == 0) Strong(label, go) else Soft(label, go) }
 }
 

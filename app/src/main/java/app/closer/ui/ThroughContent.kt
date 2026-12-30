@@ -52,6 +52,21 @@ fun AddDialog(onContact: () -> Unit, onThrough: () -> Unit, onDismiss: () -> Uni
     confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
 )
 
+/** Their contact was deleted, or is another one on a new phone. */
+@Composable
+fun NoContactDialog(name: String, onSave: () -> Unit, onPick: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Closer can't find $name in your contacts") },
+    text = {
+        Column {
+            Text("Their birthday and number are kept there.", Modifier.padding(bottom = 16.dp))
+            FilledTonalButton(onSave, Modifier.fillMaxWidth()) { Text("Save a new contact") }
+            FilledTonalButton(onPick, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Choose from contacts") }
+        }
+    },
+    confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
+)
+
 /** Instead of someone through whom to reach others. */
 internal const val NOBODY = "Nobody in particular"
 
@@ -83,7 +98,7 @@ fun ThroughContent(
             }
             // Brothers and sisters, usually. They share a row.
             TextButton({ names = names + "" }, Modifier.padding(horizontal = 12.dp), enabled = names.none { it.isBlank() }) { Text("Add another name") }
-            Text("Saved to your contacts, where a birthday can be added.", Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Text("Saved to your contacts. A birthday can be added next.", Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Text("Who do you reach them through?", Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Column(Modifier.padding(horizontal = 24.dp)) {
                 // Chosen from the start: it is only for the buttons, and there may be two parents, or a grandmother where you all meet.

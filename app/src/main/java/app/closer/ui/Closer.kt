@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarDuration
@@ -34,7 +35,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.closer.domain.Holiday
-import app.closer.domain.Person
 import app.closer.domain.alongside
 import app.closer.domain.greetOn
 import app.closer.domain.usualHolidays
@@ -43,6 +43,7 @@ import app.closer.notify.callIntent
 import app.closer.notify.openFirst
 import app.closer.notify.planIntent
 import kotlinx.serialization.Serializable
+import java.time.MonthDay
 
 @Serializable data object Home : NavKey
 @Serializable data object Setup : NavKey
@@ -90,13 +91,17 @@ fun Closer(model: MainViewModel) {
     var between by rememberSaveable { mutableStateOf<Long?>(null) }
     /** Through whom to reach someone still to be added, as picked: the contact and its name. */
     var picked by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    /** While choosing a contact for someone whose own was not found. */
+    var relinking by rememberSaveable { mutableStateOf<Long?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     fun showGroup(id: Long) { stack.removeAll { it is GoalScreen || it is PersonScreen }; stack.add(PersonScreen(id)); stack.add(GoalScreen(id, false)) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
         val with = joining
         val via = between
-        joining = null; between = null
-        if (via != null) uri?.let { if (via == 0L) model.nameOf(it) { name -> picked = "$it" to name } else model.reachThrough(via, it) }
+        val lost = relinking
+        joining = null; between = null; relinking = null
+        if (lost != null) uri?.let { model.saveContact(lost, it) {} }
+        else if (via != null) uri?.let { if (via == 0L) model.nameOf(it) { name -> picked = "$it" to name } else model.reachThrough(via, it) }
         else if (uri != null && with != null) model.join(with, uri, ::showGroup)
         else if (uri != null) model.add(uri) { id, isNew ->
             // After the goal comes their page, to say hello from right away.
@@ -107,18 +112,25 @@ fun Closer(model: MainViewModel) {
 
     // Reading the picked contact needs access, which can have been withdrawn.
     val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) pick.launch(null) else { joining = null; between = null; stack.add(Setup) }
+        if (allowed) pick.launch(null) else { joining = null; between = null; relinking = null; stack.add(Setup) }
     }
     fun pickContact() { if (context.has(READ_CONTACTS)) pick.launch(null) else askContacts.launch(READ_CONTACTS) }
 
-    /** Names to save as contacts, while Android asks whether Closer may. It does not ask again if reading them is allowed. */
-    var toSave by remember { mutableStateOf<Pair<List<String>, Long>?>(null) }
-    fun addThrough(names: List<String>, via: Long) = model.addThrough(names, via, picked?.first?.let(android.net.Uri::parse)) { id -> back(); stack.add(PersonScreen(id)); stack.add(GoalScreen(id, true)) }
-    val askSave = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed ->
-        if (allowed.values.all { it }) toSave?.let { (names, via) -> addThrough(names, via) } else model.message.value = "Closer needs your contacts to add someone new."
-        toSave = null
+    /** What waits while Android asks whether Closer may save contacts. It does not ask again if reading them is allowed. */
+    var toSave by rememberSaveable { mutableStateOf<ToSave?>(null) }
+    fun show(contact: android.net.Uri) { if (!openContact(context, contact)) model.message.value = "Could not open the contact." }
+    fun save(s: ToSave) = when {
+        s.names != null -> model.addThrough(s.names, s.id, picked?.first?.let(android.net.Uri::parse)) { id -> back(); stack.add(PersonScreen(id)); stack.add(GoalScreen(id, true)) }
+        s.day != null -> { model.setBirthday(s.id, MonthDay.parse(s.day)); Unit }
+        else -> { model.contact(s.id, ::show); Unit }
     }
-    fun openContact(p: Person) { if (!open(context, Intent(Intent.ACTION_EDIT).setDataAndType(Contacts.getLookupUri(p.contactId, p.lookupKey), Contacts.CONTENT_ITEM_TYPE).putExtra("finishActivityOnSaveCompleted", true))) model.message.value = "Could not open the contact." }
+    fun maySave() = context.has(READ_CONTACTS) && context.has(WRITE_CONTACTS)
+    val askSave = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val s = toSave
+        toSave = null
+        if (!maySave()) { model.message.value = "Closer needs your contacts for that."; stack.add(Setup) } else if (s != null) save(s)
+    }
+    fun saving(s: ToSave) { if (maySave()) save(s) else { toSave = s; askSave.launch(arrayOf(READ_CONTACTS, WRITE_CONTACTS)) } }
 
     Surface(Modifier.fillMaxSize()) {
         Box {
@@ -140,7 +152,7 @@ fun Closer(model: MainViewModel) {
                 entry<HolidayScreen> { key -> people?.let { all -> HolidayContent(key.holiday, all, onGreet = { id, on -> model.edit(id) { greetOn(key.holiday, on) } }, onBack = ::back) } ?: Gone(::back) }
                 entry<ThroughScreen> {
                     ThroughContent(people.orEmpty().filter { !it.person.isGroup && !it.person.through }, picked?.second, onPick = { between = 0; pickContact() }, onUnpick = { picked = null }, onBack = ::back) { names, via ->
-                        if (context.has(READ_CONTACTS) && context.has(WRITE_CONTACTS)) addThrough(names, via) else { toSave = names to via; askSave.launch(arrayOf(READ_CONTACTS, WRITE_CONTACTS)) }
+                        saving(ToSave(via, names = names))
                     }
                 }
                 entry<PersonScreen> { key ->
@@ -176,7 +188,7 @@ fun Closer(model: MainViewModel) {
                             deleteHistory = { model.deleteHistory(key.id) }, link = { model.link(it, key.id) }, unlink = model::unlink,
                             join = { model.join(key.id, it, ::showGroup) }, joinNew = { joining = key.id; pickContact() },
                             leave = { model.leave(key.id, it) }, open = { stack.add(PersonScreen(it)) },
-                            via = { model.reachThrough(key.id, it) }, viaNew = { between = key.id; pickContact() }, contact = ::openContact, phoneNow = { p -> model.phoneNow(p.id) { openContact(p) } },
+                            via = { model.reachThrough(key.id, it) }, viaNew = { between = key.id; pickContact() }, contact = { saving(ToSave(it.id)) }, birthday = { p, day -> saving(ToSave(p.id, day = "$day")) }, phoneNow = { p -> model.phoneNow(p.id) { saving(ToSave(p.id)) } },
                             remove = { stack.removeAll { it is GoalScreen || it is PersonScreen }; model.remove(key.id) }, back = ::back),
                             region = model.region, usual = usualHolidays(people.orEmpty().map { it.person }.filter { it.id != key.id }))
                     } ?: Gone(::back)
@@ -186,14 +198,24 @@ fun Closer(model: MainViewModel) {
             hello?.let { h -> people?.firstOrNull { it.person.id == h.id }?.takeIf { p -> p.events.none { it.time >= h.at } }?.let { p ->
                 HelloDialog(p.person.name) { yes -> model.saidHello(h, yes) }
             } }
+            model.missing.collectAsStateWithLifecycle().value?.let { m -> NoContactDialog(m.name, onSave = { model.saveContact(m.id, null, ::show) }, onPick = { relinking = m.id; pickContact() }) { model.missing.value = null } }
             // Gone if the entry is.
             describing?.let { key -> people?.firstNotNullOfOrNull { p -> p.events.firstOrNull { it.sourceKey == key } } }?.let { e ->
                 NoteDialog("What did you do?", null, e.note, onSave = { describing = null; model.note(e.sourceKey, it) }, onDismiss = { describing = null })
             }
             if (adding) AddDialog(onContact = { adding = false; pickContact() }, onThrough = { adding = false; picked = null; stack.add(ThroughScreen) }, onDismiss = { adding = false })
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding())
         }
     }
+}
+
+/** New people by name, with [id] as whom to reach them through. Or else about the person with that [id]: a birthday, or just their contact. */
+private data class ToSave(val id: Long, val names: List<String>? = null, val day: String? = null) : java.io.Serializable
+
+/** To change it, or else to look at it: not every Contacts app takes the first. */
+private fun openContact(c: android.content.Context, contact: android.net.Uri) = listOf(Intent.ACTION_EDIT, Intent.ACTION_VIEW).any { action ->
+    try { c.startActivity(Intent(action).setDataAndType(contact, Contacts.CONTENT_ITEM_TYPE).putExtra("finishActivityOnSaveCompleted", true)); true }
+    catch (e: android.content.ActivityNotFoundException) { false } catch (e: SecurityException) { false }
 }
 
 /** While someone is loading, or after they were merged into someone else: always a way back. */
