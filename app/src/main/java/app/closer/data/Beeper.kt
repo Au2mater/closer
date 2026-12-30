@@ -53,16 +53,16 @@ class BeeperSource(private val cr: ContentResolver) : ContactSource {
 
     private fun chats(since: Long): List<Chat> {
         val all = mutableListOf<Chat?>()
-        var before: List<Chat?>? = null
+        val seenPages = mutableSetOf<Set<String>>()
         while (true) {
             val page = query("chats", null, all.size) {
                 if (time() < since) null
                 else Chat(getString(column("roomId")), getString(column("title")).orEmpty(), channelOf(getString(column("protocol")).orEmpty()), getInt(column("oneToOne")) == 1)
             }
             all += page
-            // Nothing recent on this page, or the same one again: enough.
-            if (page.all { it == null } || page == before) break
-            before = page
+            // Some providers ignore offsets or cycle between pages. Titles and order can change.
+            val rooms = page.mapNotNull { it?.room }.toSet()
+            if (rooms.isEmpty() || !seenPages.add(rooms)) break
         }
         // Beeper gives nothing while signed out. Not an answer, or what was missed would be skipped later.
         check(all.isNotEmpty()) { "No chats" }

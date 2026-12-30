@@ -20,6 +20,8 @@ import app.closer.notify.ReminderActions
 import app.closer.notify.Reminders
 import app.closer.notify.parseNotification
 import app.closer.work.DailyCheck
+import app.closer.ui.MainViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,6 +65,38 @@ class RepositoryTest {
 
     private suspend fun add(id: Int) = repo.add(Uri.parse("content://com.android.contacts/contacts/lookup/k$id/$id"))!!.first
     private suspend fun events(id: Long) = dao.events(id)
+
+    @Test(timeout = 20_000) fun slowPullStopsSpinningWithoutLosingLateCalls() = runBlocking {
+        val mum = add(1)
+        val model = MainViewModel(app)
+        val main = shadowOf(android.os.Looper.getMainLooper())
+        val queried = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        fake("call_log") { _, _, _ ->
+            reads.incrementAndGet()
+            queried.countDown()
+            release.await()
+            listOf(call("12345678", now, 60, 2))
+        }
+        try {
+            model.update()
+            assertTrue(queried.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            main.idleFor(7, java.util.concurrent.TimeUnit.SECONDS)
+            assertTrue(model.updating.value)
+            main.idleFor(2, java.util.concurrent.TimeUnit.SECONDS)
+            assertFalse(model.updating.value)
+            assertEquals("Still updating in the background.", model.message.value)
+            model.update()
+            main.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+            assertFalse(model.updating.value)
+            assertNull(dao.setting("sync.calls"))
+        } finally { release.countDown() }
+        dao.watchEvents().first { rows -> rows.any { it.personId == mum && it.kind == Kind.CALL } }
+        repo.refreshActivity()
+        assertEquals(2, reads.get())
+        assertEquals(1, events(mum).size)
+    }
 
     @Test fun pullReadsActivityWithoutReopeningContactsOrCalendar() = runBlocking {
         val mum = add(1)
@@ -359,6 +393,26 @@ class RepositoryTest {
         }
         repo.sync()
         assertEquals(1, events(mum).size)
+    }
+
+    @Test fun alternatingBeeperPagesCannotKeepAPullRunning() = runBlocking {
+        val mum = add(1)
+        val bo = add(2)
+        shadowOf(app).grantPermissions(READ_BEEPER)
+        var pages = 0
+        fake("com.beeper.api") { uri, _, _ ->
+            when (uri.path) {
+                "/chats" -> {
+                    check(++pages <= 4) { "Still cycling" }
+                    if (pages % 2 == 1) listOf(chat("a", "Mum")) else listOf(chat("b", "Bo"))
+                }
+                else -> listOf(mapOf("timestamp" to ago(1), "isSentByMe" to 1))
+            }
+        }
+        repo.refreshActivity()
+        assertEquals(3, pages)
+        assertEquals(1, events(mum).size)
+        assertEquals(1, events(bo).size)
     }
 
     @Test fun keepsOneEntryADayFromBeeper() = runBlocking {

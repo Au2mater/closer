@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,20 +127,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Only while the user asked for it by pulling down; the app also updates by itself, quietly. */
     val updating = MutableStateFlow(false)
+    private var pull: Job? = null
+
     fun update() {
         if (updating.value) return
         updating.value = true
         val dayChanged = newDay()
+        // A provider can block even after coroutine cancellation. Give the read its own viewModelScope
+        // job and bound only the UI wait, including time queued behind an automatic sync.
+        val existing = pull?.takeIf { it.isActive && !dayChanged }
+        val work = existing ?: run {
+            if (dayChanged) sync() else {
+                repository.refreshActivity()
+                clearAnswered()
+            }
+        }.also { pull = it }
         run {
             try {
-                coroutineScope {
-                    // Let Compose observe the pull even when the data is ready within one frame.
+                withTimeoutOrNull(8_000) {
+                    // Let Compose observe even a fast pull. A repeat need not wait another eight seconds.
                     launch { awaitFrame(); awaitFrame() }
-                    if (dayChanged) sync() else {
-                        repository.refreshActivity()
-                        clearAnswered()
-                    }
+                    if (existing == null) work.join()
                 }
+                if (work.isActive) message.compareAndSet(null, "Still updating in the background.")
             } finally {
                 updating.value = false
                 settled.value = true
@@ -268,7 +276,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun sync() { repository.sync(); clearAnswered() }
-    private suspend fun clearAnswered() = Reminders(app).clearAnswered(repository, app.clock.zone)
+    private suspend fun clearAnswered() = withContext(Dispatchers.IO) { Reminders(app).clearAnswered(repository, app.clock.zone) }
 
     private fun run(block: suspend () -> Unit) = viewModelScope.launch {
         try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) {
