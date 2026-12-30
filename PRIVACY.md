@@ -28,7 +28,7 @@ Nothing is shared or sold.
 
 ## Backups
 
-A backup is made only when you tap Back up. It is a file that is not encrypted, saved where you choose. If you choose a cloud folder, that service stores it under its own terms.
+A backup is made only when you tap Back up. It holds what is kept about the people you added, also words you wrote yourself. It is a file that is not encrypted, saved where you choose. If you choose a cloud folder, that service stores it under its own terms.
 
 ## Deleting
 

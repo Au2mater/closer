@@ -136,7 +136,7 @@ fun BackButton(onBack: () -> Unit) = IconButton(onClick = onBack) { Glyph(R.draw
 fun Line(title: String, sub: String? = null, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
     val tap = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)
     Row(Modifier.fillMaxWidth().then(tap).heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -186,7 +186,10 @@ fun Closer(model: MainViewModel) {
             hello?.let { h -> people?.firstOrNull { it.person.id == h.id }?.takeIf { p -> p.events.none { it.time >= h.at } }?.let { p ->
                 HelloDialog(p.person.name) { yes -> model.saidHello(h, yes) }
             } }
-            describing?.let { key -> NoteDialog("What did you do?", null, null, onSave = { describing = null; model.note(key, it) }, onDismiss = { describing = null }) }
+            // Gone if the entry is.
+            describing?.let { key -> people?.firstNotNullOfOrNull { p -> p.events.firstOrNull { it.sourceKey == key } } }?.let { e ->
+                NoteDialog("What did you do?", null, e.note, onSave = { describing = null; model.note(e.sourceKey, it) }, onDismiss = { describing = null })
+            }
             if (adding) AddDialog(onContact = { adding = false; pickContact() }, onThrough = { adding = false; picked = null; stack.add(ThroughScreen) }, onDismiss = { adding = false })
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }

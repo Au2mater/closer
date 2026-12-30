@@ -169,7 +169,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (kind == Kind.DO) noted.value = key
         clearAnswered()
     }
-    fun note(key: String, words: String) = run { repository.note(key, words) }
+    fun note(key: String, words: String) = run { settled(key); repository.note(key, words) }
+    /** Described or deleted from the history meanwhile, so there is nothing left to offer. */
+    private fun settled(key: String) { noted.compareAndSet(key, null) }
     /** What the user turned off here. */
     val off = dao.watchOff().map { keys -> Access.entries.filter { it.off in keys }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
@@ -194,7 +196,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAbout(e: Entry, id: Long, with: Boolean) = run { repository.setAbout(e, id, with); clearAnswered() }
     fun useCalendar(id: Long, on: Boolean) = run { repository.useCalendar(id, on); clearAnswered() }
     fun creatingFor(id: Long, then: () -> Unit) = run { repository.creatingFor(id); then() }
-    fun deleteEvent(e: Event, all: Collection<Long>) = run { if (all.size > 1) dao.deleteFor(e.sourceKey, all) else dao.deleteEvent(e.id) }
+    fun deleteEvent(e: Event, all: Collection<Long>) = run { settled(e.sourceKey); if (all.size > 1) dao.deleteFor(e.sourceKey, all) else dao.deleteEvent(e.id) }
 
     /** Puts two together, or one more into a group. Hands over the group if that made a new one. */
     fun join(id: Long, other: Long, then: (Long) -> Unit) = run { joinNow(id, other, then) }

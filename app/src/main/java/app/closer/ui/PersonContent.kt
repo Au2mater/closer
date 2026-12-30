@@ -258,7 +258,7 @@ fun PersonContent(
                     val rows = d.events.groupBy { Triple(it.describe(through), state.details(listOf(it)), it.id.takeIf { _ -> it.source == Event.MANUAL }) }
                     for ((row, same) in rows) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         val e = same.first()
-                        Column(Modifier.weight(1f).then(if (row.third != null && e.kind == Kind.DO) Modifier.clickable(onClickLabel = "Say what it was") { describing = e.id } else Modifier)) {
+                        Column(Modifier.weight(1f).then(if (row.third != null && e.kind == Kind.DO) Modifier.clickable(onClickLabel = "Say what it was") { describing = e.id } else Modifier).heightIn(min = 48.dp), Arrangement.Center) {
                             Text(row.first, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
                             row.second?.let { Text(it) }
                         }
@@ -282,15 +282,17 @@ fun PersonContent(
     }
     state.events.firstOrNull { it.id == describing && it.kind == Kind.DO }?.let { e ->
         NoteDialog(e.copy(note = null).describe(through), shortDate(e.date(state.zone), s.today), e.note, onSave = { describing = null; onNote(e, it) }, onDismiss = { describing = null },
-            onDelete = { describing = null; onDeleteEvent(e) })
+            onDelete = { describing = null; deleting = e })
     }
-    if (did) LogDialog(s.today, listOf(Kind.DO to "I did something for them"), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }) { kind, date, who ->
+    // All the same to Closer. Which one it was can be said afterwards.
+    val examples = if (through) null else if (state.person.apart) "A letter, a parcel, a gift" else "A meal, a helping hand, a gift"
+    if (did) LogDialog(s.today, listOf(Kind.DO to "I did something for them"), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }, examples = examples) { kind, date, who ->
         did = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
     if (logging) LogDialog(s.today,
         if (everyday) listOf(Kind.MEET to "We made time", Kind.DO to if (through) "We did something, just us" else "I did something for them")
         else if (through) listOf(Kind.MEET to "We met", Kind.DO to "We did something, just us", Kind.CALL to "We talked", Kind.TEXT to "I sent something")
         else listOf(Kind.MEET to "We met", Kind.DO to "I did something for them", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
-        state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }, self = state.person.id, alongside = alongside) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
+        state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }, self = state.person.id, alongside = alongside, examples = examples) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
 
 /** Who, if not everyone, and through which app. */
@@ -345,7 +347,10 @@ fun NoteDialog(title: String, day: String?, words: String?, onSave: (String) -> 
             }
         },
         confirmButton = { TextButton(onClick = { onSave(text) }) { Text("Save") } },
-        dismissButton = { if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete") } else TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete") }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
     )
 }
 
@@ -363,7 +368,8 @@ private fun WhoWasThere(people: List<Person>, absent: List<Long>, modifier: Modi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List<Person>, needed: Int, earliest: LocalDate?, entry: Entry?, onCalendar: (() -> Unit)?, onDismiss: () -> Unit,
-    self: Long = 0, /** Offered as "Sara too". Only for what is the same for both: a card to a child is no word to the mother. */ alongside: List<PersonState> = emptyList(), onLog: (Kind, LocalDate, List<Long>) -> Unit) {
+    self: Long = 0, /** Offered as "Sara too". Only for what is the same for both: a card to a child is no word to the mother. */ alongside: List<PersonState> = emptyList(),
+    /** Of something done for them. */ examples: String? = null, onLog: (Kind, LocalDate, List<Long>) -> Unit) {
     var day by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var absent by rememberSaveable { mutableStateOf(emptyList<Long>()) }
@@ -388,8 +394,7 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
                         enabled = (members.isEmpty() || present.size >= needed) && (too.isEmpty() || kind == Kind.MEET || kind == Kind.CALL)) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(label)
-                            // All the same to Closer. Which one it was can be said afterwards.
-                            if (kind == Kind.DO && !label.startsWith("We")) Text("A meal, a helping hand, a gift", style = MaterialTheme.typography.bodySmall)
+                            if (kind == Kind.DO && examples != null) Text(examples, style = MaterialTheme.typography.bodySmall)
                         }
                     }
             }

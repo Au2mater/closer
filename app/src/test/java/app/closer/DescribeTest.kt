@@ -58,6 +58,11 @@ class DescribeTest {
         rule.onNodeWithText("Save").performClick()
         assertEquals(91L to "Brought dinner", noted)
         open("Helped with the move")
+        shot("describe-again")
+        rule.onNodeWithText("Delete").performClick()
+        // Asked first, as for any other entry.
+        assertEquals(null, deleted)
+        rule.onNodeWithText("Delete this entry?").assertExists()
         rule.onNodeWithText("Delete").performClick()
         assertEquals(92L, deleted?.id)
         // Two on one day: the one with words says what the day was, and each can be opened.
