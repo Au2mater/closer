@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.closer.domain.*
+import app.closer.notify.MessageActivity
+import app.closer.notify.Reminders
 import app.closer.notify.chat
 import app.closer.ui.*
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -173,9 +175,23 @@ class ThroughRepositoryTest {
         assertFalse(state(repo.addThrough(listOf("Noah"), sara)).person.isGroup)
     }
 
+    @Test fun withAParentAmongThemOneIsNoLongerEnough() = runBlocking {
+        val sara = repo.add(uri(1))!!.first
+        val g = repo.addThrough(listOf("Emil", "Ali", "Maya"), sara)
+        repo.addMember(g, sara)
+        assertFalse(dao.person(g)!!.oneForAll)
+        repo.log(sara, Kind.MEET, repo.today())
+        assertNull(state(g).status.daysSince)
+        // Chosen by the user, it stays when one more joins.
+        dao.edit(g) { copy(oneForAll = true) }
+        repo.addMember(g, repo.add(uri(2))!!.first)
+        assertTrue(dao.person(g)!!.oneForAll)
+    }
+
     @Test fun someoneOnlyInBetweenIsNeverDueAndCanBeRemoved() = runBlocking {
         val uncle = repo.addBetween(uri(1))!!
         assertEquals(GoalMode.NONE, dao.person(uncle)!!.goalMode)
+        assertFalse(dao.person(uncle)!!.remindDates)
         val child = repo.addThrough(listOf("Emil"), uncle)
         repo.remove(uncle)
         assertEquals(0L, dao.person(child)!!.via)
@@ -238,6 +254,52 @@ class ThroughRepositoryTest {
         assertFalse(state(emil).toCongratulate)
     }
 
+    @Test fun askingOnASharedPageIsTheGreetingToo() = runBlocking {
+        val sara = repo.add(uri(1))!!.first
+        val g = repo.addThrough(listOf("Emil", "Ali"), sara)
+        val emil = state(g).members.first { it.person.name == "Emil" }.person.id
+        dao.edit(emil) { copy(birthday = repo.today().toString().drop(5).let { "--$it" }) }
+        assertTrue(state(g).toCongratulate)
+        assertEquals(listOf(g), repo.askedVia(g))
+        assertFalse(state(g).toCongratulate)
+    }
+
+    @Test fun askingRestsTheRowAlsoOnSomeoneElsesTurnAndFromAChildsOwnPage() = runBlocking {
+        val sara = repo.add(uri(1))!!.first
+        val g = repo.addThrough(listOf("Emil", "Ali"), sara)
+        for (id in listOf(g, sara)) dao.edit(id) { copy(created = created - 200) }
+        val day = repo.today().toEpochDay()
+        dao.setStage(Stage(day, sara, day))
+        assertEquals(listOf(g), repo.askedVia(state(g).members.first().person.id))
+        val stage = repo.stage(repo.states())
+        assertEquals(sara, stage.id); assertFalse(stage.quiet); assertTrue(g in stage.aside)
+        // Someone reached directly is not put off by it.
+        assertEquals(emptyList<Long>(), repo.askedVia(sara))
+    }
+
+    @Test fun callingTheParentFromAReminderIsAnAnswerToo() = runBlocking {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val sara = repo.add(uri(1))!!.first
+        repo.log(sara, Kind.CALL, repo.today().minusDays(1))
+        // From afar there is a call next to the message.
+        val emil = repo.addThrough(listOf("Emil"), sara)
+        dao.edit(emil) { copy(created = created - 100, afar = true) }
+        Reminders(app).update(repo, app.clock.zone)
+        val manager = app.getSystemService(android.app.NotificationManager::class.java)
+        val call = manager.activeNotifications.single().notification.actions.first { it.title == "Call Sara" }
+        org.robolectric.Robolectric.buildActivity(MessageActivity::class.java, shadowOf(call.actionIntent).savedIntent).create()
+        assertEquals(android.content.Intent.ACTION_DIAL, shadowOf(app).nextStartedActivity.action)
+        repeat(100) { if (manager.activeNotifications.isNotEmpty()) Thread.sleep(50) }
+        assertEquals(0, manager.activeNotifications.size)
+        assertTrue(emil in repo.stage(repo.states()).aside)
+    }
+
+    @Test fun theParentsOwnContactIsNotTheChildsPhone() = runBlocking {
+        val sara = repo.add(uri(1))!!.first
+        val emil = repo.addThrough(listOf("Emil"), sara)
+        assertTrue(repo.isBetween(emil, uri(1))); assertFalse(repo.isBetween(emil, uri(2)))
+    }
+
     @Test fun aBackupKeepsWhoIsInBetween() = runBlocking {
         val sara = repo.add(uri(1))!!.first
         val emil = repo.addThrough(listOf("Emil"), sara)
@@ -287,6 +349,11 @@ class ThroughScreensTest {
         rule.onNodeWithText("We did something, just us").assertIsNotEnabled()
         rule.onNodeWithText("We met").performClick()
         assertEquals(Kind.MEET to setOf(1L, 2L, 3L), logged?.let { it.first to it.second.toSet() })
+    }
+    @Test fun fromAfarItStillSaysThroughWhom() {
+        val far = family(all = listOf(sara, child(2, "Emil") { copy(afar = true) }))
+        show("afar") { PersonContent(far.of(2), {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}) }
+        rule.onNodeWithText("Every 3 months · from afar · through Sara").assertExists()
     }
     @Test fun theParentsPage() {
         var logged: Pair<Kind, List<Long>>? = null

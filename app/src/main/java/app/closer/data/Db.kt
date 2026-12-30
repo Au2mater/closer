@@ -148,9 +148,10 @@ abstract class CloserDao {
         if (members.any { it.personId == personId }) return
         join(groupId, personId, now, today)
         if (person(personId)?.afar == true) edit(groupId) { copy(afar = true) }
-        // Brothers and sisters without a phone are seen together however many they are.
-        val through = (members.map { it.personId } + personId).all { person(it)?.through == true }
-        if (members.size == 2 && !through) edit(groupId) { copy(oneForAll = false) }
+        // Brothers and sisters without a phone are seen together however many they are, until someone else joins them.
+        val were = members.all { person(it.personId)?.through == true }
+        val through = were && person(personId)?.through == true
+        if (!through && (members.size == 2 || members.size > 2 && were)) edit(groupId) { copy(oneForAll = false) }
     }
 
     /** Someone's own Everyday stays: it is a promise not to store anything, and only the user takes it back. */

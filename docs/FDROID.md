@@ -39,6 +39,7 @@ Builds:
     versionCode: 33
     commit: 394f422f1efafce360513d6ce2cd73ce7e9972b8
     subdir: app
+    prebuild: sed -i 's|maven("[^"]*"); ||g' ../settings.gradle.kts
     gradle:
       - yes
     gradleprops:
@@ -51,6 +52,8 @@ UpdateCheckMode: Tags
 CurrentVersion: '0.33'
 CurrentVersionCode: 33
 ```
+
+The `prebuild` line is needed from 0.34 on: `settings.gradle.kts` asks Google's mirror of Maven Central first, and F-Droid's scanner refuses repositories it does not know. Without the mirror the same libraries come from Maven Central itself.
 
 `-Punsigned` builds without `closer.jks`. Name, summary, description and images come from `fastlane/metadata/android/en-US`.
 

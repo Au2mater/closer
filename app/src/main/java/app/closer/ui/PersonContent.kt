@@ -146,7 +146,7 @@ fun PersonContent(
                         ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
-                    else AssistChip(onGoal, { Text(state.goalText() + if (state.person.apart && state.listed) " · from afar" else "" + state.via?.let { " · through ${it.person.name.substringBefore(' ')}" }.orEmpty()) }, Modifier.padding(top = 4.dp))
+                    else AssistChip(onGoal, { Text(state.goalText() + (if (state.person.apart && state.listed) " · from afar" else "") + state.via?.let { " · through ${it.person.name.substringBefore(' ')}" }.orEmpty()) }, Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(16.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(if (phone != null && chat != null && !paused) 16.dp else 24.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Always in the same place; only the colour says which one the goal is about.

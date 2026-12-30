@@ -37,6 +37,7 @@ import app.closer.domain.Setting
 import app.closer.domain.Stage
 import app.closer.domain.PersonState
 import app.closer.domain.chooseStage
+import app.closer.domain.letRest
 import app.closer.domain.notToday
 import app.closer.domain.shown
 import app.closer.domain.Watched
@@ -237,8 +238,8 @@ class Repository(
             id to true
         }
     }
-    /** Someone to reach others through. New here, they get no goal: the user did not ask to be reminded of them. */
-    suspend fun addBetween(picked: Uri): Long? = add(picked) { copy(goalMode = GoalMode.NONE) }?.first
+    /** Someone to reach others through. New here, they get no goal and no birthday reminder: the user did not ask to be reminded of them. */
+    suspend fun addBetween(picked: Uri): Long? = add(picked) { copy(goalMode = GoalMode.NONE, remindDates = false) }?.first
     suspend fun nameOf(picked: Uri): String? = withContext(io) { addressBook.read(picked)?.name }
 
     /** People without a phone of their own, by name. Several are a group from the start. Returns the row they got. */
@@ -253,6 +254,11 @@ class Repository(
         val people = dao.memberships().filter { it.groupId == id }.map { it.personId }.ifEmpty { listOf(id) }
         for (p in people) if (p != via) dao.edit(p) { if (through || via == null) copy(via = via) else copy(via = via, counts = Counts.VISITS, goalDays = THROUGH_DAYS, snoozeUntil = null, reminders = 0) }
     }
+    /** Whether this contact is the one [id] is reached through. As their own phone it would make the two one person. */
+    suspend fun isBetween(id: Long, picked: Uri): Boolean = withContext(io) {
+        val via = dao.person(id)?.via?.let { dao.person(it) } ?: return@withContext false
+        via.lookupKey.isNotEmpty() && addressBook.read(picked)?.lookupKey == via.lookupKey
+    }
     /** They have a phone now: the contact takes the place of the typed name, and the rest stays. If they were added from Contacts meanwhile, the next sync makes them one. */
     suspend fun phoneNow(id: Long, picked: Uri): Boolean = withContext(io) {
         val card = addressBook.read(picked) ?: return@withContext false
@@ -264,8 +270,18 @@ class Repository(
             true
         }
     }
-    /** Asking the parent is an answer to an invitation: what comes next is up to them, so it is not asked again tomorrow. */
-    suspend fun askedVia(id: Long) { if (states().firstOrNull { it.person.id == id }?.person?.through == true) notToday(id) }
+    /**
+     * Asking the parent is an answer to an invitation: what comes next is up to them, so it is not asked again tomorrow, also if it is
+     * someone else's turn today. On someone's day it is the greeting too. Returns the rows it was about: a child's own page can be part of a shared one.
+     */
+    suspend fun askedVia(id: Long): List<Long> {
+        val all = states()
+        val s = all.firstOrNull { it.person.id == id }?.takeIf { it.person.through } ?: return emptyList()
+        s.near?.takeIf { s.toCongratulate }?.let { greeting(it.person.id) }
+        val rows = if (s.listed) listOf(s) else all.filter { row -> row.person.through && s.groups.any { it.id == row.person.id } }
+        for (row in rows) changeStage { if (it.id == row.person.id) it.notToday(row) else if (row.status.isDue) it.letRest(row) else it }
+        return rows.map { it.person.id }
+    }
 
     suspend fun record(seen: List<Seen>) = withContext(io) { if (seen.isNotEmpty()) changing.withLock { if (!isOff(Event.NOTIFICATION)) dao.record(seen) } }
 

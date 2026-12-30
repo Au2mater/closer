@@ -72,13 +72,18 @@ fun openFirst(c: Context, ways: List<Intent>): Boolean {
     return false
 }
 
-/** Behind "Message" on a reminder: remembers it, so Closer can ask about it later, and opens the chat. Also behind "Call" on one for a holiday, as that can be all there is to see of the greeting. Never seen itself. */
+/** Behind "Message" on a reminder: remembers it, so Closer can ask about it later, and opens the chat. Also behind "Call" on one for a holiday or about someone reached through others, as that can be all there is to see of it. Never seen itself. */
 class MessageActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = app
         val about = intent.getLongExtra(EXTRA_PERSON, 0)
-        suspend fun greeted() { app.repository.greeting(about); Reminders(app).clearAnswered(app.repository, app.clock.zone) }
+        suspend fun greeted() {
+            app.repository.greeting(about)
+            val asked = app.repository.askedVia(about)
+            if (asked.isNotEmpty()) (asked + about).forEach(Reminders(app)::cancelAbout)
+            Reminders(app).clearAnswered(app.repository, app.clock.zone)
+        }
         intent.getStringExtra(CALL)?.let { phone ->
             if (openFirst(this, listOf(callIntent(phone)))) app.scope.launch { greeted() }
             finish()
@@ -86,7 +91,7 @@ class MessageActivity : Activity() {
         }
         val to = ChatWith(intent.getLongExtra(ID, 0), intent.getLongExtra(CONTACT, 0), intent.getStringExtra(LOOKUP).orEmpty(), intent.getStringExtra(PHONE), intent.getStringExtra(CHANNEL)?.let(Channel::valueOf))
         Reminders(app).cancelAbout(about)
-        if (openFirst(this, to.ways(this))) app.scope.launch { app.repository.messaging(to.id); greeted(); app.repository.askedVia(about) }
+        if (openFirst(this, to.ways(this))) app.scope.launch { app.repository.messaging(to.id); greeted() }
         finish()
     }
 

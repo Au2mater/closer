@@ -50,7 +50,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 - *Been in touch* has *We met*, *We did something, just us*, *We talked* and *I sent something*. *Sara too* notes the first or the third for her as well; on her page it is the other way round. It is off until you tap it. It is not there for someone you see every day, or who is here only to pass things on.
 - The one next step is *Maybe something, just you and them?*, after three visits or more within a year, the first at least two months ago. Not if you did so in the past year, and never from afar.
 - Under *Edit*, tap a name to add a birthday, as a day and a month, or once they have a phone: *Emil has a phone now* links their contact, keeps the history, and from then on they are like anyone else. *Reach them through* changes whom to ask. It is also there for a contact without a number.
-- Someone picked from the contacts only to reach them through gets no goal, so Closer never reminds you of them.
+- Someone picked from the contacts only to reach them through gets no goal and no birthday reminder, so Closer never reminds you of them. Both can be turned on under *Edit*.
 
 **See every day.** For people at home or at work: no days, no goal, and no new calls or messages stored. What was there is hidden and can be deleted. An optional invitation suggests making time for them. Setting a goal again starts from that day, and reads what the phone's own log still has.
 

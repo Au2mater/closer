@@ -138,15 +138,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun nameOf(picked: Uri, then: (String) -> Unit) = run { repository.nameOf(picked)?.let(then) ?: unreadable() }
     private fun unreadable() { message.value = "Could not read that contact." }
     /** People without a phone, reached through [via], or through a contact who is not here yet. */
-    fun addThrough(names: List<String>, via: Long, picked: Uri?, then: (Long) -> Unit) = run {
-        val between = if (picked == null) via else repository.addBetween(picked)
-        if (between == null) unreadable() else { then(repository.addThrough(names, between)); if (picked != null) sync() }
+    fun addThrough(names: List<String>, via: Long, picked: Uri?, then: (Long) -> Unit) {
+        // A second tap while the contact is being read would add them twice.
+        if (adding?.isActive != true) adding = run {
+            val between = if (picked == null) via else repository.addBetween(picked)
+            if (between == null) unreadable() else { then(repository.addThrough(names, between)); if (picked != null) run { sync() } }
+        }
     }
+    private var adding: Job? = null
     fun reachThrough(id: Long, via: Long?) = run { repository.reachThrough(id, via); clearAnswered() }
     fun reachThrough(id: Long, picked: Uri) = run { repository.addBetween(picked)?.let { repository.reachThrough(id, it); sync() } ?: unreadable() }
-    fun phoneNow(id: Long, picked: Uri) = run { if (repository.phoneNow(id, picked)) sync() else unreadable() }
+    fun phoneNow(id: Long, picked: Uri) = run {
+        if (repository.isBetween(id, picked)) message.value = "That is who you reach them through."
+        else if (repository.phoneNow(id, picked)) sync() else unreadable()
+    }
     /** The user went off to write to or call whoever is in between. */
-    fun askedVia(id: Long) = run { repository.greeting(id); repository.askedVia(id); clearAnswered() }
+    fun askedVia(id: Long) = run { repository.askedVia(id).forEach(Reminders(app)::cancel); clearAnswered() }
 
     /** Changes the person as stored now, not as last drawn. */
     fun edit(id: Long, change: Person.() -> Person) = run { dao.edit(id, change); clearAnswered() }

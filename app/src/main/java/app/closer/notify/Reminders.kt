@@ -221,7 +221,7 @@ class Reminders(private val context: Context) {
         val chat = state.chat.takeIf { !p.everyday && asked == null && (state.writeFirst || ask) && it.possible(context) }
         val phone = state.reach.phone.takeIf { !ask || chat == null }
         chat?.let { b.addAction(0, state.chatLabel(), PendingIntent.getActivity(context, id, MessageActivity.intent(context, p.id, it), IMMUTABLE)) }
-        if (!p.everyday && asked == null) phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, callIntent(it), IMMUTABLE)) }
+        if (!p.everyday && asked == null) phone?.let { b.addAction(0, state.callLabel(), PendingIntent.getActivity(context, id, if (p.through) MessageActivity.call(context, p.id, it) else callIntent(it), IMMUTABLE)) }
         if (asked != null) {
             // If others seem to have been there too, the page shows who before anything is noted.
             if (asked.with.map { it.id }.toSet() == state.own) {
