@@ -157,7 +157,7 @@ fun Closer(model: MainViewModel) {
                 }
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        PersonContent(p, onMessage = { model.messaging(it, { if (p.person.through) model.askedVia(key.id) }) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
+                        PersonContent(p, onMessage = { model.messaging(it, { if (p.person.through) model.askedVia(key.id) }) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && p.members.none { member -> member.person.id == it.person.id } }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
                             onAnswer = { plan, who, kind -> model.answer(plan, key.id, who, kind) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
                             onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.own) }, onNote = { e, words -> model.note(e.sourceKey, words) },
@@ -183,7 +183,7 @@ fun Closer(model: MainViewModel) {
                 }
                 entry<GoalScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        GoalContent(p, senders, people.orEmpty().filter { !it.person.isGroup && it.person.id != key.id && it !in p.members }, key.isNew, GoalActions(
+                        GoalContent(p, senders, people.orEmpty().filter { !it.person.isGroup && it.person.id != key.id && p.members.none { member -> member.person.id == it.person.id } }, key.isNew, GoalActions(
                             edit = { model.edit(key.id, it) }, everyday = { model.everyday(key.id, it) }, together = { model.together(key.id, it) },
                             deleteHistory = { model.deleteHistory(key.id) }, link = { model.link(it, key.id) }, unlink = model::unlink,
                             join = { model.join(key.id, it, ::showGroup) }, joinNew = { joining = key.id; pickContact() },

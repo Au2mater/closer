@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
@@ -130,18 +131,33 @@ class ScreensTest {
             state(2, "Jonas Berg", listOf(41), 30).with { copy(snoozeUntil = day + 2, lastNotified = day - 1, reminders = 1) },
             texted(3, "Sofie", 16).with { copy(reminders = 2, lastNotified = day - 1) }, state(4, "Freja", emptyList()).with { copy(created = day - 400) })))
         rule.onNodeWithText("Say hello to Freja?").assertExists()
-        rule.onNodeWithContentDescription("Sofie, They wrote last, Time to say hello").assertExists()
+        rule.onNodeWithContentDescription("Sofie, They wrote last, Reminder set aside").assertExists()
     }
     @Test fun homeAllQuiet() {
         show("home-quiet", content = home(listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))))
         rule.onNodeWithText("Nothing for today").assertExists()
         rule.onNodeWithText("Not today").assertDoesNotExist()
     }
+    @Test fun pullingTheHeaderKeepsPeopleInPlace() {
+        var updates = 0
+        val quiet = listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))
+        rule.setContent { CloserTheme { HomeContent(quiet, Card.Quiet, true, true, {}, {}, {}, {}, false, { updates++ }) } }
+        val mum = rule.onNodeWithContentDescription("Mum", substring = true)
+        val before = mum.fetchSemanticsNode().boundsInRoot
+        rule.onRoot().performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, 420f), 100) }
+        shot("home-pulling")
+        assertEquals(before, mum.fetchSemanticsNode().boundsInRoot)
+        assertEquals(0, updates)
+        rule.onRoot().performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(1, updates)
+    }
+
     @Test fun theRingClosesOnceAfterAHello() {
         var closed: Long? = null
         rule.mainClock.autoAdvance = false
         rule.setContent { CloserTheme { HomeContent(people, Card.Closing(state(1, "Mum", listOf(0))), true, true, {}, {}, {}, {}, false, {}, HomeActions(closed = { closed = it })) } }
-        rule.mainClock.advanceTimeBy(1100)
+        rule.mainClock.advanceTimeBy(700)
         captureScreenRoboImage("build/screens/home-closing.png")
         assertEquals(null, closed)
         rule.mainClock.advanceTimeBy(1200)
@@ -152,6 +168,11 @@ class ScreensTest {
     @Test fun personNothingSeenYet() {
         show("person-new") { page(state(6, "Freja", emptyList(), counts = Counts.VISITS)) }
         rule.onNodeWithText("Nothing noted yet").assertExists()
+    }
+    @Test fun profileAnnouncesAnOpenRingEvenWithoutRecordedContact() {
+        val freja = state(6, "Freja", emptyList()).with { copy(created = today.minusDays(14).toEpochDay()) }
+        rule.setContent { CloserTheme { page(freja) } }
+        rule.onNode(hasStateDescription("Time to say hello")).assertExists()
     }
     @Test fun personJustAdded() {
         var wrote = false
@@ -440,7 +461,7 @@ class ScreensTest {
     @Test fun homePlans() {
         show("home-plans", content = home(listOf(people[2].copy(toConfirm = plan("Lunch", -1, 3)), mum.copy(plans = listOf(plan("Dinner with Mum", 6, 1))), people[1], people[3], people[4]).sortedWith(byName)))
         rule.onNodeWithText("Did you meet Sofie?").assertExists()
-        rule.onNodeWithContentDescription("Mum, Planned: 26 Dec, Time to say hello").assertExists()
+        rule.onNodeWithContentDescription("Mum, Planned: 26 Dec").assertExists()
     }
     @Test fun personAsksIfYouMet() {
         var met: List<Long>? = null

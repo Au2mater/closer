@@ -29,6 +29,8 @@ data class PersonState(
     val via: PersonState? = null,
     /** For a group: who was part of each moment. */
     private val present: Map<Pair<String, String>, Set<Long>> = emptyMap(),
+    /** For presentation only. The stage still owns the invitation schedule. */
+    val asideUntil: Long? = null,
 ) {
     val person get() = watched.person
     /** Has a row and reminders of their own, rather than through a group. */
