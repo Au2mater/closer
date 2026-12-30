@@ -422,7 +422,7 @@ class ThroughScreensTest {
     @Test fun theirPage() {
         var logged: Pair<Kind, List<Long>>? = null
         show("page") { Page(9) { k, who -> logged = k to who } }
-        for (t in listOf("Every 3 months · through Sara", "Maybe something, just you and them?", "You could ask Sara. An hour or two is a fine start.")) rule.onNodeWithText(t).assertExists()
+        for (t in listOf("Every 3 months", "Contact via Sara", "Maybe something, just you and them?", "You could ask Sara. An hour or two is a fine start.")) rule.onNodeWithText(t).assertExists()
         rule.onNodeWithContentDescription("Note something").performClick()
         shot("log")
         rule.onNodeWithText("Sara too").performClick()
@@ -435,7 +435,8 @@ class ThroughScreensTest {
     @Test fun fromAfarItStillSaysThroughWhom() {
         val far = family(all = listOf(sara, child(2, "Emil") { copy(afar = true) }))
         show("afar") { PersonContent(far.of(2), {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}) }
-        rule.onNodeWithText("Every 3 months · from afar · through Sara").assertExists()
+        rule.onNodeWithText("Every 3 months · from afar").assertExists()
+        rule.onNodeWithText("Contact via Sara").assertExists()
     }
     @Test fun theParentsPage() {
         var logged: Pair<Kind, List<Long>>? = null
@@ -564,7 +565,7 @@ class AddThroughTest : LaunchTest() {
             rule.onNodeWithText("Next").performClick()
             waitFor(hasText("See each other"))
             rule.onNodeWithText("Done").performClick()
-            waitFor(hasText("Every 3 months · through Sara"))
+            waitFor(hasText("Contact via Sara"))
             assertEquals(listOf("Emil"), contacts.map { it.name })
         }
     }

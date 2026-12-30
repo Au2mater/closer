@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -131,7 +134,8 @@ fun PersonContent(
     var deleting by remember { mutableStateOf<Event?>(null) }
     /** Something done for them, opened to say what. */
     var describing by rememberSaveable { mutableStateOf<Long?>(null) }
-    val phone = state.reach.phone
+    val recipient = state.reach
+    val phone = recipient.phone
     val through = state.person.through
     val visits = state.person.counting == Counts.VISITS && !everyday
     // Wanting to is strongest on the day someone is added.
@@ -161,17 +165,20 @@ fun PersonContent(
                     }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     Text(if (paused) "Paused" else if (everyday) "See every day" else if (state.unknown) "Nothing noted yet" else s.daysSince?.let(state::lastTime)
                         ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" },
-                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
-                    else AssistChip(onGoal, { Text(state.goalText() + (if (state.person.apart && state.listed) " · from afar" else "") + state.via?.let { " · through ${it.person.name.substringBefore(' ')}" }.orEmpty()) }, Modifier.padding(top = 4.dp))
-                    Spacer(Modifier.height(16.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(if (phone != null && chat != null && !paused) 16.dp else 24.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // Always in the same place; only the colour says which one the goal is about.
-                        if (chat != null) Action(R.drawable.ic_chat, state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) }
-                        if (phone != null) Action(R.drawable.ic_call, state.callLabel(), invite && !write) { if (open(context, callIntent(phone))) onCalled() }
-                        if (!paused) Action(R.drawable.ic_calendar, "Plan", visits && openRing, onPlan)
-                        Action(R.drawable.ic_check, "Note something") { logging = true }
+                    else AssistChip(onGoal, { Text(state.goalText() + (if (state.person.apart && state.listed) " · from afar" else ""), textAlign = TextAlign.Center) }, Modifier.padding(top = 4.dp))
+                    if (state.via != null || state.person.isGroup && (chat != null || phone != null)) {
+                        Text("Contact via ${recipient.person.name.substringBefore(' ')}", Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
+                    Spacer(Modifier.height(16.dp))
+                    ProfileActions(buildList {
+                        if (chat != null) add(ProfileAction(R.drawable.ic_chat, "Message", state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) })
+                        if (phone != null) add(ProfileAction(R.drawable.ic_call, "Call", state.callLabel(), invite && !write) { if (open(context, callIntent(phone))) onCalled() })
+                        if (!paused) add(ProfileAction(R.drawable.ic_calendar, "Plan", strong = visits && openRing, onClick = onPlan))
+                        add(ProfileAction(R.drawable.ic_check, "Note", "Note something") { logging = true })
+                    })
                     if (explainRing && s.due != null) Text("The ring closes after contact that counts toward your goal. It opens when it’s time again.", Modifier.padding(top = 24.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     // One suggestion at most.
@@ -194,16 +201,21 @@ fun PersonContent(
                     Spacer(Modifier.height(28.dp))
                 }
             }
-            items(state.plans.take(5), key = { it.entry.key }) { n ->
-                Line(n.entry.title.ifBlank { "Planned" }, "Planned".takeIf { n.entry.title.isNotBlank() }, onClick = { checking = n.entry.key }) {
-                    Text(shortDate(n.date, s.today), color = MaterialTheme.colorScheme.primary)
-                }
+            val upcoming = buildList {
+                for (n in state.plans.take(5)) add(Upcoming(n.date, n.entry.key) {
+                    Line(n.entry.title.ifBlank { "Planned" }, "Planned".takeIf { n.entry.title.isNotBlank() }, onClick = { checking = n.entry.key }) {
+                        Text(shortDate(n.date, s.today), color = MaterialTheme.colorScheme.primary)
+                    }
+                })
+                for (o in state.shownOccasions()) add(Upcoming(o.date, "o${o.person.id}${o.label}${o.date}") {
+                    Line(if (o.person.id != state.person.id) o.title() else o.label, onClick = if (o.holiday != null && o.person.id == state.person.id) ({ choosing = true }) else null) {
+                        Text(o.on(s.today), color = if (o.date == s.today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                })
             }
-            items(state.shownOccasions(), key = { "o${it.person.id}${it.label}${it.date}" }) { o ->
-                Line(if (o.person.id != state.person.id) o.title() else o.label, onClick = if (o.holiday != null && o.person.id == state.person.id) ({ choosing = true }) else null) {
-                    Text(o.on(s.today), color = if (o.date == s.today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            if (upcoming.isNotEmpty()) item { SectionTitle("Upcoming") }
+            items(upcoming.sortedBy { it.date }, key = { it.key }) { it.content() }
+            if (state.members.isNotEmpty()) item { SectionTitle("People", separated = upcoming.isNotEmpty()) }
             items(state.members, key = { "m${it.person.id}" }) { m ->
                 Line(m.person.name, onClick = { onOpen(m.person.id) }) { Text(m.since(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -317,11 +329,41 @@ private fun Suggestion(title: String, text: String? = null, answers: @Composable
         }
     }
 
+private class Upcoming(val date: LocalDate, val key: String, val content: @Composable () -> Unit)
+
 @Composable
-private fun Action(icon: Int, label: String, strong: Boolean = false, onClick: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    if (strong) FilledIconButton(onClick, Modifier.size(56.dp)) { Glyph(icon, label) }
-    else FilledTonalIconButton(onClick, Modifier.size(56.dp)) { Glyph(icon, label) }
-    Text(label, Modifier.padding(top = 6.dp).clearAndSetSemantics {}, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+private fun SectionTitle(title: String, separated: Boolean = false) {
+    Text(title, Modifier.padding(horizontal = 24.dp).padding(top = if (separated) 16.dp else 0.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private class ProfileAction(val icon: Int, val label: String, val description: String = label, val strong: Boolean = false, val onClick: () -> Unit)
+
+@Composable
+private fun ProfileActions(actions: List<ProfileAction>) {
+    val style = MaterialTheme.typography.labelMedium
+    val measurer = rememberTextMeasurer()
+    val widest = actions.maxOf { measurer.measure(it.label, style, maxLines = 1).size.width }
+    val cell = with(LocalDensity.current) { maxOf(52.dp, widest.toDp()) } + 8.dp
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Keep four actions together or split into pairs. A short last row stays centred.
+        val columns = when {
+            maxWidth >= cell * actions.size -> actions.size
+            maxWidth >= cell * 2 -> 2
+            else -> 1
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (row in actions.chunked(columns)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    for (action in row) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (action.strong) FilledIconButton(action.onClick, Modifier.size(52.dp)) { Glyph(action.icon, action.description) }
+                        else FilledTonalIconButton(action.onClick, Modifier.size(52.dp)) { Glyph(action.icon, action.description) }
+                        Text(action.label, Modifier.padding(top = 6.dp).clearAndSetSemantics {}, textAlign = TextAlign.Center, style = style)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Once, after going off to write: chat apps do not show Closer what was sent. */

@@ -72,8 +72,8 @@ fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier, onFi
         if (state.members.size < 2) Face(state, size * 0.76f)
         else {
             // Two faces side by side inside one ring; the one in front keeps a thin gap.
-            Face(state.members[1], size * 0.42f, Modifier.offset(size * 0.15f, size * 0.08f))
-            Box(Modifier.offset(size * -0.13f, size * -0.08f).background(if (onField) field.ground else c.surface, CircleShape).padding(size * 0.02f)) { Face(state.members[0], size * 0.42f) }
+            Face(state.members[1], size * 0.42f, Modifier.offset(x = size * 0.18f))
+            Box(Modifier.offset(x = size * -0.18f).background(if (onField) field.ground else c.surface, CircleShape).padding(size * 0.02f)) { Face(state.members[0], size * 0.42f) }
         }
     }
 }

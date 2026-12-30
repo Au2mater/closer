@@ -421,6 +421,41 @@ class ScreensTest {
             .sortedWith(byName)
     }
     @Test fun homeGroups() = show("home-groups", content = home(grouped(setOf(3, 5), true)))
+    private fun profileActions(name: String) = listOf("Message $name", "Call $name", "Plan", "Note something").map {
+        rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.center
+    }
+
+    @Test fun longRecipientProfile() {
+        val group = grouped(setOf(3, 5), true, "Alexander & Sofie").first { it.person.isGroup }
+        val alex = group.lead.with { copy(name = "Alexander Holm") }
+        val pair = group.copy(members = listOf(alex, people[2]))
+        val dated = withOccasions(listOf(alex, people[2], pair), mapOf(3L to listOf(
+            YearlyDate(BIRTHDAY, java.time.MonthDay.from(today.plusDays(2))))), today).last()
+        show("profile-recipient", dark = true) { page(dated.copy(plans = listOf(plan("Lunch", 5, 3, 5)))) }
+        rule.onNodeWithText("Contact via Alexander").assertExists()
+        val buttons = profileActions("Alexander")
+        assertEquals(1, buttons.map { it.y }.distinct().size)
+        val gaps = buttons.zipWithNext { a, b -> b.x - a.x }
+        assertEquals(gaps.min(), gaps.max(), 1f)
+        fun top(label: String) = rule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.top
+        assertEquals(true, top("Upcoming") < top("Sofie's birthday") && top("Sofie's birthday") < top("Lunch") && top("Lunch") < top("People"))
+    }
+
+    @Test @Config(qualifiers = "w320dp-h880dp-xhdpi", fontScale = 1.6f)
+    fun largeProfileActionsFormPairs() {
+        val group = grouped(setOf(3, 5), true).first { it.person.isGroup }
+        val via = state(9, "Alexandria", emptyList())
+        val pair = group.with { copy(via = 9) }.copy(via = via)
+        show("profile-large", dark = true) { page(pair) }
+        rule.onNodeWithText("Contact via Alexandria").assertExists()
+        val (message, call, plan, note) = profileActions("Alexandria")
+        assertEquals(message.y, call.y)
+        assertEquals(plan.y, note.y)
+        assertEquals(message.x, plan.x)
+        assertEquals(call.x, note.x)
+        assertEquals(true, plan.y > message.y)
+    }
+
     @Test fun personGroup() {
         var logged = emptyList<Long>()
         val g = grouped(setOf(3, 5), true).first { it.person.isGroup }
