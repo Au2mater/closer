@@ -101,11 +101,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    private var opening: Job? = null
-
     fun refresh() {
         newDay()
-        val reading = run { sync() }.also { opening = it }
+        val reading = run { sync() }
         run {
             withTimeoutOrNull(1000) { reading.join() }
             // Or it would invite to someone there is a plan with.
@@ -134,16 +132,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (updating.value) return
         updating.value = true
         val dayChanged = newDay()
-        val inProgress = opening?.takeIf { it.isActive }
         run {
             try {
                 coroutineScope {
                     // Let Compose observe the pull even when the data is ready within one frame.
                     launch { awaitFrame(); awaitFrame() }
-                    when {
-                        dayChanged -> sync()
-                        inProgress != null -> inProgress.join()
-                        else -> { repository.refreshActivity(); clearAnswered() }
+                    if (dayChanged) sync() else {
+                        repository.refreshActivity()
+                        clearAnswered()
                     }
                 }
             } finally {

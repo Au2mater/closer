@@ -60,6 +60,7 @@ import java.time.LocalDate
 import java.time.MonthDay
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 fun Context.has(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
@@ -81,6 +82,9 @@ class Repository(
 ) {
     /** One sync at a time. */
     private val reading = Mutex()
+    // A pull can arrive while a different source is still busy. Only reuse reads started after the pull.
+    private val readSequence = AtomicLong()
+    private val successfulReads = mutableMapOf<String, Long>()
     /** Only ever held briefly: the user may be waiting. */
     private val changing = Mutex()
     private val staging = Mutex()
@@ -134,15 +138,17 @@ class Repository(
     }
 
     /** A pull uses the people already loaded on resume. Calendar, contacts and retention belong to full sync. */
-    suspend fun refreshActivity() = withContext(io) {
-        reading.withLock { readActivity() }
+    suspend fun refreshActivity() {
+        val after = readSequence.get()
+        withContext(io) { reading.withLock { readActivity(after) } }
     }
 
-    private suspend fun readActivity() {
+    private suspend fun readActivity(after: Long? = null) {
         // Independent providers can read together. Each result is still checked and committed under changing.
         coroutineScope {
-            for (s in sources) if (context.has(s.permission) && !isOff(s.id)) {
-                launch { attempt(s.id) { read(s) } }
+            val pending = sources.filter { after == null || (successfulReads[it.id] ?: 0L) <= after }
+            for (s in pending) launch {
+                if (context.has(s.permission) && !isOff(s.id)) attempt(s.id) { read(s) }
             }
         }
         changing.withLock { dao.dropDuplicateTexts() }
@@ -164,6 +170,7 @@ class Repository(
         val last = dao.setting(key)
         val people = recorded()
         val started = clock.millis()
+        val sequence = readSequence.incrementAndGet()
         val found = s.read(people, ((last ?: 0) - OVERLAP).coerceAtLeast(yearAgo()))
         changing.withLock {
             // Turned off, or someone was added, removed or matched meanwhile, so this may miss or misplace something. The next sync reads it again.
@@ -171,6 +178,7 @@ class Repository(
             if (isOff(s.id) || dao.setting(key) != last || who(recorded()) != who(people)) return
             if (s.id == Event.BEEPER) dao.insertLatest(found) else dao.insertAll(found)
             dao.put(Setting(key, started))
+            successfulReads[s.id] = sequence
         }
     }
 

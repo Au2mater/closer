@@ -309,9 +309,21 @@ class PullDownTest : LaunchTest() {
             waitFor(hasContentDescription("Sofie, In touch"))
             eventually { !model.updating.value }
 
-            // Pulling as the app resumes should join that read, even if the gesture is repeated.
+            // Hold the opening update just before it reads calls. Both pulls should share that read.
             val before = reads.get()
-            scenario.onActivity { model.refresh(); model.update(); model.update() }
+            val calendar = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALENDAR)
+            fake("com.android.calendar") { _, _, _ ->
+                calendar.countDown()
+                release.await()
+                emptyList()
+            }
+            try {
+                scenario.onActivity { model.refresh() }
+                eventually { calendar.count == 0L }
+                scenario.onActivity { model.update(); model.update() }
+            } finally { release.countDown() }
             eventually { !model.updating.value }
             assertEquals(before + 1, reads.get())
         }
