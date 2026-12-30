@@ -104,7 +104,7 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
             Use(Access.PHONE, "When and who, never what was said", state.phone)
             if (state.phone && state.partly && Access.PHONE !in off)
                 TextButton(onClick = { explaining = Access.PHONE }, Modifier.padding(horizontal = 12.dp)) { Text("Allow the rest") }
-            Use(Access.CHATS, "Mostly messages you receive. For ones you send, tap Been in touch.", state.chats)
+            Use(Access.CHATS, "Mostly messages you receive. For ones you send, tap Note something.", state.chats)
             if (state.beeper != null) Use(Access.BEEPER, if (state.beeper && !beeperRead && Access.BEEPER !in off) "Nothing could be read yet. Is Beeper signed in?"
                 else "Messages you send. When and to whom, never what you wrote.", state.beeper)
             Use(Access.CALENDAR, "Plan time together, and note when you met", state.calendar)
