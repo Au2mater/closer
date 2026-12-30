@@ -294,16 +294,38 @@ class PullDownTest : LaunchTest() {
     @Test fun pullingDownReadsWhatIsNew() {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)
         var calls = emptyList<Map<String, Any?>>()
-        fake("call_log") { _, _, _ -> calls }
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        fake("call_log") { _, _, _ -> reads.incrementAndGet(); calls }
         runBlocking { app.repository.dao.add(Person(name = "Sofie", created = app.repository.today().toEpochDay()),
             listOf(identity(0, IdentityKind.PHONE, "12345678", Origin.CONTACTS))) }
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var model: MainViewModel
+            scenario.onActivity { model = androidx.lifecycle.ViewModelProvider(it)[MainViewModel::class.java] }
             waitFor(hasContentDescription("Sofie, No reminder due"))
             eventually { runBlocking { app.repository.dao.setting("sync.calls") != null } }
             calls = listOf(mapOf("number" to "12345678", "date" to System.currentTimeMillis() - 60_000, "duration" to 60, "type" to 2))
             rule.onNodeWithContentDescription("Sofie, No reminder due").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
             eventually { runBlocking { app.repository.dao.allEvents().size == 1 } }
             waitFor(hasContentDescription("Sofie, In touch"))
+            eventually { !model.updating.value }
+
+            // Hold the opening update just before it reads calls. Both pulls should share that read.
+            val before = reads.get()
+            val calendar = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALENDAR)
+            fake("com.android.calendar") { _, _, _ ->
+                calendar.countDown()
+                release.await()
+                emptyList()
+            }
+            try {
+                scenario.onActivity { model.refresh() }
+                eventually { calendar.count == 0L }
+                scenario.onActivity { model.update(); model.update() }
+            } finally { release.countDown() }
+            eventually { !model.updating.value }
+            assertEquals(before + 1, reads.get())
         }
     }
 }

@@ -64,6 +64,46 @@ class RepositoryTest {
     private suspend fun add(id: Int) = repo.add(Uri.parse("content://com.android.contacts/contacts/lookup/k$id/$id"))!!.first
     private suspend fun events(id: Long) = dao.events(id)
 
+    @Test fun pullReadsActivityWithoutReopeningContactsOrCalendar() = runBlocking {
+        val mum = add(1)
+        calendar()
+        beeper()
+        repo.sync()
+        var queries = 0
+        fakeContacts(onQuery = { queries++ }) { contacts }
+        fake("com.android.calendar") { _, _, _ -> queries++; emptyList() }
+        calls = listOf(call("12345678", now - 3000, 60, 2))
+        sms = listOf(text("12345678", now - 2000, 1))
+        chats = listOf(chat("a", "Mum"))
+        messages = mapOf("a" to listOf(now - 1000 to true))
+        repeat(2) { repo.refreshActivity() }
+        assertEquals(0, queries)
+        assertEquals(listOf(Event.BEEPER, Event.SMS, Event.CALLS), events(mum).map { it.source })
+        repo.sync()
+        assertTrue(queries > 0)
+    }
+
+    @Test(timeout = 20_000) fun pullRechecksALogAlreadyReadDuringOpening() = runBlocking {
+        val mum = add(1)
+        val queried = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        fake("call_log") { _, _, _ ->
+            val snapshot = calls
+            queried.countDown()
+            release.await()
+            snapshot
+        }
+        val opening = launch(Dispatchers.IO) { repo.sync() }
+        val pull = try {
+            assertTrue(queried.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            calls = listOf(call("12345678", now, 60, 2))
+            launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { repo.refreshActivity() }
+        } finally { release.countDown() }
+        opening.join()
+        pull.join()
+        assertEquals(Kind.CALL, events(mum).single().kind)
+    }
+
     @Test fun readsCallsAndTextsButNotAttempts() = runBlocking {
         calls = listOf(call("12345678", ago(3), 60, 2), call("+4512345678", ago(2), 0, 2), call("12345678", ago(1), 0, 3),
             call("99999999", ago(1), 60, 1), call(null, ago(1), 60, 1))
