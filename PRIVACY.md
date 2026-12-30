@@ -6,7 +6,7 @@ Closer helps you stay in touch with people you choose. Everything it reads stays
 
 ## What Closer reads, only if you allow it
 
-**Contacts:** names, phone numbers, email addresses, photos, linked chat accounts, and birthdays and other dates, for the people you add. If you add someone without a phone by typing a name, Closer saves it as a new contact, which may sync with the account your phone keeps contacts in. It never changes or deletes a contact.
+**Contacts:** names, phone numbers, email addresses, photos, linked chat accounts, and birthdays and other dates, for the people you add. If you add someone without a phone by typing a name, Closer saves it as a new contact, which may sync with the account your phone keeps contacts in. A birthday you type for them is saved on that contact. Closer changes nothing else in your contacts, and deletes nothing.
 
 **Call log:** the number, time, length and direction of calls, to note when you talked with someone you added.
 

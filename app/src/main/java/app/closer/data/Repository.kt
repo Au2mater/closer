@@ -5,6 +5,7 @@ import android.Manifest.permission.READ_CONTACTS
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.ContactsContract.Contacts
 import android.telephony.TelephonyManager
 import android.util.Log
 import app.closer.domain.Access
@@ -53,6 +54,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Clock
 import java.time.LocalDate
+import java.time.MonthDay
 import java.util.Locale
 import java.util.UUID
 
@@ -257,6 +259,22 @@ class Repository(
     suspend fun reachThrough(id: Long, via: Long?) = changing.withLock {
         val people = dao.memberships().filter { it.groupId == id }.map { it.personId }.ifEmpty { listOf(id) }
         for (p in people) if (p != via) dao.edit(p) { if (through || via == null) copy(via = via) else copy(via = via, counts = Counts.VISITS, goalDays = THROUGH_DAYS, snoozeUntil = null, reminders = 0) }
+    }
+    /** Whether this person is still in the phone's contacts, as which contact. */
+    suspend fun contactOf(id: Long): Uri? = withContext(io) { dao.person(id)?.let(addressBook::find)?.let { Contacts.getLookupUri(it.contactId, it.lookupKey) } }
+    /** Saves a birthday on the contact, where anyone else's is. False if that failed. */
+    suspend fun setBirthday(id: Long, day: MonthDay): Boolean = withContext(io) {
+        val card = dao.person(id)?.let(addressBook::find) ?: return@withContext false
+        addressBook.setBirthday(card.contactId, day).also { sync() }
+    }
+    /** A new contact for someone whose contact is gone. What Closer knows about them stays. */
+    suspend fun saveContact(id: Long): Boolean = withContext(io) {
+        changing.withLock {
+            val p = dao.person(id) ?: return@withLock false
+            val c = addressBook.create(listOf(p.name))?.single() ?: return@withLock false
+            dao.refresh(p.copy(contactId = c.contactId, lookupKey = c.lookupKey, name = c.name, photoUri = c.photoUri), c.identitiesOf(p))
+            true
+        }
     }
     /** They have a phone now, and are like anyone else from here on. Returns whether their number is on the contact card. */
     suspend fun phoneNow(id: Long): Boolean {

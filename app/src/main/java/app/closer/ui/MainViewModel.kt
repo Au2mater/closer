@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
+import java.time.MonthDay
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application.app
@@ -143,13 +144,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (adding?.isActive != true) adding = run {
             val between = if (picked == null) via else repository.addBetween(picked)
             if (between == null) unreadable()
-            else repository.addThrough(names, between)?.let(then) ?: run { message.value = "Could not save to your contacts." }
+            else repository.addThrough(names, between)?.let(then) ?: run { message.value = NOT_SAVED }
             if (picked != null) run { sync() }
         }
     }
     private var adding: Job? = null
     fun reachThrough(id: Long, via: Long?) = run { repository.reachThrough(id, via); sync() }
     fun reachThrough(id: Long, picked: Uri) = run { repository.addBetween(picked)?.let { repository.reachThrough(id, it); sync() } ?: unreadable() }
+    /** Someone who is not in the phone's contacts any more, and what was to be done with their contact. */
+    class Missing(val id: Long, val name: String, val birthday: MonthDay?, val then: (Uri) -> Unit)
+    /** Whom to offer a new contact for. */
+    val missing = MutableStateFlow<Missing?>(null)
+    /** Opens their contact, or offers to make one. */
+    fun contact(p: Person, then: (Uri) -> Unit) = run { repository.contactOf(p.id)?.let(then) ?: run { missing.value = Missing(p.id, p.name, null, then) } }
+    fun setBirthday(p: Person, day: MonthDay) = run { if (repository.contactOf(p.id) == null) missing.value = Missing(p.id, p.name, day) {} else saveBirthday(p.id, day) }
+    private suspend fun saveBirthday(id: Long, day: MonthDay) { if (repository.setBirthday(id, day)) clearAnswered() else message.value = NOT_SAVED }
+    fun saveContact(m: Missing) = run {
+        missing.value = null
+        if (!repository.saveContact(m.id)) message.value = NOT_SAVED
+        else if (m.birthday != null) saveBirthday(m.id, m.birthday)
+        else repository.contactOf(m.id)?.let(m.then)
+    }
     fun phoneNow(id: Long, /** Their number is still to be added. */ noNumber: () -> Unit) = run { if (!repository.phoneNow(id)) noNumber(); clearAnswered() }
     /** The user went off to write to or call whoever is in between. */
     fun askedVia(id: Long) = run { repository.askedVia(id).forEach(Reminders(app)::cancel); clearAnswered() }
@@ -230,3 +245,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
+
+private const val NOT_SAVED = "Could not save to your contacts."

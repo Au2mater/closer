@@ -45,7 +45,7 @@ A video, if asked for: add a person, open *Settings > Access*, turn on *Calls an
 
 If asked about contacts:
 
-> READ_CONTACTS: to show and recognise the people the user added. WRITE_CONTACTS: only when the user types the name of someone without a phone, such as a child, which is saved as a new contact. Existing contacts are never changed or deleted.
+> READ_CONTACTS: to show and recognise the people the user added. WRITE_CONTACTS: only when the user types the name of someone without a phone, such as a child, which is saved as a new contact. A birthday typed for them is saved on that contact. Nothing else is changed, and nothing deleted.
 
 ## Other forms
 

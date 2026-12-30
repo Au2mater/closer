@@ -21,11 +21,12 @@ class FakeProvider : ContentProvider() {
     var onInsert: (Uri, ContentValues) -> Uri? = { _, _ -> null }
     override fun insert(uri: Uri, values: ContentValues?): Uri? = onInsert(uri, values!!)
     override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
-    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
+    var onUpdate: (Uri, ContentValues) -> Int = { _, _ -> 0 }
+    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = onUpdate(uri, v!!)
 }
 
-fun fake(authority: String, insert: (Uri, ContentValues) -> Uri? = { _, _ -> null }, answer: (Uri, String?, Array<String>?) -> List<Map<String, Any?>>) {
-    Robolectric.buildContentProvider(FakeProvider::class.java).create(authority).get().let { it.onInsert = insert; it.answer = answer }
+fun fake(authority: String, insert: (Uri, ContentValues) -> Uri? = { _, _ -> null }, update: (Uri, ContentValues) -> Int = { _, _ -> 0 }, answer: (Uri, String?, Array<String>?) -> List<Map<String, Any?>>) {
+    Robolectric.buildContentProvider(FakeProvider::class.java).create(authority).get().let { it.onInsert = insert; it.onUpdate = update; it.answer = answer }
 }
 
 /** A row in the phone's list of calendars. */
@@ -38,12 +39,20 @@ data class FakeContact(val id: Long, val name: String, val phones: List<String> 
     /** Entries of chat apps, by type. */
     val chats: Map<String, Long> = emptyMap())
 
-fun fakeContacts(/** Without it, adding one fails. */ onAdd: ((FakeContact) -> Unit)? = null, contacts: () -> List<FakeContact>) = fake("com.android.contacts", { uri, values ->
+fun fakeContacts(/** Takes the place of the one with that id, if any. Without it, saving fails. */ onSave: ((FakeContact) -> Unit)? = null, contacts: () -> List<FakeContact>) = fake("com.android.contacts", { uri, values ->
     // The contact is there once its name is.
     val new = (contacts().maxOfOrNull { it.id } ?: 0) + 1
-    if (onAdd == null) null
+    if (onSave == null) null
     else if (uri.lastPathSegment == "raw_contacts") Uri.withAppendedPath(uri, "$new")
-    else uri.also { onAdd(FakeContact(values.getAsLong("raw_contact_id"), values.getAsString("data1"))) }
+    else uri.also { values.getAsLong("raw_contact_id").let { id ->
+        val old = contacts().firstOrNull { it.id == id }
+        onSave(if (old == null) FakeContact(id, values.getAsString("data1")) else old.copy(dates = old.dates + Triple(values.getAsString("data1"), values.getAsInteger("data2"), null)))
+    } }
+}, { uri, values ->
+    // The only thing changed is a date.
+    val id = uri.lastPathSegment!!.toLong()
+    val old = contacts().firstOrNull { it.id == id / 100 }
+    if (onSave == null || old == null) 0 else 1.also { onSave(old.copy(dates = old.dates.mapIndexed { i, d -> if (i.toLong() == id % 100) d.copy(first = values.getAsString("data1")) else d })) }
 }) { uri, _, args ->
     val path = uri.pathSegments
     val byArg = contacts().firstOrNull { "${it.id}" == args?.firstOrNull() }
@@ -52,9 +61,9 @@ fun fakeContacts(/** Without it, adding one fails. */ onAdd: ((FakeContact) -> U
             .map { mapOf("_id" to it.id, "lookup" to "k${it.id}", "display_name" to it.name, "photo_thumb_uri" to null) }
         path == listOf("data") && args!![1] in byArg?.chats.orEmpty() -> listOf(mapOf("_id" to byArg!!.chats[args[1]]))
         path == listOf("data") && !args!![1].endsWith("contact_event") -> emptyList()
-        path == listOf("data") -> byArg?.dates.orEmpty().map { (date, type, label) -> mapOf("data1" to date, "data2" to type, "data3" to label) }
+        path == listOf("data") -> byArg?.dates.orEmpty().mapIndexed { i, (date, type, label) -> mapOf("_id" to byArg!!.id * 100 + i, "data1" to date, "data2" to type, "data3" to label) }
         path[0] == "raw_contacts" && path.size == 2 -> listOf(mapOf("contact_id" to path[1].toLong()))
-        path[0] == "raw_contacts" -> byArg?.rawNames.orEmpty().map { mapOf("display_name" to it) }
+        path[0] == "raw_contacts" -> byArg?.rawNames.orEmpty().map { mapOf("_id" to byArg!!.id, "raw_contact_is_read_only" to 0, "display_name" to it) }
         path.contains("phones") -> byArg?.phones.orEmpty().map { mapOf("data1" to it) }
         path.contains("emails") -> byArg?.emails.orEmpty().map { mapOf("data1" to it) }
         else -> error("Unexpected $uri")

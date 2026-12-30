@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.MonthDay
 import java.time.format.DateTimeFormatter
 
-/** A birthday or another date on the contact card. Only read from there, so it is kept in one place. */
+/** A birthday or another date on the contact card. Kept there and nowhere else. */
 data class YearlyDate(val label: String, val day: MonthDay, /** The user's own words for it. */ val named: Boolean = false) {
     fun next(today: LocalDate): LocalDate = day.atYear(today.year).let { if (it < today) day.atYear(today.year + 1) else it }
 }

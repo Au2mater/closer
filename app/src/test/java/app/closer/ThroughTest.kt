@@ -5,6 +5,9 @@ import android.Manifest.permission.WRITE_CONTACTS
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -153,7 +156,7 @@ class ThroughRepositoryTest {
     private val repo get() = app.repository
     private val dao get() = repo.dao
     private var contacts = listOf(FakeContact(1, "Sara Holm", listOf("12345678")), FakeContact(2, "Emil Holm", listOf("87654321")))
-    @Before fun setUp() { shadowOf(app).grantPermissions(READ_CONTACTS, WRITE_CONTACTS); fakeContacts({ contacts += it }) { contacts } }
+    @Before fun setUp() { shadowOf(app).grantPermissions(READ_CONTACTS, WRITE_CONTACTS); fakeContacts({ c -> contacts = contacts.filter { it.id != c.id } + c }) { contacts } }
     /** As the user would in the phone's Contacts. */
     private suspend fun change(name: String, card: FakeContact.() -> FakeContact) { contacts = contacts.map { if (it.name == name) it.card() else it }; repo.sync() }
     private fun FakeContact.born(day: String) = copy(dates = listOf(Triple(day, 3, null)))
@@ -215,6 +218,31 @@ class ThroughRepositoryTest {
         assertEquals(12, state(emil.person.id).occasions.single().date.dayOfMonth)
         // Removed here, the contact stays.
         repo.remove(emil.person.id); assertEquals(4, contacts.size)
+    }
+
+    @Test fun aBirthdayTypedHereIsSavedOnTheContact() = runBlocking {
+        val emil = repo.addThrough(listOf("Emil"), 0)!!
+        assertTrue(repo.setBirthday(emil, MonthDay.of(1, 12)))
+        assertEquals(listOf(Triple("--01-12", 3, null)), contacts.last().dates)
+        assertEquals(MonthDay.of(1, 12), MonthDay.from(state(emil).occasions.single().date))
+        // Changed, not added to, and a year that was there stays.
+        change("Emil") { born("2019-01-12") }
+        assertTrue(repo.setBirthday(emil, MonthDay.of(3, 4)))
+        assertEquals(listOf("2019-03-04"), contacts.last().dates.map { it.first })
+        // Which it cannot on a day that year did not have.
+        repo.setBirthday(emil, MonthDay.of(2, 29))
+        assertEquals("--02-29", contacts.last().dates.single().first)
+    }
+
+    @Test fun someoneWhoseContactIsGoneGetsANewOne() = runBlocking {
+        val emil = repo.addThrough(listOf("Emil"), 0)!!
+        repo.log(emil, Kind.MEET, repo.today())
+        contacts = contacts.filter { it.name != "Emil" }
+        assertNull(repo.contactOf(emil)); assertFalse(repo.setBirthday(emil, MonthDay.of(1, 12)))
+        assertTrue(repo.saveContact(emil))
+        assertEquals("Emil", contacts.last().name); assertNotNull(repo.contactOf(emil))
+        assertTrue(repo.setBirthday(emil, MonthDay.of(1, 12)))
+        assertEquals(1, state(emil).occasions.size); assertEquals(1, state(emil).events.size)
     }
 
     @Test fun nobodyIsAddedIfTheContactCannotBeSaved() = runBlocking {
@@ -398,17 +426,21 @@ class ThroughScreensTest {
         rule.onNode(hasText("Sara Holm") and androidx.compose.ui.test.isSelectable()).performClick()
         assertEquals(1L, via)
     }
-    @Test fun theContactAndAPhoneOfTheirOwn() {
-        var opened: String? = null; var phone: Long? = null
-        val all = all()
-        show("about-behind") { GoalContent(all.of(9), emptyList(), listOf(all.of(1)), false, GoalActions(contact = { opened = it.name }, phoneNow = { phone = it.id })) }
-        rule.onNodeWithText("Add a birthday").performScrollTo().performClick()
+    /** Without the dialog around it: one with a text field is never idle under Robolectric. */
+    @Test fun aBirthdayIsTypedRightThere() {
+        var day by mutableStateOf(""); var month by mutableStateOf<Int?>(null); var opened = false; var phone = false
+        show("about") { androidx.compose.material3.Surface { AboutFields(boys.person, day, { day = it }, month, { month = it }, { opened = true }, { phone = true }) } }
+        rule.onNode(hasSetTextAction()).performTextInput("31")
+        rule.onNodeWithText("Feb").performClick(); assertNull(birthday(day, month))
+        rule.onNodeWithText("Mar").performClick(); assertEquals(MonthDay.of(3, 31), birthday(day, month))
         shot("about")
-        rule.onNodeWithText("Open contact").performClick()
-        assertEquals("Ali", opened)
-        rule.onNodeWithText("Birthday 12 Jan").performScrollTo().performClick()
-        rule.onNodeWithText("Emil has a phone now").performClick()
-        assertEquals(2L, phone)
+        rule.onNodeWithText("Open contact").performClick(); assertTrue(opened)
+        rule.onNodeWithText("Emil has a phone now").performClick(); assertTrue(phone)
+    }
+    @Test fun offersANewContact() {
+        var saved = false
+        show("no-contact") { NoContactDialog("Emil", true, { saved = true }, {}) }
+        rule.onNodeWithText("Save contact").performClick(); assertTrue(saved)
     }
     @Test fun nextIsInSightHoweverManyThereAre() {
         val many = (1L..20).map { n -> all().of(1).let { it.copy(watched = it.watched.copy(person = it.person.copy(id = n, name = "Person $n"))) } }
@@ -469,7 +501,7 @@ class AddThroughTest : LaunchTest() {
     @Test fun addingSomeoneWithoutAPhone() {
         shadowOf(app).grantPermissions(READ_CONTACTS, WRITE_CONTACTS)
         var contacts = emptyList<FakeContact>()
-        fakeContacts({ contacts += it }) { contacts }
+        fakeContacts({ c -> contacts = contacts.filter { it.id != c.id } + c }) { contacts }
         runBlocking { app.repository.dao.add(Person(name = "Sara", created = app.repository.today().toEpochDay()), emptyList()) }
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor(hasContentDescription("Add person"))
