@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -46,6 +47,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -58,6 +61,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -122,6 +127,7 @@ fun HomeContent(
     updating: Boolean, onUpdate: () -> Unit, act: HomeActions = HomeActions(),
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val refresh = rememberPullToRefreshState()
     val invited = (card as? Card.Invite)?.state
     // Each time it is looked at, also when Closer stayed open since yesterday.
     if (invited != null) LaunchedEffect(invited.person.id, invited.status.today) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { act.shown(invited.person.id) } }
@@ -140,7 +146,11 @@ fun HomeContent(
             }
             // Nobody moves under the finger once they are shown, so all of it waits for who is invited.
             card == null -> Unit
-            else -> PullToRefreshBox(updating, onUpdate, Modifier.fillMaxSize()) {
+            else -> PullToRefreshBox(updating, onUpdate, Modifier.fillMaxSize(), state = refresh, indicator = {
+                // Leave the invitation and the quiet-day heading readable during refresh.
+                val start = inner.calculateStartPadding(LocalLayoutDirection.current)
+                PullToRefreshDefaults.Indicator(refresh, updating, Modifier.align(Alignment.TopStart).padding(start = start + 12.dp))
+            }) {
                 val top = inner.calculateTopPadding()
                 val sides = LocalLayoutDirection.current.let { inner.calculateStartPadding(it) to inner.calculateEndPadding(it) }
                 val grid = rememberLazyGridState()
@@ -149,7 +159,7 @@ fun HomeContent(
                 LightStatusBar(card != Card.Quiet && !past)
                 LazyVerticalGrid(GridCells.Adaptive(if (LocalDensity.current.fontScale > 1.15f) 120.dp else 84.dp), Modifier.fillMaxSize(), grid,
                     contentPadding = PaddingValues(sides.first, 0.dp, sides.second, inner.calculateBottomPadding() + 96.dp)) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { Field(card, top, sides, onSettings, onOpen, act) }
+                    item(span = { GridItemSpan(maxLineSpan) }) { Field(card, top, sides, onSettings, onOpen, act) { refresh.distanceFraction } }
                     items(people.filter { it.person.id != card.state?.person?.id }, key = { it.person.id }) { Small(it, onOpen) }
                     if (!ready) item(span = { GridItemSpan(maxLineSpan) }) { Quiet("Finish setup", onSetup) }
                 }
@@ -166,9 +176,11 @@ private fun Quiet(text: String, onClick: () -> Unit) =
 
 /** The top of the screen: aubergine with someone in it, or pale and small when there is nothing to do. */
 @Composable
-private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions) {
+private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions, pull: () -> Float) {
     val colors = LocalField.current
     val busy = card != Card.Quiet
+    val depth by animateDpAsState(if (busy && card !is Card.Closing) 16.dp else 5.dp, tween(300), label = "field depth")
+    val edge = remember { Path() }
     var declined by remember { mutableStateOf(false) }
     val ground by animateColorAsState(if (busy) colors.ground else MaterialTheme.colorScheme.primaryContainer, tween(500), label = "field")
     val ink by animateColorAsState(if (busy) colors.ink else MaterialTheme.colorScheme.onPrimaryContainer, tween(500), label = "ink")
@@ -178,7 +190,18 @@ private fun Field(card: Card, top: Dp, sides: Pair<Dp, Dp>, onSettings: () -> Un
             val (start, end) = sides.first.roundToPx() to sides.second.roundToPx()
             val p = it.measure(c.copy(minWidth = c.maxWidth + start + end, maxWidth = c.maxWidth + start + end))
             layout(c.maxWidth, p.height) { p.placeRelative(-start, 0) }
-        }.fillMaxWidth().padding(bottom = FIELD_GAP).background(ground, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).padding(sides.first, top, sides.second, 0.dp)) {
+        }.fillMaxWidth().drawBehind {
+            // Let the edge follow the pull within the gap, keeping every tap target still.
+            val side = size.height - FIELD_GAP.toPx() - depth.toPx()
+            val dip = depth.toPx() + 10.dp.toPx() * pull().coerceIn(0f, 1f)
+            edge.rewind()
+            edge.moveTo(0f, 0f)
+            edge.lineTo(size.width, 0f)
+            edge.lineTo(size.width, side)
+            edge.quadraticTo(size.width / 2, side + 2 * dip, 0f, side)
+            edge.close()
+            drawPath(edge, ground)
+        }.padding(sides.first, top, sides.second, FIELD_GAP)) {
             Column(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 when (card) {
                     is Card.Closing -> {

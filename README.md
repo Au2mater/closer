@@ -74,7 +74,7 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **History.** The last twelve months, one row a day with what mattered most: something you did for them, then meeting, then talking, then writing. Tap a day to see the rest, to delete what you noted, or to say in a few words what you did for them. Months without contact are still there, for the whole year, but several in a row are one line. Nothing older is kept, read or can be added, so goals go up to 365 days. Someone new shows as *Nothing noted yet* until there is something. Someone without contact in that time shows as *More than a year ago*, or as *Nothing that counts* if there is something in the history that does not count toward the goal.
 
-**Updating.** Closer updates when opened and before reminders, at 9:00 and at your own hour. Pull down on the home screen to do it now.
+**Updating.** Closer updates when opened and before reminders, at 9:00 and at your own hour. Pull down on the home screen to do it now. The curved edge follows the pull while the people stay in place.
 
 **Pause.** Hides the days and stops reminders until you resume. History is kept.
 

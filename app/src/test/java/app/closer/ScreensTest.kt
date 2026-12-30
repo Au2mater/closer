@@ -137,6 +137,21 @@ class ScreensTest {
         rule.onNodeWithText("Nothing for today").assertExists()
         rule.onNodeWithText("Not today").assertDoesNotExist()
     }
+    @Test fun pullingTheHeaderKeepsPeopleInPlace() {
+        var updates = 0
+        val quiet = listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))
+        rule.setContent { CloserTheme { HomeContent(quiet, Card.Quiet, true, true, {}, {}, {}, {}, false, { updates++ }) } }
+        val mum = rule.onNodeWithContentDescription("Mum", substring = true)
+        val before = mum.fetchSemanticsNode().boundsInRoot
+        rule.onRoot().performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, 420f), 100) }
+        shot("home-pulling")
+        assertEquals(before, mum.fetchSemanticsNode().boundsInRoot)
+        assertEquals(0, updates)
+        rule.onRoot().performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(1, updates)
+    }
+
     @Test fun theRingClosesOnceAfterAHello() {
         var closed: Long? = null
         rule.mainClock.autoAdvance = false
