@@ -100,6 +100,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    fun refreshIfNewDay() {
+        if (today.value != repository.today()) refresh()
+    }
+
     fun refresh() {
         newDay()
         val reading = run { sync() }

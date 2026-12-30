@@ -10,6 +10,8 @@ Reviewed December 2026. Sources marked **read** were checked in the paper itself
 
 No study we found tests an app that reminds people to contact existing friends and family. The parts have support; the whole is a reasonable bet, not a proven method.
 
+On quiet days, a question like “Who made you smile recently?” or a line like “Friendship has room for pauses” leaves room to enjoy a memory or simply rest. Even after *Not today*, there is no second invitation. The words follow the calendar and use no contact history.
+
 ## The assumptions, revised
 
 ### 1. The inner circle
