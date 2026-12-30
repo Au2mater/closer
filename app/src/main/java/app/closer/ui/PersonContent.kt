@@ -309,8 +309,8 @@ fun PersonContent(
         did = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
     if (logging) LogDialog(s.today,
         if (everyday) listOf(Kind.MEET to "We made time", Kind.DO to if (through) "We did something, just us" else "I did something for them")
-        else if (through) listOf(Kind.MEET to "We met", Kind.DO to "We did something, just us", Kind.CALL to "We talked", Kind.TEXT to "I sent something")
-        else listOf(Kind.MEET to "We met", Kind.DO to "I did something for them", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
+        else if (through) listOf(Kind.DO to "We did something, just us", Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I sent something")
+        else listOf(Kind.DO to "I did something for them", Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
         state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }, self = state.person.id, alongside = alongside, examples = examples) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
 
