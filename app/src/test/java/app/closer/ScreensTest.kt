@@ -325,6 +325,9 @@ class ScreensTest {
         assertEquals(Kind.MEET, deleted?.kind)
         rule.onNodeWithContentDescription("Note something").performClick()
         shot("log")
+        val choices = listOf("I did something for them", "We met", "We talked", "I wrote")
+        val tops = choices.map { rule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.top }
+        org.junit.Assert.assertTrue(tops.zipWithNext().all { (a, b) -> a < b })
         rule.onNodeWithText("We met").performClick()
         assertEquals(Kind.MEET to today, logged)
     }
