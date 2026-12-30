@@ -298,10 +298,10 @@ class PullDownTest : LaunchTest() {
         runBlocking { app.repository.dao.add(Person(name = "Sofie", created = app.repository.today().toEpochDay()),
             listOf(identity(0, IdentityKind.PHONE, "12345678", Origin.CONTACTS))) }
         ActivityScenario.launch(MainActivity::class.java).use {
-            waitFor(hasContentDescription("Sofie"))
+            waitFor(hasContentDescription("Sofie, No reminder due"))
             eventually { runBlocking { app.repository.dao.setting("sync.calls") != null } }
             calls = listOf(mapOf("number" to "12345678", "date" to System.currentTimeMillis() - 60_000, "duration" to 60, "type" to 2))
-            rule.onNodeWithContentDescription("Sofie").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
+            rule.onNodeWithContentDescription("Sofie, No reminder due").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
             eventually { runBlocking { app.repository.dao.allEvents().size == 1 } }
             waitFor(hasContentDescription("Sofie, In touch"))
         }

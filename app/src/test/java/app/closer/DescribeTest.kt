@@ -17,6 +17,8 @@ import app.closer.domain.Event
 import app.closer.domain.Kind
 import app.closer.domain.Person
 import app.closer.domain.PersonState
+import app.closer.domain.Ring
+import app.closer.domain.ring
 import app.closer.domain.Watched
 import app.closer.domain.status
 import app.closer.ui.CloserTheme
@@ -48,7 +50,9 @@ class DescribeTest {
         var noted: Pair<Long, String>? = null; var deleted: Event? = null
         fun did(id: Long, daysAgo: Long, note: String?) = Event(id = id, personId = 1, kind = Kind.DO, channel = Channel.ANY, direction = Direction.UNKNOWN, note = note,
             time = today.minusDays(daysAgo).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli(), source = Event.MANUAL, sourceKey = "d$id")
-        val s = PersonState(Watched(mum, emptyList()), emptyList(), status(mum, emptyList(), today, ZoneOffset.UTC), ZoneOffset.UTC).let { it.copy(events = listOf(did(91, 1, null), did(92, 5, "Helped with the move"), did(93, 9, "Soup"), did(94, 9, null))) }
+        val events = listOf(did(91, 1, null), did(92, 5, "Helped with the move"), did(93, 9, "Soup"), did(94, 9, null))
+        val s = PersonState(Watched(mum, emptyList()), events, status(mum, events, today, ZoneOffset.UTC), ZoneOffset.UTC)
+        assertEquals(Ring.CLOSED, s.ring())
         rule.setContent { CloserTheme { PersonContent(s, {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, { deleted = it }, {}, {}, onNote = { e, words -> noted = e.id to words }) } }
         shot("person-did")
         fun open(row: String) { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(row)); rule.onNodeWithText(row).performClick() }
