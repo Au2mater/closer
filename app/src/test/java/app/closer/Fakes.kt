@@ -39,7 +39,7 @@ data class FakeContact(val id: Long, val name: String, val phones: List<String> 
     /** Entries of chat apps, by type. */
     val chats: Map<String, Long> = emptyMap())
 
-fun fakeContacts(/** Takes the place of the one with that id, if any. Without it, saving fails. */ onSave: ((FakeContact) -> Unit)? = null, contacts: () -> List<FakeContact>) = fake("com.android.contacts", { uri, values ->
+fun fakeContacts(/** Takes the place of the one with that id, if any. Without it, saving fails. */ onSave: ((FakeContact) -> Unit)? = null, onQuery: () -> Unit = {}, contacts: () -> List<FakeContact>) = fake("com.android.contacts", { uri, values ->
     // The contact is there once its name is.
     val new = (contacts().maxOfOrNull { it.id } ?: 0) + 1
     if (onSave == null) null
@@ -55,17 +55,19 @@ fun fakeContacts(/** Takes the place of the one with that id, if any. Without it
     if (onSave == null || old == null) 0 else 1.also { onSave(old.copy(dates = old.dates.mapIndexed { i, d -> if (i.toLong() == id % 100) d.copy(first = values.getAsString("data1")) else d })) }
 }) { uri, _, args ->
     val path = uri.pathSegments
+    onQuery()
+    val selected = contacts().filter { it.id.toString() in args.orEmpty() }
     val byArg = contacts().firstOrNull { "${it.id}" == args?.firstOrNull() }
     when {
-        path[0] == "contacts" -> contacts().filter { "k${it.id}" in path || "${it.id}" == path.last() }
+        path[0] == "contacts" -> contacts().filter { if ("lookup" in path) "k${it.id}" in path else it in selected || "${it.id}" == path.last() }
             .map { mapOf("_id" to it.id, "lookup" to "k${it.id}", "display_name" to it.name, "photo_thumb_uri" to null, "name_raw_contact_id" to it.id) }
-        path == listOf("data") && args!![1] in byArg?.chats.orEmpty() -> listOf(mapOf("_id" to byArg!!.chats[args[1]]))
-        path == listOf("data") && !args!![1].endsWith("contact_event") -> emptyList()
-        path == listOf("data") -> byArg?.dates.orEmpty().mapIndexed { i, (date, type, label) -> mapOf("_id" to byArg!!.id * 100 + i, "data1" to date, "data2" to type, "data3" to label) }
+        path == listOf("data") && args!!.last() in byArg?.chats.orEmpty() -> listOf(mapOf("_id" to byArg!!.chats[args.last()]))
+        path == listOf("data") && !args!!.last().endsWith("contact_event") -> emptyList()
+        path == listOf("data") -> selected.flatMap { c -> c.dates.mapIndexed { i, (date, type, label) -> mapOf("contact_id" to c.id, "_id" to c.id * 100 + i, "data1" to date, "data2" to type, "data3" to label) } }
         path[0] == "raw_contacts" && path.size == 2 -> listOf(mapOf("contact_id" to path[1].toLong()))
-        path[0] == "raw_contacts" -> byArg?.rawNames.orEmpty().map { mapOf("_id" to byArg!!.id, "display_name" to it) }
-        path.contains("phones") -> byArg?.phones.orEmpty().map { mapOf("data1" to it) }
-        path.contains("emails") -> byArg?.emails.orEmpty().map { mapOf("data1" to it) }
+        path[0] == "raw_contacts" -> selected.flatMap { c -> c.rawNames.map { mapOf("contact_id" to c.id, "_id" to c.id, "display_name" to it) } }
+        path.contains("phones") -> selected.flatMap { c -> c.phones.map { mapOf("contact_id" to c.id, "data1" to it) } }
+        path.contains("emails") -> selected.flatMap { c -> c.emails.map { mapOf("contact_id" to c.id, "data1" to it) } }
         else -> error("Unexpected $uri")
     }
 }

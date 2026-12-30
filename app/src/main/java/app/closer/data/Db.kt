@@ -335,17 +335,19 @@ abstract class CloserDao {
         return id
     }
 
+    @Query("SELECT * FROM identity WHERE personId = :id AND origin = 'CONTACTS'")
+    abstract suspend fun contactIdentities(id: Long): List<Identity>
+
     /** Takes over what the address book says; names linked by hand stay. */
     @Transaction
     open suspend fun refresh(p: Person, fromContacts: List<Identity>) {
         setContact(p.id, p.contactId, p.lookupKey, p.name, p.photoUri)
-        val old = people().first { it.person.id == p.id }.identities.filter { it.origin == Origin.CONTACTS }
-        fun key(i: Identity) = Triple(i.kind, i.channel, i.normalized)
-        val oldKeys = old.map(::key).toSet()
-        val newKeys = fromContacts.map(::key).toSet()
+        val old = contactIdentities(p.id)
+        val oldKeys = old.map(::identityKey).toSet()
+        val newKeys = fromContacts.map(::identityKey).toSet()
         if (oldKeys == newKeys) return
-        old.filter { key(it) !in newKeys }.forEach { deleteIdentity(it.id) }
-        val added = fromContacts.filter { key(it) !in oldKeys }
+        old.filter { identityKey(it) !in newKeys }.forEach { deleteIdentity(it.id) }
+        val added = fromContacts.filter { identityKey(it) !in oldKeys }
         added.forEach { insert(it.copy(personId = p.id)) }
         if (added.any { it.kind != IdentityKind.EMAIL }) forgetSync()
         claimSenders()
@@ -476,3 +478,5 @@ abstract class CloserDao {
         private const val CALL_MERGE = 4 * 3600_000L
     }
 }
+
+internal fun identityKey(i: Identity) = Triple(i.kind, i.channel, i.normalized)
