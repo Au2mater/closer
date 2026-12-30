@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -70,6 +72,15 @@ fun Closer(model: MainViewModel) {
 
     LaunchedEffect(opened) {
         opened?.let { while (stack.size > 1) stack.removeAt(stack.lastIndex); if (it != 0L) stack.add(PersonScreen(it)); model.opened.value = null }
+    }
+    /** Already noted; words are an extra, so nothing is in the way of leaving it at that. */
+    val noted by model.noted.collectAsStateWithLifecycle()
+    var describing by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(noted) {
+        noted?.let {
+            if (snackbar.showSnackbar("Noted", "Add a few words", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) describing = it
+            model.noted.value = null
+        }
     }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); model.message.value = null } }
 
@@ -137,7 +148,7 @@ fun Closer(model: MainViewModel) {
                         PersonContent(p, onMessage = { model.messaging(it, { if (p.person.through) model.askedVia(key.id) }) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && it !in p.members }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
                             onAnswer = { plan, who, kind -> model.answer(plan, key.id, who, kind) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
-                            onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.own) },
+                            onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.own) }, onNote = { e, words -> model.note(e.sourceKey, words) },
                             onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back, region = model.region, onEdit = { model.edit(key.id, it) },
                             onStay = { model.edit(key.id) { copy(climb = false) } }, onAfar = { model.edit(key.id) { copy(afar = true) } },
                             alongside = p.alongside(people.orEmpty()), onCalled = { if (p.person.through) model.askedVia(key.id) },
@@ -175,6 +186,7 @@ fun Closer(model: MainViewModel) {
             hello?.let { h -> people?.firstOrNull { it.person.id == h.id }?.takeIf { p -> p.events.none { it.time >= h.at } }?.let { p ->
                 HelloDialog(p.person.name) { yes -> model.saidHello(h, yes) }
             } }
+            describing?.let { key -> NoteDialog("What did you do?", null, null, onSave = { describing = null; model.note(key, it) }, onDismiss = { describing = null }) }
             if (adding) AddDialog(onContact = { adding = false; pickContact() }, onThrough = { adding = false; picked = null; stack.add(ThroughScreen) }, onDismiss = { adding = false })
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }

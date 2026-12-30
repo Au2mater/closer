@@ -106,6 +106,8 @@ All of this is association. People who are well also find it easier to keep frie
 
 **In the app.** It shows where the user is with one person, and suggests at most one step: a rung not in use, or one once more that is not steady yet. Only when contact is steady and goes both ways. A new rung waits until the one before was used on four days over three months, and until then the same once more waits two months. Between writing and meeting, calls are suggested as well: that is the mix we have in mind, not a fault to correct, and someone who simply meets is not told to call. A long silence starts this over, answers included: being back in touch is a step of its own, and a visit from before does not skip the calls. A step is worded as an addition, not a replacement. These numbers are our judgement. Circles are left out on purpose: how often to be in touch is already the user's choice, and sorting people would come close to ranking them.
 
+What was done is not sorted or weighed: a meal, a gift and help with a move are the same to the app, and only the user's own words, if any, tell them apart. What others did in return is not asked for, since that would be keeping accounts.
+
 **Two ways to misread it.** That a tie on a low rung is a failure: a yearly message can be all that both want. And that kindness has to be earned in order: when someone needs help, help.
 
 #### Children, and others without a phone
@@ -135,7 +137,7 @@ We took the one principle that should still hold, to start with the smallest thi
 | Climb gently, and not with everyone | One small step at most, on their page or with an invitation that is there anyway. *Fine as it is* ends it until it is turned on again. Where there is a lot already it suggests nothing more, and does not comment | Contact in chat apps is only partly visible, so it can suggest what is already happening |
 | A plan is as good as a hello | A plan in the calendar takes the place of a reminder. Afterwards it asks whether you met, and takes no for an answer | |
 | Distance is a legitimate choice | Pause is one tap, asks nothing, hides the days and keeps the history | |
-| Care, not surveillance | No message content, no internet, no cloud backup, nothing older than a year | No app lock |
+| Care, not surveillance | No message content, no internet, no cloud backup, nothing older than a year. The only words kept are your own, a few at most, about what you did for them | No app lock |
 
 **On intervals:** research gives no right number of days. Any default is our judgement and should be easy to change.
 

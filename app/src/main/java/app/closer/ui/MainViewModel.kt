@@ -59,6 +59,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** A person to show, asked for by a reminder, or 0 for the home screen. */
     val opened = MutableStateFlow<Long?>(null)
     val message = MutableStateFlow<String?>(null)
+    /** Something the user just noted they did for someone, to add a few words to if they like. */
+    val noted = MutableStateFlow<String?>(null)
 
     /** Null while loading. */
     val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today,
@@ -163,9 +165,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun relax(id: Long) = run { repository.relax(id); Reminders(app).cancel(id) }
     fun remove(id: Long) = run { repository.remove(id); sync() }
     fun log(ids: List<Long>, kind: Kind, date: LocalDate) = run {
-        repository.log(ids, kind, date, if (kind == Kind.TEXT) Direction.OUT else Direction.UNKNOWN)
+        val key = repository.log(ids, kind, date, if (kind == Kind.TEXT) Direction.OUT else Direction.UNKNOWN)
+        if (kind == Kind.DO) noted.value = key
         clearAnswered()
     }
+    fun note(key: String, words: String) = run { repository.note(key, words) }
     /** What the user turned off here. */
     val off = dao.watchOff().map { keys -> Access.entries.filter { it.off in keys }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())

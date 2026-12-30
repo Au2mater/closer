@@ -137,7 +137,7 @@ fun identity(personId: Long, kind: IdentityKind, value: String, origin: Origin, 
     normalized = if (kind == IdentityKind.PHONE) phoneDigits(value) else cleanName(value),
 )
 
-/** One moment of contact. Never holds what was said. */
+/** One moment of contact. Never holds what was said, only what the user wants to remember of what they did. */
 @Serializable
 @Entity(
     tableName = "event",
@@ -158,6 +158,8 @@ data class Event(
     val sourceKey: String,
     /** The hand-linked name that brought this in, so unlinking can take it out again. */
     val identityId: Long? = null,
+    /** A few words of the user's own about something they did for them, if they like. Only for DO. */
+    val note: String? = null,
 ) {
     companion object {
         const val CALLS = "calls"

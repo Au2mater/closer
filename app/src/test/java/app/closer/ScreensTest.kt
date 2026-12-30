@@ -302,7 +302,7 @@ class ScreensTest {
         rule.onNodeWithText("Met up").performClick()
         rule.onNodeWithText("Delete").performClick()
         assertEquals(Kind.MEET, deleted?.kind)
-        rule.onNodeWithContentDescription("Been in touch").performClick()
+        rule.onNodeWithContentDescription("Note something").performClick()
         shot("log")
         rule.onNodeWithText("We met").performClick()
         assertEquals(Kind.MEET to today, logged)
@@ -325,7 +325,7 @@ class ScreensTest {
         val logged = mutableListOf<LocalDate>()
         rule.setContent { CloserTheme { page(mum, { _, d, _ -> logged += d }) } }
         fun log(typed: String) {
-            rule.onNodeWithContentDescription("Been in touch").performClick()
+            rule.onNodeWithContentDescription("Note something").performClick()
             rule.onNodeWithText("Today ▾").performClick()
             rule.onNodeWithContentDescription("Switch to text input mode").performClick()
             rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement(typed)
@@ -385,9 +385,13 @@ class ScreensTest {
         var logged: Kind? = null
         show("person-everyday") { page(mum.with { copy(everydaySince = today.toEpochDay() - 40, togetherDays = 30) }, onLog = { k, _, _ -> logged = k }) }
         rule.onNodeWithText("You called").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Made time").performClick()
+        rule.onNodeWithContentDescription("Note something").performClick()
+        shot("log-everyday")
         rule.onNodeWithText("We made time").performClick()
         assertEquals(Kind.MEET, logged)
+        rule.onNodeWithContentDescription("Note something").performClick()
+        rule.onNodeWithText("I did something for them").performClick()
+        assertEquals(Kind.DO, logged)
     }
 
     private fun grouped(ids: Set<Long>, oneForAll: Boolean, name: String = ""): List<PersonState> {
@@ -401,7 +405,7 @@ class ScreensTest {
         val g = grouped(setOf(3, 5), true).first { it.person.isGroup }
         show("person-group") { page(g, onLog = { _, _, who -> logged = who }) }
         rule.onNodeWithContentDescription("Call Emil").assertExists()
-        rule.onNodeWithContentDescription("Been in touch").performClick()
+        rule.onNodeWithContentDescription("Note something").performClick()
         shot("log-group")
         rule.onAllNodes(androidx.compose.ui.test.hasText("Sofie") and androidx.compose.ui.test.hasAnyAncestor(isDialog()))[0].performClick()
         rule.onNodeWithText("We met").performClick()
@@ -411,7 +415,7 @@ class ScreensTest {
         var logged = emptyList<Long>()
         val g = grouped(setOf(3, 5, 6), false).first { it.person.isGroup }
         rule.setContent { CloserTheme { page(g, onLog = { _, _, who -> logged = who }) } }
-        rule.onNodeWithContentDescription("Been in touch").performClick()
+        rule.onNodeWithContentDescription("Note something").performClick()
         fun untick(name: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(name) and androidx.compose.ui.test.hasAnyAncestor(isDialog()))[0].performClick()
         untick("Sofie"); untick("Freja")
         rule.onNodeWithText("We met").performClick()

@@ -64,7 +64,7 @@ Suggested answers for 0.35. Whoever submits them vouches for them, so read each 
 
 If there is a field for notes to the reviewer:
 
-> There is no login. To test: tap Get started and turn on Calls and texts. Go back, tap + and choose a contact, set how often to be in touch, and tap Done. If the phone has a call of more than 0 seconds or a text with that contact in the past year, it appears on their page. Without a call log, tap Been in touch to note contact by hand. Notification access is only used to note who wrote in a known chat app, and when.
+> There is no login. To test: tap Get started and turn on Calls and texts. Go back, tap + and choose a contact, set how often to be in touch, and tap Done. If the phone has a call of more than 0 seconds or a text with that contact in the past year, it appears on their page. Without a call log, tap Note something to note contact by hand. Notification access is only used to note who wrote in a known chat app, and when.
 
 **Battery (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).** Google limits this to certain kinds of app and may reject it separately. If a form asks:
 
