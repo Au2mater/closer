@@ -1076,8 +1076,10 @@ class RepositoryTest {
 
     private var instances = listOf<Map<String, Any?>>()
     private var guests = listOf<Map<String, Any?>>()
-    private fun instance(id: Long, title: String?, days: Int, allDay: Int = 0, status: Int? = 1, mine: Int = 0, calendar: Long = 1, series: Long? = null) = mapOf("event_id" to id, "begin" to ago(-days),
-        "end" to ago(-days) + 3_600_000, "title" to title, "allDay" to allDay, "eventStatus" to status, "selfAttendeeStatus" to mine, "calendar_id" to calendar, "original_id" to series)
+    /** Whole days run from midnight to midnight in UTC, as the phone gives them. */
+    private fun begins(days: Int, allDay: Int) = ago(-days).let { if (allDay == 1) it - it % 86_400_000 else it }
+    private fun instance(id: Long, title: String?, days: Int, allDay: Int = 0, status: Int? = 1, mine: Int = 0, calendar: Long = 1, series: Long? = null) = mapOf("event_id" to id, "begin" to begins(days, allDay),
+        "end" to begins(days, allDay) + if (allDay == 1) 86_400_000 else 3_600_000, "title" to title, "allDay" to allDay, "eventStatus" to status, "selfAttendeeStatus" to mine, "calendar_id" to calendar, "original_id" to series)
     private var calendars = listOf(fakeCalendar())
     private fun calendar() {
         shadowOf(app).grantPermissions(READ_CALENDAR)

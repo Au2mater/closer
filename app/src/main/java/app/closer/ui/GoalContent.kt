@@ -153,7 +153,7 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 if (!state.listed && p.everyday && !state.everydayViaGroup) SwitchLine(say("See every day", "Ses hver dag"), say("Nothing about ${p.name} is counted or stored", "Closer tæller og gemmer ikke noget om ${p.name}"), true) { act.everyday(it) }
                 SwitchLine(say("Also on their own", "Også alene"), say("A separate goal for ${p.name}", "Sæt et selvstændigt mål for ${p.name}"), p.solo) { act.edit { copy(solo = it) } }
             }
-            if (!p.everyday && state.listed) SwitchLine(say("Stay close from afar", "Hold kontakten på distancen"), say("Closer won't suggest meeting up", "Closer foreslår ikke at I mødes"), p.afar) { act.edit { copy(afar = it) } }
+            if (!p.everyday && state.listed) SwitchLine(say("Stay close from afar", "Hold kontakten over afstand"), say("Closer won't suggest meeting up", "Closer foreslår ikke at I mødes"), p.afar) { act.edit { copy(afar = it) } }
             if (!p.isGroup && (!p.through || state.occasions.any { it.holiday == null })) SwitchLine(say("Birthday reminder", "Mind mig om fødselsdagen"), state.occasions.filter { it.holiday == null }.joinToString { "${it.shown} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
                 .ifEmpty { say("Add the date to ${p.name} in Contacts", "Tilføj datoen under ${p.name} i Kontakter") }, p.remindDates) { act.edit { copy(remindDates = it) } }
             if (isNew && usual.isNotEmpty()) Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
