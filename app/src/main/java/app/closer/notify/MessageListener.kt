@@ -35,7 +35,7 @@ class MessageListener : NotificationListenerService() {
         app.scope.launch {
             try {
                 val seen = parseNotification(channel, sbn.notification, sbn.postTime)
-                val counts = lasted(seen) { activeNotifications?.firstOrNull { it.key == sbn.key }?.let { parseNotification(channel, it.notification, it.postTime) }.orEmpty() }
+                val counts = lasted(seen) { getActiveNotifications(arrayOf(sbn.key))?.firstOrNull()?.let { parseNotification(channel, it.notification, it.postTime) }.orEmpty() }
                 if (!counts) return@launch
                 app.repository.record(seen)
                 Reminders(app).clearAnswered(app.repository, app.clock.zone)
