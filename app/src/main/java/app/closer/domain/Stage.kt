@@ -171,16 +171,16 @@ fun PersonState.ring(): Ring {
 /** The name and any note are already spoken separately. */
 fun PersonState.ringDescription(): String? = when (ring()) {
     Ring.OPEN -> say("Time to ${person.nudge().replaceFirstChar(Char::lowercase)}", "Tid til at " + when (person.counting) {
-        Counts.ANY -> "sige hej"; Counts.CALLS -> "ringe og få en snak"; Counts.VISITS -> if (person.through) "planlægge noget" else "aftale at ses"
+        Counts.ANY -> "sige hej"; Counts.CALLS -> "ringe og få en snak"; Counts.VISITS -> if (person.through) "planlægge noget" else "aftale noget"
     })
     Ring.CLOSED -> if (person.everyday) say("See every day", "Ses hver dag") else say("In touch", "I kontakt")
     Ring.NEUTRAL -> when {
         person.paused -> null
         status.due == null -> say("No regular reminders", "Ingen faste påmindelser")
-        !status.isDue -> say("No reminder due", "Ingen påmindelse nu")
+        !status.isDue -> say("No reminder due", "Ingen påmindelse lige nu")
         planned != null || toConfirm != null -> null
         !listed -> null
-        else -> say("Reminder set aside", "Påmindelse udskudt")
+        else -> say("Reminder set aside", "Påmindelsen er udskudt")
     }
 }
 

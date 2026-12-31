@@ -94,7 +94,7 @@ internal fun hanukkah(year: Int): LocalDate {
 private const val HEBREW_EPOCH = 1373427L + 719163
 
 /** When it is next, as far as that can be known. */
-fun Holiday.nextText(today: LocalDate, region: String) = next(today, region).let { (if (approximate && it != today) say("About ", "Omkring ") else "") + shortDate(it, today) }
+fun Holiday.nextText(today: LocalDate, region: String) = next(today, region).let { shortDate(it, today).let { day -> if (approximate && it != today) say("About ", "Omkring ") + day.replaceFirstChar(Char::lowercase) else day } }
 
 /** The anonymous Gregorian algorithm. */
 internal fun easter(year: Int): LocalDate {

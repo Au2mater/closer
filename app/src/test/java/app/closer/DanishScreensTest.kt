@@ -61,10 +61,10 @@ class DanishScreensTest {
     }
     @Test fun goal() {
         show("goal") { GoalContent(emil, emptyList(), emptyList(), false, GoalActions(), "DK") }
-        rule.onNodeWithText("Flere muligheder").performScrollTo().performClick()
+        rule.onNodeWithText("Flere indstillinger").performScrollTo().performClick()
         rule.onNodeWithText("Fjern Emil Holm").performScrollTo()
         shot("goal-more")
-        sees("Hvad tæller", "Alt", "Opkald", "At ses")
+        sees("Hvad tæller med", "Alt", "Opkald", "At ses")
     }
     @Test fun settings() {
         show("settings") { SettingsContent(18, {}, {}, {}, {}, {}) }
@@ -76,7 +76,7 @@ class DanishScreensTest {
         show("access") { SetupContent(SetupState(phone = false, chats = false, battery = false, beeper = false), emptySet(), true, { _, _, _ -> }, {}, {}, {}) }
         rule.onNodeWithText("Opkald og sms’er").performClick()
         shot("access-why")
-        sees("Giv adgang til opkald og sms’er?", "Fortsæt")
+        sees("Vil du give adgang til opkald og sms’er?", "Fortsæt")
     }
     @Test fun holidays() {
         show("holidays") { HolidaysContent(listOf(emil), today, "DK", {}, {}) }

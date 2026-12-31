@@ -58,7 +58,7 @@ class LanguageTest {
         assertEquals("Emil skrev for 3 dage siden", state("Emil Holm", event(3, Kind.TEXT, Direction.IN)).let { it.lastTime(it.status.daysSince!!) })
         assertEquals("Emil skrev i dag", state("Emil Holm", event(0, Kind.TEXT, Direction.IN)).let { it.lastTime(0) })
         assertEquals("For 1 dag siden", state("Emil Holm", event(1, Kind.CALL)).lastTime(1))
-        assertEquals("Sidst talt sammen i november", state("Emil", event(40, Kind.CALL)) { copy(counts = Counts.CALLS) }.lastTime(40))
+        assertEquals("I talte sidst sammen i november", state("Emil", event(40, Kind.CALL)) { copy(counts = Counts.CALLS) }.lastTime(40))
         assertEquals("I så hinanden i dag", state("Emil", event(0, Kind.MEET)) { copy(counts = Counts.VISITS) }.lastTime(0))
     }
     @Test fun danishOccasions() {
@@ -83,7 +83,13 @@ class LanguageTest {
     }
     @Test fun danishRhythmsAndLadder() {
         assertEquals(listOf("hver uge", "hver anden dag", "hver 10. dag", "to gange om året"), listOf(7, 2, 10, 180).map(::every))
-        assertEquals("ses og skriver en eller to gange om året", state("Emil", event(1, Kind.TEXT), event(9, Kind.MEET)).whereYouAre())
+        assertEquals("I ses og skriver en eller to gange om året", state("Emil", event(1, Kind.TEXT), event(9, Kind.MEET)).whereYouAre())
+        assertEquals("I ses en eller to gange om året. Du gør noget for Emil en eller to gange om året", state("Emil", event(1, Kind.DO), event(9, Kind.MEET)).whereYouAre())
+        assertEquals("Du gør noget for Emil en eller to gange om året", state("Emil", event(1, Kind.DO)).whereYouAre())
+        assertEquals("I ses en eller to gange om året. Du sender noget en eller to gange om året", state("Emil", event(1, Kind.TEXT), event(9, Kind.MEET)) { copy(via = 0) }.whereYouAre())
+        assertEquals("I lavede noget, bare jer to", event(1, Kind.DO).describe(true, "Emil"))
+        assertEquals("I var sidst i kontakt i november", state("Emil", event(40, Kind.CALL)).lastTime(40))
+        assertEquals("Omkring i morgen", Holiday.EID_AL_FITR.nextText(Holiday.EID_AL_FITR.next(today, "DK").minusDays(1), "DK"))
         assertEquals("Tid til at sige hej", state("Emil", event(50, Kind.CALL)).ringDescription())
     }
 }

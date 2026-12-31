@@ -119,8 +119,8 @@ private fun PersonState.outing(): Step? = days().let { days ->
 }
 
 /** On the person's page. */
-fun Step.title(through: Boolean = false, one: String? = null) = if (through) say("Maybe something, just you and them?", "Hvad med noget sammen, bare jer?") else when (kind) {
-    Kind.TEXT -> say("Maybe a hello in between?", "Hvad med en hilsen ind imellem?")
+fun Step.title(through: Boolean = false, one: String? = null) = if (through) say("Maybe something, just you and them?", "Hvad med at lave noget, bare jer${one.two}?") else when (kind) {
+    Kind.TEXT -> say("Maybe a hello in between?", "Hvad med en lille hilsen ind imellem?")
     Kind.CALL -> say("Maybe a call?", "Hvad med at ringe?")
     Kind.MEET -> say("Maybe meet up?", "Hvad med at ses?")
     Kind.DO -> say("Maybe do something for them?", "Hvad med at gøre noget for ${one ?: "dem"}?")
@@ -130,24 +130,34 @@ fun Step.title(through: Boolean = false, one: String? = null) = if (through) say
 fun Step.aside() = when (kind) { Kind.CALL -> say("Maybe a call this time", "Hvad med at ringe denne gang?"); Kind.MEET -> say("Maybe meet up this time", "Hvad med at ses denne gang?"); else -> null }
 
 fun Step.explain(afar: Boolean = false) = when (kind) {
-    Kind.TEXT -> say("A small hello, for no reason at all, could be the next step.", "En lille hilsen, helt uden grund, kunne være næste skridt.")
-    Kind.CALL -> if (again) say("Another call could be nice.", "Det kunne være hyggeligt at ringe igen.") else say("You could call now and then instead of writing, and keep writing in between.", "Du kunne ringe en gang imellem i stedet for at skrive, og stadig skrive ind imellem.")
-    Kind.MEET -> if (again) say("Another coffee could be nice.", "Det kunne være hyggeligt med en kop kaffe igen.") else say("You could meet up once in a while, and stay in touch in between as you do now. Once is a fine start.", "I kunne ses en gang imellem og ellers holde kontakten som nu. Én gang er en fin start.")
-    Kind.DO -> if (afar) say("It could be a letter, a parcel, or something small you thought of.", "Det kunne være et brev, en pakke eller en lille ting du kom i tanke om.") else say("It could be a meal, a helping hand, or something small you thought of.", "Det kunne være et måltid, en hjælpende hånd eller en lille ting du kom i tanke om.")
+    Kind.TEXT -> say("A small hello, for no reason at all, could be the next step.", "Du kunne sende en lille hilsen, helt uden anledning.")
+    Kind.CALL -> if (again) say("Another call could be nice.", "Det kunne være hyggeligt med en snak igen.") else say("You could call now and then instead of writing, and keep writing in between.", "Du kunne ringe en gang imellem og ellers skrive som nu.")
+    Kind.MEET -> if (again) say("Another coffee could be nice.", "I kunne drikke en kop kaffe sammen igen.") else say("You could meet up once in a while, and stay in touch in between as you do now. Once is a fine start.", "I kunne ses en gang imellem og ellers holde kontakten ligesom nu. Én gang er en fin start.")
+    Kind.DO -> if (afar) say("It could be a letter, a parcel, or something small you thought of.", "Det kunne være et brev, en pakke eller bare en lille ting.") else say("It could be a meal, a helping hand, or something small you thought of.", "Det kunne være en middag, en hjælpende hånd eller bare en lille ting.")
 }
 
 /** The parents know best whether it suits, so they are part of the suggestion. */
 fun PersonState.explain(step: Step) = if (!person.through) step.explain(person.apart)
-    else listOfNotNull(via?.let { it.person.name.substringBefore(' ').let { name -> say("You could ask $name.", "Du kunne spørge $name.") } }, say("An hour or two is a fine start.", "En time eller to er en fin start.")).joinToString(" ")
+    else listOfNotNull(via?.let { it.person.name.substringBefore(' ').let { name -> say("You could ask $name.", "Du kunne spørge $name.") } }, say("An hour or two is a fine start.", "En time eller to er rigeligt til at starte med.")).joinToString(" ")
 
 private fun rungName(kind: Kind, through: Boolean, one: String?) = when (kind) {
     Kind.TEXT -> if (through) say("sending something", "sender noget") else say("writing", "skriver")
     Kind.CALL -> say("talking", "taler sammen")
     Kind.MEET -> say("meeting up", "ses")
-    Kind.DO -> if (through) say("doing something, just you and them", "laver noget sammen, bare jer") else say("doing something for them", "gør noget for ${one ?: "dem"}")
+    Kind.DO -> if (through) say("doing something, just you and them", "laver noget, bare jer${one.two}") else say("doing something for them", "gør noget for ${one ?: "dem"}")
 }
 
 /** In words, highest rung first. What did not happen is not mentioned: it is no gap to fill. */
-fun PersonState.whereYouAre() = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }
+fun PersonState.whereYouAre() = if (danish) whereYouAreInDanish() else ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }
     .groupBy({ it.second }, { rungName(it.first, person.through, one) }).entries.joinToString(", ") { (often, names) ->
-        listOf(names.dropLast(1).joinToString(", "), names.last()).filter { it.isNotEmpty() }.joinToString(say(" and ", " og ")) + " ${often.label}" }
+        listOf(names.dropLast(1).joinToString(", "), names.last()).filter { it.isNotEmpty() }.joinToString(" and ") + " ${often.label}" }
+
+/** Danish needs to say who does it: "I ses cirka en gang om måneden. Du gør noget for Emil ...". */
+private fun PersonState.whereYouAreInDanish(): String {
+    val used = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }
+    val alone = if (person.through) Kind.TEXT else Kind.DO
+    fun sentence(who: String, rungs: List<Pair<Kind, Often>>) = rungs.groupBy({ it.second }, { rungName(it.first, person.through, one) })
+        .map { (often, names) -> "${names.listed()} ${often.label}" }.takeIf { it.isNotEmpty() }?.let { "$who ${it.listed()}" }
+    return used.partition { it.first != alone }.let { (both, mine) -> listOfNotNull(sentence("I", both), sentence("Du", mine)) }.joinToString(". ")
+}
+private fun List<String>.listed() = if (size < 2) joinToString() else dropLast(1).joinToString(", ") + " og " + last()

@@ -168,7 +168,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun add(picked: Uri, then: (Long, Boolean) -> Unit) = run {
         val added = repository.add(picked)
-        if (added == null) message.value = say("Could not read that contact.", "Kunne ikke læse kontakten.")
+        if (added == null) message.value = say("Could not read that contact.", "Kontakten kunne ikke læses.")
         else {
             then(added.first, added.second)
             sync()
@@ -177,7 +177,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun nameOf(picked: Uri, then: (String) -> Unit) = run { if (!refused(picked)) repository.nameOf(picked)?.let(then) ?: unreadable() }
     private suspend fun refused(picked: Uri, id: Long = 0) = repository.cannotBeBetween(picked, id)?.also { message.value = say("$it is someone without a phone.", "$it har ikke selv en telefon.") } != null
-    private fun unreadable() { message.value = say("Could not read that contact.", "Kunne ikke læse kontakten.") }
+    private fun unreadable() { message.value = say("Could not read that contact.", "Kontakten kunne ikke læses.") }
     /** People without a phone, reached through [via], or through a contact who is not here yet. */
     fun addThrough(names: List<String>, via: Long, picked: Uri?, then: (Long) -> Unit) {
         // A second tap while the contact is being read would add them twice.
@@ -260,7 +260,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun join(id: Long, other: Long, then: (Long) -> Unit) = run { joinNow(id, other, then) }
     fun join(id: Long, picked: Uri, then: (Long) -> Unit) = run {
         val added = repository.add(picked)
-        if (added == null) message.value = say("Could not read that contact.", "Kunne ikke læse kontakten.") else { joinNow(id, added.first, then); sync() }
+        if (added == null) message.value = say("Could not read that contact.", "Kontakten kunne ikke læses.") else { joinNow(id, added.first, then); sync() }
     }
     private suspend fun joinNow(id: Long, other: Long, then: (Long) -> Unit) {
         if (dao.person(id)?.isGroup == true) repository.addMember(id, other) else repository.group(id, other)?.let(then)
@@ -295,4 +295,4 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 }
 
-private val notSaved get() = say("Could not save to your contacts.", "Kunne ikke gemme i dine kontakter.")
+private val notSaved get() = say("Could not save to your contacts.", "Det kunne ikke gemmes i dine kontakter.")

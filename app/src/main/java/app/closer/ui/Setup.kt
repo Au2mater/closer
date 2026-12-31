@@ -102,11 +102,11 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
                 else if (!allowed) explaining = a
                 else onUse(a, true, false)
             }
-            Use(Access.PHONE, say("When and who, never what was said", "Hvornår og hvem, aldrig hvad der blev sagt"), state.phone)
+            Use(Access.PHONE, say("When and who, never what was said", "Hvornår og med hvem, aldrig hvad I siger eller skriver"), state.phone)
             if (state.phone && state.partly && Access.PHONE !in off)
                 TextButton(onClick = { explaining = Access.PHONE }, Modifier.padding(horizontal = 12.dp)) { Text(say("Allow the rest", "Giv adgang til resten")) }
-            Use(Access.CHATS, say("Mostly messages you receive. For ones you send, tap Note.", "Mest beskeder du får. Tryk på Notér for dem du sender."), state.chats)
-            if (state.beeper != null) Use(Access.BEEPER, if (state.beeper && !beeperRead && Access.BEEPER !in off) say("Nothing could be read yet. Is Beeper signed in?", "Intet kunne læses endnu. Er du logget ind i Beeper?")
+            Use(Access.CHATS, say("Mostly messages you receive. For ones you send, tap Note.", "Mest beskeder du får. Tryk på Notér når du selv har skrevet."), state.chats)
+            if (state.beeper != null) Use(Access.BEEPER, if (state.beeper && !beeperRead && Access.BEEPER !in off) say("Nothing could be read yet. Is Beeper signed in?", "Der kunne ikke læses noget endnu. Er du logget ind i Beeper?")
                 else say("Messages you send. When and to whom, never what you wrote.", "Beskeder du sender. Hvornår og til hvem, aldrig hvad du skrev."), state.beeper)
             Use(Access.CALENDAR, say("Plan time together, and note when you met", "Planlæg tid sammen, og notér når I har set hinanden"), state.calendar)
             if (state.calendar && Access.CALENDAR !in off)
@@ -116,14 +116,14 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
                 open(context, if (on) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))
                     else Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
-            if (!state.essentialsDone(off)) TextButton(onClick = { helping = true }, Modifier.padding(horizontal = 12.dp)) { Text(say("Blocked or greyed out?", "Blokeret eller nedtonet?")) }
+            if (!state.essentialsDone(off)) TextButton(onClick = { helping = true }, Modifier.padding(horizontal = 12.dp)) { Text(say("Blocked or greyed out?", "Er noget blokeret eller gråt?")) }
         }
     }
     // What is read and why, before Android asks. Google Play requires it, and only the button counts as a yes.
     explaining?.let { a ->
         AlertDialog(
             onDismissRequest = { explaining = null },
-            title = { Text(say("Allow ${a.title}?", "Giv adgang til ${a.inside}?")) },
+            title = { Text(say("Allow ${a.title}?", "Vil du give adgang til ${a.inside}?")) },
             text = { Text(a.reason, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { TextButton(onClick = {
                 explaining = null
@@ -143,7 +143,7 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
         var delete by rememberSaveable { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { stopping = null },
-            title = { Text(say("Turn off ${a.title}?", "Slå ${a.inside} fra?")) },
+            title = { Text(say("Turn off ${a.title}?", "Vil du slå ${a.inside} fra?")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(say("Closer stops reading it. You can turn it on again here.", "Closer holder op med at læse det. Du kan slå det til igen her."))
@@ -151,8 +151,8 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
                         Checkbox(delete, null)
                         Text(when (a) {
                             Access.CALENDAR -> say("Also delete meetings and plans from it", "Slet også møder og planer derfra")
-                            Access.CHATS -> say("Also delete what came from it. It cannot be read again.", "Slet også det der kom derfra. Det kan ikke læses igen.")
-                            else -> say("Also delete what came from it", "Slet også det der kom derfra")
+                            Access.CHATS -> say("Also delete what came from it. It cannot be read again.", "Slet også det der er hentet derfra. Det kan ikke læses igen.")
+                            else -> say("Also delete what came from it", "Slet også det der er hentet derfra")
                         }, Modifier.padding(start = 12.dp))
                     }
                 }
@@ -164,7 +164,7 @@ fun SetupContent(state: SetupState, off: Set<Access>, beeperRead: Boolean, onUse
     if (helping) AlertDialog(
         onDismissRequest = { helping = false },
         title = { Text(say("Unblock access", "Fjern blokeringen")) },
-        text = { Text(say("1. Open App info.\n2. Tap ⋮ at the top right, then Allow restricted settings.\n3. Under Permissions, allow what is missing.\n\nNo ⋮ menu? Try the blocked switch once first.", "1. Åbn Appinfo.\n2. Tryk på ⋮ øverst til højre og så på Tillad begrænsede indstillinger.\n3. Giv det der mangler, under Tilladelser.\n\nIngen ⋮-menu? Prøv den blokerede kontakt én gang først.")) },
+        text = { Text(say("1. Open App info.\n2. Tap ⋮ at the top right, then Allow restricted settings.\n3. Under Permissions, allow what is missing.\n\nNo ⋮ menu? Try the blocked switch once first.", "1. Åbn Appinfo.\n2. Tryk på ⋮ øverst til højre og så på Tillad begrænsede indstillinger.\n3. Tryk på Tilladelser, og giv adgang til det der mangler.\n\nEr der ingen ⋮-menu? Så prøv at slå den blokerede kontakt til først.")) },
         confirmButton = { TextButton(onClick = { helping = false; open(context, appInfo(context)) }) { Text(say("Open App info", "Åbn Appinfo")) } },
         dismissButton = { TextButton(onClick = { helping = false }) { Text(say("Close", "Luk")) } },
     )
@@ -184,17 +184,17 @@ private val Access.reason get() = when (this) {
     Access.PHONE -> say("Closer reads your call log and text messages to note when you were last in touch with the people you add, also when the app is closed. " +
         "It uses numbers, times, whether you called or were called, and how long a call was. It does not read what a text says.\n\n" +
         "It reads your contacts to recognise these people and show their birthdays, and shows notifications to remind you.\n\nAll of it stays on this phone.",
-        "Closer læser din opkaldsliste og dine sms’er for at notere hvornår du sidst var i kontakt med dem du tilføjer, også når appen er lukket. " +
+        "Closer læser din opkaldsliste og dine sms’er for at holde styr på hvornår du sidst var i kontakt med dem du tilføjer. Det sker også når appen er lukket. " +
         "Den bruger numre, tidspunkter, om du ringede eller blev ringet op, og hvor længe et opkald varede. Den læser ikke hvad der står i en sms.\n\n" +
         "Den læser dine kontakter for at genkende dem og vise deres fødselsdage, og viser notifikationer for at minde dig om dem.\n\nDet hele bliver på telefonen.")
     Access.CHATS -> say("Closer reads notifications from chat apps to note who wrote or called and when, also when the app is closed. " +
         "Android gives it access to all notifications. It ignores those from other apps, and does not keep what a message says.\n\nAll of it stays on this phone.",
-        "Closer læser notifikationer fra chatapps for at notere hvem der skrev eller ringede og hvornår, også når appen er lukket. " +
-        "Android giver den adgang til alle notifikationer. Den ser bort fra dem der kommer fra andre apps, og gemmer ikke hvad der står i en besked.\n\nDet hele bliver på telefonen.")
+        "Closer læser notifikationer fra chatapps for at se hvem der skrev eller ringede, og hvornår. Det sker også når appen er lukket. " +
+        "Android giver den adgang til alle notifikationer. Closer ser bort fra dem der kommer fra andre apps, og gemmer ikke hvad der står i en besked.\n\nDet hele bliver på telefonen.")
     Access.BEEPER -> say("Closer reads when you wrote in Beeper and to whom, to note when you were in touch, also when the app is closed. It does not read what you wrote.\n\nAll of it stays on this phone.",
-        "Closer læser hvornår du skrev i Beeper og til hvem, for at notere hvornår I var i kontakt, også når appen er lukket. Den læser ikke hvad du skrev.\n\nDet hele bliver på telefonen.")
+        "Closer læser hvornår du skrev i Beeper og til hvem, for at holde styr på hvornår I var i kontakt. Det sker også når appen er lukket. Den læser ikke hvad du skrev.\n\nDet hele bliver på telefonen.")
     Access.CALENDAR -> say("Closer reads titles, times and guests in your calendar to find time with the people you add, and to ask whether you met, also when the app is closed. " +
         "It does not store titles or guests, and changes nothing.\n\nAll of it stays on this phone.",
-        "Closer læser titler, tidspunkter og gæster i din kalender for at finde tid med dem du tilføjer, og for at spørge om I så hinanden, også når appen er lukket. " +
+        "Closer læser titler, tidspunkter og gæster i din kalender for at finde aftaler med dem du tilføjer, og for at spørge om I så hinanden. Det sker også når appen er lukket. " +
         "Den gemmer ikke titler eller gæster og ændrer intet.\n\nDet hele bliver på telefonen.")
 }

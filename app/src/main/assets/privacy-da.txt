@@ -1,8 +1,8 @@
 Closer hjælper dig med at holde kontakten med dem du vælger. Alt hvad appen læser, bliver på din telefon. Den har ikke tilladelse til at bruge internettet og kan derfor ikke sende noget til udvikleren eller andre. Der er ingen konti, ingen reklamer og ingen sporing.
 
-Hvad Closer læser, kun hvis du giver lov
+Hvad Closer læser, hvis du giver lov
 
-Kontakter: navne, telefonnumre, e-mailadresser, billeder, tilknyttede chatkonti samt fødselsdage og andre datoer for dem du tilføjer. Hvis du tilføjer en uden telefon ved at skrive et navn, eller beder om en ny kontakt fordi den gamle er væk, gemmer Closer en kontakt, som kan blive synkroniseret med den konto telefonen gemmer kontakter i. En fødselsdag du vælger for dem, gemmes på den kontakt. Closer ændrer ikke andet i dine kontakter og sletter intet.
+Kontakter: navne, telefonnumre, e-mailadresser, billeder, tilknyttede chatkonti samt fødselsdage og andre datoer for dem du tilføjer. Hvis du tilføjer en person uden telefon, eller beder om en ny kontakt fordi den gamle er væk, gemmer Closer en kontakt på telefonen. Den kan blive synkroniseret med den konto telefonen gemmer kontakter i. Vælger du en fødselsdag, gemmes den også på kontakten. Closer ændrer ikke andet i dine kontakter og sletter intet.
 
 Opkaldsliste: nummer, tidspunkt, varighed og retning for opkald, for at notere hvornår du talte med en du har tilføjet.
 
@@ -14,11 +14,11 @@ Beeper, hvis du bruger det: hvornår du skrev og til hvem, ikke teksten.
 
 Kalender: titler, tidspunkter og gæster, for at foreslå hvem en aftale var med. Titler og gæster gemmes ikke.
 
-Closer bruger også landet for dit SIM-kort til at finde datoerne for højtider.
+Closer bruger også dit SIM-korts land til at finde datoerne for højtider.
 
 Hvad Closer gemmer
 
-På din telefon, i appens eget lager: dem du har tilføjet, hvordan de genkendes, dine mål og valg, og hvornår og hvordan I var i kontakt. Hvis du noterer at du gjorde noget for nogen, kan du tilføje et par ord om det, og de gemmes sammen med det. Kontakt gemmes i cirka et år. Navne på dem der skrev i en chatapp, og som du ikke har tilføjet, gemmes også, så du kan knytte dem til en person. De slettes cirka 90 dage efter at de sidst skrev, medmindre du skjulte dem i en tidligere version.
+På din telefon, i appens eget lager: dem du har tilføjet, hvordan de genkendes, dine mål og valg, og hvornår og hvordan I var i kontakt. Hvis du noterer at du gjorde noget for nogen, kan du tilføje et par ord, som også gemmes. Historikken går cirka et år tilbage. Closer gemmer også navne på andre der har skrevet til dig i en chatapp, så du kan knytte dem til en person. De slettes cirka 90 dage efter at de sidst skrev, medmindre du skjulte dem i en tidligere version.
 
 Intet deles eller sælges.
 
@@ -28,4 +28,4 @@ Der laves kun en sikkerhedskopi når du trykker på Sikkerhedskopiér. Den indeh
 
 Sletning
 
-Under Indstillinger > Adgang kan du slå hver kilde fra og slette det der kom fra den. Du kan fjerne en person og dermed også historikken. Hvis du afinstallerer Closer eller rydder dens lager i telefonens indstillinger, slettes alt undtagen de sikkerhedskopier du har lavet.
+Under Indstillinger > Adgang kan du slå hver kilde fra og slette det der er hentet derfra. Fjerner du en person, bliver historikken også slettet. Hvis du afinstallerer Closer eller rydder dens lager i telefonens indstillinger, slettes alt undtagen de sikkerhedskopier du har lavet.

@@ -41,10 +41,10 @@ fun AddDialog(onContact: () -> Unit, onThrough: () -> Unit, onDismiss: () -> Uni
     title = { Text(say("Who do you want to stay close to?", "Hvem vil du gerne holde kontakten med?")) },
     text = {
         Column {
-            FilledTonalButton(onContact, Modifier.fillMaxWidth()) { Text(say("Someone in my contacts", "En fra mine kontakter")) }
+            FilledTonalButton(onContact, Modifier.fillMaxWidth()) { Text(say("Someone in my contacts", "Fra mine kontakter")) }
             FilledTonalButton(onThrough, Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(say("Someone without a phone", "En uden telefon"))
+                    Text(say("Someone without a phone", "En person uden telefon"))
                     Text(say("A child, for example", "For eksempel et barn"), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -60,7 +60,7 @@ fun NoContactDialog(name: String, onSave: () -> Unit, onPick: () -> Unit, onDism
     title = { Text(say("Closer can't find $name in your contacts", "Closer kan ikke finde $name i dine kontakter")) },
     text = {
         Column {
-            Text(say("Their birthday and number are kept there.", "Det er der fødselsdag og nummer gemmes."), Modifier.padding(bottom = 16.dp))
+            Text(say("Their birthday and number are kept there.", "Fødselsdag og nummer gemmes på kontakten."), Modifier.padding(bottom = 16.dp))
             FilledTonalButton(onSave, Modifier.fillMaxWidth()) { Text(say("Save a new contact", "Gem en ny kontakt")) }
             FilledTonalButton(onPick, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(say("Choose from contacts", "Vælg fra kontakter")) }
         }
@@ -82,7 +82,7 @@ fun ThroughContent(
     var via by rememberSaveable { mutableStateOf(0L) }
     val scroll = rememberScrollState()
     Scaffold(
-        topBar = { TopAppBar(title = { Text(say("Someone without a phone", "En uden telefon")) }, navigationIcon = { BackButton(onBack) }) },
+        topBar = { TopAppBar(title = { Text(say("Someone without a phone", "En person uden telefon")) }, navigationIcon = { BackButton(onBack) }) },
         // Always in sight, also with many people to choose from, and above the keyboard.
         bottomBar = {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -99,8 +99,8 @@ fun ThroughContent(
             }
             // Brothers and sisters, usually. They share a row.
             TextButton({ names = names + "" }, Modifier.padding(horizontal = 12.dp), enabled = names.none { it.isBlank() }) { Text(say("Add another name", "Tilføj et navn mere")) }
-            Text(say("Saved to your contacts. A birthday can be added next.", "Gemmes i dine kontakter. Du kan tilføje en fødselsdag bagefter."), Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            Text(say("Who do you reach them through?", "Hvem går kontakten gennem?"), Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Text(say("Saved to your contacts. A birthday can be added next.", "Gemmes i dine kontakter. Du kan tilføje fødselsdag bagefter."), Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Text(say("Who do you reach them through?", "Hvem kontakter du i stedet?"), Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Column(Modifier.padding(horizontal = 24.dp)) {
                 // Chosen from the start: it is only for the buttons, and there may be two parents, or a grandmother where you all meet.
                 Choice(nobody, picked == null && via == 0L) { onUnpick(); via = 0 }

@@ -47,7 +47,7 @@ fun HolidayContent(holiday: Holiday, people: List<PersonState>, onGreet: (Long, 
     Scaffold(topBar = { TopAppBar(title = { Text(holiday.label) }, navigationIcon = { BackButton(onBack) }) }) { inner ->
         LazyColumn(Modifier.padding(inner)) {
             item {
-                Text(if (shown.isEmpty()) say("Add someone first, on the home screen.", "Tilføj først en person på startskærmen.") else say("Who do you want to say hello to on the day?", "Hvem vil du sige hej til på dagen?"), Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                Text(if (shown.isEmpty()) say("Add someone first, on the home screen.", "Tilføj først en person på forsiden.") else say("Who do you want to say hello to on the day?", "Hvem vil du sige hej til på dagen?"), Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(shown, key = { it.person.id }) { s ->
