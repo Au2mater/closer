@@ -33,10 +33,11 @@ private fun Offset.towards(angle: Float, far: Float) = this + Offset(cos(angle) 
 private fun Path.line(points: List<Offset>) = points.forEach { if (isEmpty) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
 private fun Path.closed(points: List<Offset>) { points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; close() }
 
-/** A pebble, about [radius] large. */
-private fun pebble(random: Random, at: Offset, radius: Float) = Path().apply {
-    val (a, b, c) = List(3) { random.nextFloat() * FULL }
-    closed(List(48) { val turn = it * FULL / 48; at.towards(turn, radius * (1 + 0.13f * sin(2 * turn + a) + 0.08f * sin(3 * turn + b) + 0.03f * sin(5 * turn + c))) })
+/** Nearly a circle, about [radius] large, as if drawn by a steady hand. More uneven than this and a small one looks like gravel. */
+private fun dot(random: Random, at: Offset, radius: Float) = Path().apply {
+    val (a, b) = List(2) { random.nextFloat() * FULL }
+    val uneven = 0.85f + random.nextFloat() * 0.3f
+    closed(List(48) { val turn = it * FULL / 48; at.towards(turn, radius * (1 + uneven * (0.04f * sin(2 * turn + a) + 0.022f * sin(3 * turn + b)))) })
 }
 
 /**
@@ -75,7 +76,7 @@ class NightSky(density: Density, width: Float, height: Float) {
         val random = Random(row * 1009L + column)
         val at = Offset((column + random.nextFloat()) * SQUARE * dp, (row + random.nextFloat()) * SQUARE * dp)
         val from = random.nextFloat()
-        Star(at, from, pebble(random, at, (if (random.nextFloat() < 0.2f) 1.9f else 0.8f + random.nextFloat() * 0.5f) * dp))
+        Star(at, from, dot(random, at, (if (random.nextFloat() < 0.2f) 1.9f else 0.8f + random.nextFloat() * 0.5f) * dp))
     } }
 
     /** [full] from 0 to 1. Stars keep clear of [corner] and of [around], a face or words, and end where it does if there is more to read [below] it. */
@@ -91,18 +92,18 @@ class NightSky(density: Density, width: Float, height: Float) {
 }
 
 /**
- * A honey pebble in the margin, level with the first line of the text it is put on. It says that this mattered, and nothing else:
+ * A honey dot in the margin, level with the first line of the text it is put on. It says that this mattered, and nothing else:
  * only its size means something, [below] the highest rung or on it.
  */
 @Composable
-fun Modifier.pebble(seed: Long, below: Int, isNew: Boolean, onShown: () -> Unit): Modifier {
+fun Modifier.dot(seed: Long, below: Int, isNew: Boolean, onShown: () -> Unit): Modifier {
     val honey = MaterialTheme.colorScheme.tertiary
     val line = MaterialTheme.typography.bodyLarge.lineHeight
     val grown = remember { Animatable(if (isNew) 0f else 1f) }
     LaunchedEffect(Unit) { onShown(); grown.animateTo(1f, tween(400)) }
     return drawWithCache {
         val at = Offset(if (layoutDirection == LayoutDirection.Ltr) -12.dp.toPx() else size.width + 12.dp.toPx(), line.toPx() / 2)
-        val shape = pebble(Random(seed), at, (4.6f - 0.9f * below).dp.toPx())
+        val shape = dot(Random(seed), at, (4.6f - 0.9f * below).dp.toPx())
         onDrawBehind { scale(grown.value, at) { drawPath(shape, honey) } }
     }
 }

@@ -689,7 +689,7 @@ class DomainTest {
         assertEquals(0, of(events.takeLast(1)).size)
     }
 
-    @Test fun aPebbleIsAsLargeAsWhatWasHighestUntilThen() {
+    @Test fun aDotIsAsLargeAsWhatWasHighestUntilThen() {
         fun below(vararg kinds: Kind) = ladderOf(*kinds.mapIndexed { i, kind -> event(kinds.size - i.toLong(), kind, Direction.OUT) }.toTypedArray()).history().belowHighest().toSortedMap().values.toList()
         // Oldest first. Writing is the most there is with some, and is as large as a visit elsewhere.
         assertEquals(listOf(0, 0), below(Kind.TEXT, Kind.TEXT))

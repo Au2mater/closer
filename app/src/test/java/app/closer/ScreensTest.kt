@@ -418,16 +418,16 @@ class ScreensTest {
         assertEquals(Kind.MEET, deleted?.kind)
     }
 
-    /** Someone you meet and someone you only write with, whose pebbles are as large. */
-    private fun pebbles(name: String, dark: Boolean, vararg every: Pair<Kind, Int>) {
+    /** Someone you meet and someone you only write with, whose dots are as large. */
+    private fun dots(name: String, dark: Boolean, vararg every: Pair<Kind, Int>) {
         val s = steady(1, "Mum", 5, 14, *every)
         rule.setContent { CloserTheme(dark) { page(s.copy(events = s.events.map { if (it.kind == Kind.TEXT) it.copy(channel = Channel.SMS) else it })) } }
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { swipeUp(durationMillis = 2000) }
         shot(name)
     }
-    @Test fun personPebbles() = pebbles("person-pebbles", false, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
-    @Test fun personPebblesDark() = pebbles("person-pebbles-dark", true, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
-    @Test fun personPebblesWriting() = pebbles("person-pebbles-writing", true, Kind.TEXT to 9)
+    @Test fun personDots() = dots("person-dots", false, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personDotsDark() = dots("person-dots-dark", true, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personDotsWriting() = dots("person-dots-writing", true, Kind.TEXT to 9)
     @Test fun caughtUpGoesBackAYearAtMost() {
         val logged = mutableListOf<LocalDate>()
         rule.setContent { CloserTheme { page(mum, { _, d, _ -> logged += d }) } }

@@ -234,7 +234,7 @@ fun PersonContent(
                 items(days, key = { "${it.date}" }) { d ->
                     val only = d.events.singleOrNull()
                     Line(d.describe(through), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ if (only.kind == Kind.DO) describing = only.id else deleting = only }) else null,
-                        titleModifier = Modifier.pebble(state.person.id * 1_000_003 + d.date.toEpochDay(), below[d.date] ?: 0, d.date !in shown) { shown += d.date }) {
+                        titleModifier = Modifier.dot(state.person.id * 1_000_003 + d.date.toEpochDay(), below[d.date] ?: 0, d.date !in shown) { shown += d.date }) {
                         Text(shortDate(d.date, s.today), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
