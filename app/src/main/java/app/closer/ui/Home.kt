@@ -42,7 +42,6 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ripple
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,7 +65,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -237,7 +235,7 @@ private fun Field(card: Card, full: Float, today: LocalDate, top: Dp, sides: Pai
     // More stars come in slowly, after a hello. Fewer are simply that, the next time.
     val stars = remember { Animatable(full) }
     LaunchedEffect(full) { if (full > stars.value) stars.animateTo(full, tween(1500)) else stars.snapTo(full) }
-    val night = busy || MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val honey by animateColorAsState(if (busy) colors.ring else MaterialTheme.colorScheme.tertiary, tween(500), label = "stars")
     var field by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var middle by remember { mutableStateOf(Rect.Zero) }
     var corner by remember { mutableStateOf(Rect.Zero) }
@@ -248,7 +246,7 @@ private fun Field(card: Card, full: Float, today: LocalDate, top: Dp, sides: Pai
             val (start, end) = sides.first.roundToPx() to sides.second.roundToPx()
             val p = it.measure(c.copy(minWidth = c.maxWidth + start + end, maxWidth = c.maxWidth + start + end))
             layout(c.maxWidth, p.height) { p.placeRelative(-start, 0) }
-        }.fillMaxWidth().onPlaced { field = it }.drawWithCache { val sky = NightSky(this, size.width, size.height, night); onDrawBehind {
+        }.fillMaxWidth().onPlaced { field = it }.drawWithCache { val sky = NightSky(this, size.width, size.height); onDrawBehind {
             // Let the edge follow the pull within the gap, keeping every tap target still.
             val side = size.height - FIELD_GAP.toPx() - depth.toPx()
             val dip = depth.toPx() + 10.dp.toPx() * pull().coerceIn(0f, 1f)
@@ -259,7 +257,7 @@ private fun Field(card: Card, full: Float, today: LocalDate, top: Dp, sides: Pai
             edge.quadraticTo(size.width / 2, side + 2 * dip, 0f, side)
             edge.close()
             drawPath(edge, ground)
-            if (middle != Rect.Zero) clipPath(edge) { with(sky) { draw(stars.value, middle, corner, below = busy) } }
+            if (middle != Rect.Zero) clipPath(edge) { with(sky) { draw(honey, stars.value, middle, corner, below = busy) } }
         } }.padding(sides.first, top, sides.second, FIELD_GAP)) {
             Column(Modifier.fillMaxWidth().animateContentSize().heightIn(min = (height - top - FIELD_GAP).coerceAtLeast(0.dp)).padding(horizontal = 24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 when (card) {
@@ -343,7 +341,7 @@ private fun Above() = Spacer(Modifier.height(if (low()) 12.dp else 40.dp))
 @Composable
 private fun Someone(centre: Modifier, state: PersonState, title: String, sub: String?, onOpen: (Long) -> Unit, buttons: @Composable FlowRowScope.() -> Unit) {
     Above()
-    RingAvatar(state, faceSize(), centre.clickable(null, ripple(bounded = false, radius = faceSize() / 2), onClickLabel = "Open", role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = state.spoken() }, onField = true)
+    RingAvatar(state, faceSize(), centre.clip(CircleShape).clickable(onClickLabel = "Open", role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = state.spoken() }, onField = true)
     Text(title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center)
     if (sub != null) Text(sub, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
     FlowRow(Modifier.padding(top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), content = buttons)
@@ -396,16 +394,13 @@ private fun Small(state: PersonState, face: Dp, modifier: Modifier, onOpen: (Lon
     val c = MaterialTheme.colorScheme
     val note = state.note()
     val type = MaterialTheme.typography
-    Box(modifier) {
-        // Behind the face, so the glow of the ring is not cut off where the tap area ends.
-        Box(Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).clickable { onOpen(state.person.id) }.semantics { contentDescription = state.spoken() })
-        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            RingAvatar(state, face)
-            Text(state.person.name, Modifier.padding(top = if (face > 100.dp) 12.dp else 6.dp).clearAndSetSemantics {}, style = if (face > 150.dp) type.titleLarge else if (face > 100.dp) type.titleMedium else type.labelLarge, fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (note != null) Text(note, Modifier.clearAndSetSemantics {}, style = if (face > 100.dp) type.bodyMedium else type.bodySmall, textAlign = TextAlign.Center,
-                color = if (state.toConfirm != null || state.near?.date == state.status.today) c.primary else c.onSurfaceVariant)
-        }
+    Column(modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpen(state.person.id) }.semantics(mergeDescendants = true) { contentDescription = state.spoken() }
+        .padding(horizontal = 4.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        RingAvatar(state, face)
+        Text(state.person.name, Modifier.padding(top = if (face > 100.dp) 12.dp else 6.dp).clearAndSetSemantics {}, style = if (face > 150.dp) type.titleLarge else if (face > 100.dp) type.titleMedium else type.labelLarge, fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (note != null) Text(note, Modifier.clearAndSetSemantics {}, style = if (face > 100.dp) type.bodyMedium else type.bodySmall, textAlign = TextAlign.Center,
+            color = if (state.toConfirm != null || state.near?.date == state.status.today) c.primary else c.onSurfaceVariant)
     }
 }
 

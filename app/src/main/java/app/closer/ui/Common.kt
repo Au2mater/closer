@@ -25,13 +25,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -45,7 +43,6 @@ import app.closer.R
 import app.closer.domain.PersonState
 import app.closer.domain.Ring
 import app.closer.domain.ring
-import app.closer.domain.warmth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -60,14 +57,12 @@ fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier, onFi
     val track = if (onField) field.ink.copy(alpha = 0.18f) else c.surfaceContainerHighest
     val honey = if (onField) field.ring else c.tertiary
     val ring = state.ring()
-    val dark = onField || c.surface.luminance() < 0.5f
-    val warmth = remember(state) { state.warmth() }
     // From 3.5 on a small face to 7 on the largest.
     val stroke = 1.5.dp + size / 32
     Box(modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val sweep = if (ring == Ring.CLOSED) OPEN_SWEEP + (360f - OPEN_SWEEP) * closed() else OPEN_SWEEP
-            glowingRing(state.person.id, stroke.toPx(), track, honey.takeIf { ring != Ring.NEUTRAL }, sweep, warmth, dark)
+            organicRing(state.person.id, stroke.toPx(), track, honey.takeIf { ring != Ring.NEUTRAL }, sweep)
         }
         if (state.members.size < 2) Face(state, size * 0.76f)
         else {

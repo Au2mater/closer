@@ -689,7 +689,7 @@ class DomainTest {
         assertEquals(0, of(events.takeLast(1)).size)
     }
 
-    @Test fun aLightIsAsLargeAsWhatWasHighestUntilThen() {
+    @Test fun aPebbleIsAsLargeAsWhatWasHighestUntilThen() {
         fun below(vararg kinds: Kind) = ladderOf(*kinds.mapIndexed { i, kind -> event(kinds.size - i.toLong(), kind, Direction.OUT) }.toTypedArray()).history().belowHighest().toSortedMap().values.toList()
         // Oldest first. Writing is the most there is with some, and is as large as a visit elsewhere.
         assertEquals(listOf(0, 0), below(Kind.TEXT, Kind.TEXT))
@@ -697,18 +697,6 @@ class DomainTest {
         // A first visit leaves what came before as it was, and a favour does not dim the visits after it.
         assertEquals(listOf(0, 0, 0, 2), below(Kind.TEXT, Kind.CALL, Kind.MEET, Kind.TEXT))
         assertEquals(listOf(0, 0, 1), below(Kind.DO, Kind.MEET, Kind.CALL))
-    }
-
-    @Test fun aRingGlowsByItsOwnRhythm() {
-        fun of(goal: Int, vararg e: Event, change: Person.() -> Person = { this }) = ladderOf(*e) { copy(goalDays = goal).change() }.warmth()
-        assertEquals(1f, of(7, *every(7, Kind.CALL)), 0f)
-        assertEquals(1f, of(180, event(20), event(190), event(350)), 0f)
-        assertEquals(0f, of(7, event(100)), 0f)
-        // Slow either way: neither one hello nor one late week says much.
-        assertTrue(of(7, event(0), event(100)) < 0.1f)
-        assertTrue(of(7, *every(7, Kind.CALL).drop(1).toTypedArray()) > 0.75f)
-        assertEquals(0.5f, of(7, event(100)) { copy(goalMode = GoalMode.NONE) }, 0f)
-        assertEquals(0.5f, of(7) { copy(created = today.toEpochDay()) }, 0.03f)
     }
 
     @Test fun theSkyIsAboutTheRhythmYouChose() {
@@ -720,6 +708,8 @@ class DomainTest {
         assertEquals(1f, sky(listOf(ladderOf(*every(2, Kind.MEET))))!!, 0f)
         assertEquals(0f, sky(listOf(lost))!!, 0f)
         assertEquals(0.5f, sky(listOf(kept, lost))!!, 0f)
+        // Nor is it harder with a long goal, though nothing older than a year is known.
+        assertEquals(1f, sky(listOf(ladderOf(event(20), event(190), event(350)) { copy(goalDays = 180) }))!!, 0f)
         // A hello shows right away, and one late round hardly does.
         assertTrue(sky(listOf(ladderOf(event(0), event(200))))!! >= 0.5f)
         assertTrue(sky(listOf(ladderOf(event(1), *every(20, Kind.CALL).drop(2).toTypedArray())))!! > 0.9f)

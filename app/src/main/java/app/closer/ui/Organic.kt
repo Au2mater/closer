@@ -1,0 +1,108 @@
+package app.closer.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+/*
+ * Honey shapes as if made by hand: flat, in one colour, and none of them a perfect circle. The same seed always gives the same shape.
+ */
+
+private const val FULL = 2 * PI.toFloat()
+private const val RADIANS = PI.toFloat() / 180
+private fun Offset.towards(angle: Float, far: Float) = this + Offset(cos(angle) * far, sin(angle) * far)
+private fun Path.line(points: List<Offset>) = points.forEach { if (isEmpty) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
+private fun Path.closed(points: List<Offset>) { points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; close() }
+
+/** A pebble, about [radius] large. */
+private fun pebble(random: Random, at: Offset, radius: Float) = Path().apply {
+    val (a, b, c) = List(3) { random.nextFloat() * FULL }
+    closed(List(48) { val turn = it * FULL / 48; at.towards(turn, radius * (1 + 0.13f * sin(2 * turn + a) + 0.08f * sin(3 * turn + b) + 0.03f * sin(5 * turn + c))) })
+}
+
+/**
+ * The ring around a face, a little thicker here and thinner there. [seed] gives everyone a ring of their own, all as wide on the whole.
+ * [honey] is null for a ring that says nothing. The [sweep] is centred at the bottom.
+ */
+fun DrawScope.organicRing(seed: Long, stroke: Float, track: Color, honey: Color?, sweep: Float) {
+    val random = Random(seed)
+    val (a, b, c) = List(3) { random.nextFloat() * FULL }
+    val radius = size.minDimension / 2 - stroke * 0.75f
+    fun half(at: Float) = stroke / 2 * (1 + 0.22f * sin(2 * at + a) + 0.11f * sin(3 * at + b) + 0.04f * sin(7 * at + c))
+    fun middle(at: Float) = radius + stroke * 0.06f * sin(3 * at + c)
+    fun band(sweep: Float) = Path().apply {
+        val angles = List(121) { (90f - sweep / 2 + sweep * it / 120) * RADIANS }
+        val outer = angles.map { center.towards(it, middle(it) + half(it)) }
+        val inner = angles.map { center.towards(it, middle(it) - half(it)) }
+        // Round ends, so the opening looks meant.
+        fun end(at: Float, from: Float) = (1..7).map { center.towards(at, middle(at)).towards(from + it * PI.toFloat() / 8, half(at)) }
+        if (sweep >= 360f) { fillType = PathFillType.EvenOdd; closed(outer); closed(inner) }
+        else { line(outer); line(end(angles.last(), angles.last())); line(inner.reversed()); line(end(angles.first(), angles.first() + PI.toFloat())); close() }
+    }
+    drawPath(band(360f), track)
+    if (honey != null) drawPath(band(sweep), honey)
+}
+
+/** One star, always in the same place. It is there once the sky is [from] full. */
+private class Star(val at: Offset, val from: Float, val shape: Path)
+
+/**
+ * The night sky behind the invitation. The same stars in the same places every day, and more of them the fuller it is. Some are always there.
+ */
+class NightSky(density: Density, width: Float, height: Float) {
+    private val dp = density.density
+    // One in each square of a grid, somewhere: scattered, but never in a heap.
+    private val stars = (0..(height / (SQUARE * dp)).toInt()).flatMap { row -> (0..(width / (SQUARE * dp)).toInt()).map { column ->
+        val random = Random(row * 1009L + column)
+        val at = Offset((column + random.nextFloat()) * SQUARE * dp, (row + random.nextFloat()) * SQUARE * dp)
+        val from = random.nextFloat()
+        Star(at, from, pebble(random, at, (if (random.nextFloat() < 0.2f) 1.9f else 0.8f + random.nextFloat() * 0.5f) * dp))
+    } }
+
+    /** [full] from 0 to 1. Stars keep clear of [corner] and of [around], a face or words, and end where it does if there is more to read [below] it. */
+    fun DrawScope.draw(color: Color, full: Float, around: Rect, corner: Rect, below: Boolean) {
+        val clear = around.inflate(10 * dp)
+        for (s in stars) {
+            if (clear.contains(s.at) || corner.contains(s.at) || below && s.at.y > around.bottom) continue
+            val there = ((0.15f + 0.85f * full - s.from) / 0.1f).coerceIn(0f, 1f)
+            if (there > 0f) scale(there, s.at) { drawPath(s.shape, color) }
+        }
+    }
+    private companion object { const val SQUARE = 40 }
+}
+
+/**
+ * A honey pebble in the margin, level with the first line of the text it is put on. It says that this mattered, and nothing else:
+ * only its size means something, [below] the highest rung or on it.
+ */
+@Composable
+fun Modifier.pebble(seed: Long, below: Int, isNew: Boolean, onShown: () -> Unit): Modifier {
+    val honey = MaterialTheme.colorScheme.tertiary
+    val line = MaterialTheme.typography.bodyLarge.lineHeight
+    val grown = remember { Animatable(if (isNew) 0f else 1f) }
+    LaunchedEffect(Unit) { onShown(); grown.animateTo(1f, tween(400)) }
+    return drawWithCache {
+        val at = Offset(if (layoutDirection == LayoutDirection.Ltr) -12.dp.toPx() else size.width + 12.dp.toPx(), line.toPx() / 2)
+        val shape = pebble(Random(seed), at, (4.6f - 0.9f * below).dp.toPx())
+        onDrawBehind { scale(grown.value, at) { drawPath(shape, honey) } }
+    }
+}

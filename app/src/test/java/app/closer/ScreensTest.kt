@@ -166,12 +166,6 @@ class ScreensTest {
         shot("$name-quiet-16")
         for (kept in listOf(0, 3, 5)) { people = List(6) { kept(it + 1, if (it < kept) 1 else 120) }; shot("$name-invited-$kept") }
     }
-    /** Closed all of them, from just back in touch to never away. The one who just needs a hello can glow as well. */
-    private fun warmths(dark: Boolean) = show(if (dark) "rings-dark" else "rings", dark, home((0..5).map { i ->
-        steady(i + 1L, names[i], 1, 14, Kind.CALL to 13).let { s -> s.copy(events = s.events.take(1 + i / 2) + if (i == 5) s.events.drop(3) else emptyList()) }.with { copy(created = today.toEpochDay() - 400) }
-    } + steady(7, names[6], 15, 14, Kind.CALL to 13).with { copy(created = today.toEpochDay() - 400) }))
-    @Test fun ringsGlow() = warmths(false)
-    @Test fun ringsGlowDark() = warmths(true)
     @Test fun homeSky() = skies(false)
     @Test fun homeSkyDark() = skies(true)
     @Test fun homeInvitesWithFewPeople() {
@@ -424,16 +418,16 @@ class ScreensTest {
         assertEquals(Kind.MEET, deleted?.kind)
     }
 
-    /** Someone you meet and someone you only write with, whose lights are as large. */
-    private fun lights(name: String, dark: Boolean, vararg every: Pair<Kind, Int>) {
+    /** Someone you meet and someone you only write with, whose pebbles are as large. */
+    private fun pebbles(name: String, dark: Boolean, vararg every: Pair<Kind, Int>) {
         val s = steady(1, "Mum", 5, 14, *every)
         rule.setContent { CloserTheme(dark) { page(s.copy(events = s.events.map { if (it.kind == Kind.TEXT) it.copy(channel = Channel.SMS) else it })) } }
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { swipeUp(durationMillis = 2000) }
         shot(name)
     }
-    @Test fun personLights() = lights("person-lights", false, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
-    @Test fun personLightsDark() = lights("person-lights-dark", true, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
-    @Test fun personLightsWriting() = lights("person-lights-writing", true, Kind.TEXT to 9)
+    @Test fun personPebbles() = pebbles("person-pebbles", false, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personPebblesDark() = pebbles("person-pebbles-dark", true, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personPebblesWriting() = pebbles("person-pebbles-writing", true, Kind.TEXT to 9)
     @Test fun caughtUpGoesBackAYearAtMost() {
         val logged = mutableListOf<LocalDate>()
         rule.setContent { CloserTheme { page(mum, { _, d, _ -> logged += d }) } }
