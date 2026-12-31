@@ -512,6 +512,28 @@ class RepositoryTest {
         assertEquals(listOf(ago(2), ago(4)), events(mum).map { it.time })
     }
 
+    @Test fun shortCallsFromEarlierVersionsAreTakenOutOnce() = runBlocking {
+        val mum = add(1); repo.sync()
+        fun stored(time: Long, source: String = Event.CALLS, key: String = "$time", kind: Kind = Kind.CALL) =
+            Event(personId = mum, kind = kind, channel = Channel.PHONE, direction = Direction.OUT, time = time, source = source, sourceKey = key)
+        // What 0.46 left behind: a short call read long ago, a long one, one the phone no longer knows, and a call noted by hand.
+        suspend fun before() { dao.insertAll(listOf(stored(ago(40)), stored(ago(41)), stored(ago(42)), stored(ago(40), Event.MANUAL, "note"))); dao.deleteSetting("checked.calls") }
+        val kept = listOf(ago(40) to Event.MANUAL, ago(41) to Event.CALLS, ago(42) to Event.CALLS)
+        calls = listOf(call("12345678", ago(40), 7, 2), call("12345678", ago(41), 60, 2))
+        before()
+        val old = repo.export()
+        // Pulling down is enough, though it only looks for new calls otherwise.
+        repo.refreshActivity()
+        assertEquals(kept, events(mum).map { it.time to it.source })
+        // It does not look again, except after an old backup.
+        var queries = 0
+        fake("call_log") { _, _, a -> queries++; calls.filter { (it["date"] as Long) >= a!![0].toLong() } }
+        repo.sync()
+        assertEquals(1, queries)
+        repo.import(old); repo.sync()
+        assertEquals(kept, events(mum).map { it.time to it.source })
+    }
+
     @Test fun aLongChatCallIsOneCall() = runBlocking {
         val mum = add(1)
         repo.record((0..5).map { seen("Mum", now + it * 60_000, Channel.WHATSAPP, Kind.CALL) })
