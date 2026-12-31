@@ -51,6 +51,8 @@ import app.closer.domain.Counts
 import app.closer.domain.GoalMode
 import app.closer.domain.Holiday
 import app.closer.domain.Identity
+import app.closer.domain.dayAndMonth
+import app.closer.domain.dayCount
 import app.closer.domain.greetOn
 import app.closer.domain.greetedOn
 import app.closer.domain.holidayChoices
@@ -62,8 +64,8 @@ import app.closer.domain.Sender
 import app.closer.domain.nameLikeness
 import app.closer.domain.every
 import app.closer.domain.on
-import app.closer.domain.plural
 import app.closer.domain.rhythms
+import app.closer.domain.say
 import java.time.LocalDate
 import java.time.MonthDay
 
@@ -110,123 +112,123 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
     Scaffold(topBar = { TopAppBar(title = { Text(p.name) }, navigationIcon = { BackButton(act.back) }) }) { inner ->
         Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
             if (state.listed) Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (p.everyday) Text("See every day", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
-                else if (mode != GoalMode.NONE) Text(if (p.counting == Counts.VISITS) "See each other" else "Be in touch", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (p.everyday) Text(say("See every day", "Ses hver dag"), Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
+                else if (mode != GoalMode.NONE) Text(if (p.counting == Counts.VISITS) say("See each other", "I ses") else say("Be in touch", "Hold kontakten"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
-                if (p.everyday) Text("You see each other anyway, so nothing is counted or stored.", textAlign = TextAlign.Center,
+                if (p.everyday) Text(say("You see each other anyway, so nothing is counted or stored.", "I ses alligevel, så intet tælles eller gemmes."), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else if (mode == GoalMode.NONE) Text("No goal", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
+                else if (mode == GoalMode.NONE) Text(say("No goal", "Intet mål"), Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall)
                 else Text(every(days).replaceFirstChar(Char::uppercase), Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 if (!state.everydayViaGroup) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     for ((n, name) in rhythms)
                         FilterChip(!p.everyday && mode != GoalMode.NONE && days == n, { pickDays { n } }, { Text(name) })
-                    FilterChip(p.everyday, { act.everyday(!p.everyday) }, { Text("See every day") })
+                    FilterChip(p.everyday, { act.everyday(!p.everyday) }, { Text(say("See every day", "Ses hver dag")) })
                 }
-                if (isNew) Button(onClick = act.back, Modifier.padding(top = 24.dp)) { Text("Done") }
+                if (isNew) Button(onClick = act.back, Modifier.padding(top = 24.dp)) { Text(say("Done", "Færdig")) }
             }
             if (p.everyday && state.listed) {
-                SwitchLine("Remind me to make time", null, p.togetherDays > 0) { act.together(if (it) TOGETHER_DAYS else 0) }
-                if (p.togetherDays > 0) Line("Every") {
-                    Stepper(plural(p.togetherDays, "day"), "Fewer days", "More days",
+                SwitchLine(say("Remind me to make time", "Mind mig om at sætte tid af"), null, p.togetherDays > 0) { act.together(if (it) TOGETHER_DAYS else 0) }
+                if (p.togetherDays > 0) Line(say("Every", "Hver")) {
+                    Stepper(dayCount(p.togetherDays), say("Fewer days", "Færre dage"), say("More days", "Flere dage"),
                         if (p.togetherDays > 1) ({ act.together(p.togetherDays - 1) }) else null, if (p.togetherDays < MAX_GOAL_DAYS) ({ act.together(p.togetherDays + 1) }) else null)
                 }
             }
             // Also offered for a contact without a number: many keep a child there for the birthday.
-            if (p.through || !p.isGroup && !p.everyday && state.watched.phones.isEmpty()) Line("Reach them through",
-                state.via?.person?.name ?: if (p.through) NOBODY else "Someone else, if they have no phone", onClick = { reaching = true })
+            if (p.through || !p.isGroup && !p.everyday && state.watched.phones.isEmpty()) Line(say("Reach them through", "Kontakt gennem"),
+                state.via?.person?.name ?: if (p.through) nobody else say("Someone else, if they have no phone", "En anden, for en uden telefon"), onClick = { reaching = true })
             if (p.through && !p.isGroup) Line(p.name, state.birthdayText(p.id), onClick = { about = p.id })
             if (p.isGroup) {
                 for (m in state.members) Line(m.person.name, if (m.person.through) state.birthdayText(m.person.id) else null, onClick = if (m.person.through) ({ about = m.person.id }) else null) {
-                    IconButton(onClick = { if (state.members.size > 2) act.leave(m.person.id) else removing = true }) { Glyph(R.drawable.ic_close, "Take ${m.person.name} out") }
+                    IconButton(onClick = { if (state.members.size > 2) act.leave(m.person.id) else removing = true }) { Glyph(R.drawable.ic_close, say("Take ${m.person.name} out", "Tag ${m.person.name} ud")) }
                 }
-                Line("Add someone", onClick = { joining = true })
-                if (!p.everyday) SwitchLine("One of them is enough", if (p.oneForAll) "In touch with one is in touch with all" else "At least two of them have to be part of it", p.oneForAll) {
+                Line(say("Add someone", "Tilføj en mere"), onClick = { joining = true })
+                if (!p.everyday) SwitchLine(say("One of them is enough", "Én af dem er nok"), if (p.oneForAll) say("In touch with one is in touch with all", "Kontakt med én er kontakt med alle") else say("At least two of them have to be part of it", "Mindst to af dem skal være med"), p.oneForAll) {
                     goal { copy(oneForAll = it) }
                 }
-            } else if (state.groups.isEmpty()) Line("Together with", "A partner, family or friends you see together", onClick = { joining = true })
+            } else if (state.groups.isEmpty()) Line(say("Together with", "Sammen med"), say("A partner, family or friends you see together", "En partner, familie eller venner du ser sammen"), onClick = { joining = true })
             else {
-                for (g in state.groups) Line("Together with", g.label, onClick = { act.open(g.id) })
-                if (!state.listed && p.everyday && !state.everydayViaGroup) SwitchLine("See every day", "Nothing about ${p.name} is counted or stored", true) { act.everyday(it) }
-                SwitchLine("Also on their own", "A separate goal for ${p.name}", p.solo) { act.edit { copy(solo = it) } }
+                for (g in state.groups) Line(say("Together with", "Sammen med"), g.label, onClick = { act.open(g.id) })
+                if (!state.listed && p.everyday && !state.everydayViaGroup) SwitchLine(say("See every day", "Ses hver dag"), say("Nothing about ${p.name} is counted or stored", "Intet om ${p.name} tælles eller gemmes"), true) { act.everyday(it) }
+                SwitchLine(say("Also on their own", "Også alene"), say("A separate goal for ${p.name}", "Et særskilt mål for ${p.name}"), p.solo) { act.edit { copy(solo = it) } }
             }
-            if (!p.everyday && state.listed) SwitchLine("Stay close from afar", "Closer won't suggest meeting up", p.afar) { act.edit { copy(afar = it) } }
-            if (!p.isGroup && (!p.through || state.occasions.any { it.holiday == null })) SwitchLine("Birthday reminder", state.occasions.filter { it.holiday == null }.joinToString { "${it.label} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
-                .ifEmpty { "Add the date to ${p.name} in Contacts" }, p.remindDates) { act.edit { copy(remindDates = it) } }
+            if (!p.everyday && state.listed) SwitchLine(say("Stay close from afar", "Hold kontakten på afstand"), say("Closer won't suggest meeting up", "Closer foreslår ikke at I ses"), p.afar) { act.edit { copy(afar = it) } }
+            if (!p.isGroup && (!p.through || state.occasions.any { it.holiday == null })) SwitchLine(say("Birthday reminder", "Påmindelse om fødselsdag"), state.occasions.filter { it.holiday == null }.joinToString { "${it.shown} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
+                .ifEmpty { say("Add the date to ${p.name} in Contacts", "Tilføj datoen til ${p.name} i Kontakter") }, p.remindDates) { act.edit { copy(remindDates = it) } }
             if (isNew && usual.isNotEmpty()) Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text("Holidays", style = MaterialTheme.typography.bodyLarge)
+                Text(say("Holidays", "Højtider"), style = MaterialTheme.typography.bodyLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (h in usual + (p.greetedOn - usual.toSet())) (h in p.greetedOn).let { on -> FilterChip(on, { act.edit { greetOn(h, !on) } }, { Text(h.label) }) }
-                    AssistChip({ greeting = true }, { Text("More") })
+                    AssistChip({ greeting = true }, { Text(say("More", "Flere")) })
                 }
-            } else Line("Holidays", p.greetedOn.joinToString { it.label }.ifEmpty { "None" }, onClick = { greeting = true })
-            if (!more) TextButton(onClick = { more = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("More options") }
+            } else Line(say("Holidays", "Højtider"), p.greetedOn.joinToString { it.label }.ifEmpty { say("None", "Ingen") }, onClick = { greeting = true })
+            if (!more) TextButton(onClick = { more = true }, Modifier.align(Alignment.CenterHorizontally)) { Text(say("More options", "Flere muligheder")) }
             else {
-                if (!p.everyday && state.listed && mode != GoalMode.NONE) Line("Exactly") {
-                    Stepper(plural(days, "day"), "Fewer days", "More days",
+                if (!p.everyday && state.listed && mode != GoalMode.NONE) Line(say("Exactly", "Præcis")) {
+                    Stepper(dayCount(days), say("Fewer days", "Færre dage"), say("More days", "Flere dage"),
                         if (days > 1) ({ pickDays { it - 1 } }) else null, if (days < MAX_GOAL_DAYS) ({ pickDays { it + 1 } }) else null)
                 }
-                if (!p.everyday && state.listed) SwitchLine("Remind me to be in touch", null, mode != GoalMode.NONE) { goal { copy(goalMode = if (it) GoalMode.MAX else GoalMode.NONE) } }
-                if (!p.everyday && state.listed) Segments("What counts", listOfNotNull(Counts.ANY to "Anything", Counts.CALLS to "Calls", (Counts.VISITS to "Meeting up").takeIf { !p.afar }), p.counting) { goal { copy(counts = it) } }
-                if (!p.everyday && state.listed && p.counting == Counts.ANY && state.needed == 1 && !p.through) SwitchLine("Count messages I receive", null, p.countIncoming) { goal { copy(countIncoming = it) } }
-                if (!p.everyday && state.listed && mode != GoalMode.NONE && state.needed == 1) SwitchLine("Suggest a next step", if (p.through) "Something with just you and them, after a few visits" else "Now and then, such as a call when you mostly write", p.climb) { act.edit { copy(climb = it) } }
+                if (!p.everyday && state.listed) SwitchLine(say("Remind me to be in touch", "Mind mig om at holde kontakten"), null, mode != GoalMode.NONE) { goal { copy(goalMode = if (it) GoalMode.MAX else GoalMode.NONE) } }
+                if (!p.everyday && state.listed) Segments(say("What counts", "Hvad tæller"), listOfNotNull(Counts.ANY to say("Anything", "Alt"), Counts.CALLS to say("Calls", "Opkald"), (Counts.VISITS to say("Meeting up", "At ses")).takeIf { !p.afar }), p.counting) { goal { copy(counts = it) } }
+                if (!p.everyday && state.listed && p.counting == Counts.ANY && state.needed == 1 && !p.through) SwitchLine(say("Count messages I receive", "Tæl beskeder jeg får"), null, p.countIncoming) { goal { copy(countIncoming = it) } }
+                if (!p.everyday && state.listed && mode != GoalMode.NONE && state.needed == 1) SwitchLine(say("Suggest a next step", "Foreslå næste skridt"), if (p.through) say("Something with just you and them, after a few visits", "Noget med bare jer, efter nogle besøg") else say("Now and then, such as a call when you mostly write", "Af og til, for eksempel at ringe når I mest skriver"), p.climb) { act.edit { copy(climb = it) } }
                 for (i in state.watched.identities.filter { it.origin == Origin.USER && it.kind == IdentityKind.NAME })
-                    Line(i.value, i.channel.label) { IconButton(onClick = { act.unlink(i) }) { Glyph(R.drawable.ic_close, "Unlink ${i.value}") } }
-                if (p.isGroup) Line("Name", if (state.named) p.name else "Uses their names", onClick = { naming = true })
-                else if (!p.through) Line("Link a chat name", "If they go by another name in a chat app", onClick = { linking = true })
-                if (state.groups.isNotEmpty()) Line("Together with others too", onClick = { joining = true })
-                if (p.everyday && !state.everydayViaGroup) Line("Delete earlier history", onClick = { forgetting = true })
+                    Line(i.value, i.channel.label) { IconButton(onClick = { act.unlink(i) }) { Glyph(R.drawable.ic_close, say("Unlink ${i.value}", "Fjern tilknytningen til ${i.value}")) } }
+                if (p.isGroup) Line(say("Name", "Navn"), if (state.named) p.name else say("Uses their names", "Bruger deres navne"), onClick = { naming = true })
+                else if (!p.through) Line(say("Link a chat name", "Tilknyt et chatnavn"), say("If they go by another name in a chat app", "Hvis navnet er et andet i en chatapp"), onClick = { linking = true })
+                if (state.groups.isNotEmpty()) Line(say("Together with others too", "Også sammen med andre"), onClick = { joining = true })
+                if (p.everyday && !state.everydayViaGroup) Line(say("Delete earlier history", "Slet tidligere historik"), onClick = { forgetting = true })
             }
             // Not the first thing to offer about someone just added.
-            if (!isNew) Line(if (p.isGroup) "Show them separately" else "Remove ${p.name}", onClick = { removing = true })
+            if (!isNew) Line(if (p.isGroup) say("Show them separately", "Vis dem hver for sig") else say("Remove ${p.name}", "Fjern ${p.name}"), onClick = { removing = true })
         }
     }
 
     if (greeting) HolidaysDialog(p, state.status.today, region, act.edit) { greeting = false }
     if (reaching) AlertDialog(
         onDismissRequest = { reaching = false },
-        title = { Text("Who do you reach them through?") },
+        title = { Text(say("Who do you reach them through?", "Hvem går kontakten gennem?")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Choice(NOBODY, p.via == 0L) { reaching = false; act.via(0) }
+                Choice(nobody, p.via == 0L) { reaching = false; act.via(0) }
                 for (o in others.filter { !it.person.through }) Choice(o.person.name, o.person.id == p.via) { reaching = false; act.via(o.person.id) }
             }
         },
-        confirmButton = { TextButton(onClick = { reaching = false; act.viaNew() }) { Text("Someone else") } },
-        dismissButton = { TextButton(onClick = { reaching = false }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { reaching = false; act.viaNew() }) { Text(say("Someone else", "En anden")) } },
+        dismissButton = { TextButton(onClick = { reaching = false }) { Text(say("Cancel", "Annuller")) } },
     )
     (state.members + state).firstOrNull { it.person.id == about }?.let { s ->
         val born = state.birthday(s.person.id)
-        if (dating) DayDialog("${s.person.name}'s birthday", born ?: MonthDay.from(state.status.today), onDismiss = { about = null; dating = false }) { about = null; dating = false; act.birthday(s.person, it) }
+        if (dating) DayDialog(say("${s.person.name}'s birthday", "Fødselsdag for ${s.person.name}"), born ?: MonthDay.from(state.status.today), onDismiss = { about = null; dating = false }) { about = null; dating = false; act.birthday(s.person, it) }
         else AboutDialog(s.person, state.birthdayText(s.person.id), onBirthday = { dating = true }, onContact = { about = null; act.contact(s.person) }, onPhone = { about = null; act.phoneNow(s.person) }, onClose = { about = null })
     }
     if (joining) AlertDialog(
         onDismissRequest = { joining = false },
-        title = { Text("Who comes with ${p.name}?") },
+        title = { Text(say("Who comes with ${p.name}?", "Hvem hører sammen med ${p.name}?")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (o in others) Text(o.person.name, Modifier.fillMaxWidth().clickable { joining = false; act.join(o.person.id) }.padding(vertical = 14.dp),
                     style = MaterialTheme.typography.bodyLarge)
             }
         },
-        confirmButton = { TextButton(onClick = { joining = false; act.joinNew() }) { Text("Someone else") } },
-        dismissButton = { TextButton(onClick = { joining = false }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { joining = false; act.joinNew() }) { Text(say("Someone else", "En anden")) } },
+        dismissButton = { TextButton(onClick = { joining = false }) { Text(say("Cancel", "Annuller")) } },
     )
     if (naming) {
         var name by rememberSaveable { mutableStateOf(if (state.named) p.name else "") }
         AlertDialog(
             onDismissRequest = { naming = false },
-            title = { Text("What do you call them?") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Their names") }) },
-            confirmButton = { TextButton(onClick = { naming = false; act.edit { copy(name = name.trim()) } }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } },
+            title = { Text(say("What do you call them?", "Hvad kalder du dem?")) },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(say("Their names", "Deres navne")) }) },
+            confirmButton = { TextButton(onClick = { naming = false; act.edit { copy(name = name.trim()) } }) { Text(say("Save", "Gem")) } },
+            dismissButton = { TextButton(onClick = { naming = false }) { Text(say("Cancel", "Annuller")) } },
         )
     }
     if (linking) AlertDialog(
         onDismissRequest = { linking = false },
-        title = { Text("Which one is ${p.name}?") },
+        title = { Text(say("Which one is ${p.name}?", "Hvem af dem er ${p.name}?")) },
         text = {
-            if (senders.isEmpty()) Text("No names to choose from yet. They appear here when someone writes to you in a chat app.")
+            if (senders.isEmpty()) Text(say("No names to choose from yet. They appear here when someone writes to you in a chat app.", "Der er ingen navne at vælge imellem endnu. De dukker op her når nogen skriver til dig i en chatapp."))
             else Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (s in senders.sortedByDescending { nameLikeness(it.name, p.name) }) Column(
                     Modifier.fillMaxWidth().clickable { linking = false; act.link(s) }.padding(vertical = 10.dp)) {
@@ -235,27 +237,27 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { linking = false }) { Text("Close") } },
+        confirmButton = { TextButton(onClick = { linking = false }) { Text(say("Close", "Luk")) } },
     )
     if (forgetting) AlertDialog(
         onDismissRequest = { forgetting = false },
-        title = { Text("Delete earlier history?") },
-        text = { Text("For now it is only hidden. Calls and texts still in the phone's own log come back if you set a goal again.") },
-        confirmButton = { TextButton(onClick = { forgetting = false; act.deleteHistory() }) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = { forgetting = false }) { Text("Cancel") } },
+        title = { Text(say("Delete earlier history?", "Slet tidligere historik?")) },
+        text = { Text(say("For now it is only hidden. Calls and texts still in the phone's own log come back if you set a goal again.", "Lige nu er den bare skjult. Opkald og sms’er der stadig er på telefonen, kommer igen hvis du sætter et mål.")) },
+        confirmButton = { TextButton(onClick = { forgetting = false; act.deleteHistory() }) { Text(say("Delete", "Slet")) } },
+        dismissButton = { TextButton(onClick = { forgetting = false }) { Text(say("Cancel", "Annuller")) } },
     )
     if (removing) AlertDialog(
         onDismissRequest = { removing = false },
-        title = { Text(if (p.isGroup) "Show them separately?" else "Remove ${p.name}?") },
-        text = { Text(if (p.isGroup) "Everyone stays, each with their own goal and history." else "Deletes the goal and history here. The contact on your phone stays.") },
-        confirmButton = { TextButton(onClick = act.remove) { Text(if (p.isGroup) "Show separately" else "Remove") } },
-        dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
+        title = { Text(if (p.isGroup) say("Show them separately?", "Vis dem hver for sig?") else say("Remove ${p.name}?", "Fjern ${p.name}?")) },
+        text = { Text(if (p.isGroup) say("Everyone stays, each with their own goal and history.", "Alle bliver, hver med eget mål og egen historik.") else say("Deletes the goal and history here. The contact on your phone stays.", "Sletter mål og historik her. Kontakten på telefonen bliver.")) },
+        confirmButton = { TextButton(onClick = act.remove) { Text(if (p.isGroup) say("Show separately", "Vis hver for sig") else say("Remove", "Fjern")) } },
+        dismissButton = { TextButton(onClick = { removing = false }) { Text(say("Cancel", "Annuller")) } },
     )
 }
 
 /** Of a group, its own state knows the dates of everyone in it. */
 private fun PersonState.birthday(of: Long) = occasions.firstOrNull { it.label == BIRTHDAY && it.person.id == of }?.day
-private fun PersonState.birthdayText(of: Long) = birthday(of)?.let { "Birthday ${it.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}" } ?: "Add a birthday"
+private fun PersonState.birthdayText(of: Long) = birthday(of)?.let { say("Birthday", "Fødselsdag") + " ${dayAndMonth(it)}" } ?: say("Add a birthday", "Tilføj fødselsdag")
 
 @Composable
 internal fun Choice(name: String, on: Boolean, onPick: () -> Unit) = Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onPick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -271,26 +273,26 @@ private fun AboutDialog(p: Person, birthday: String, onBirthday: () -> Unit, onC
     text = {
         Column {
             FilledTonalButton(onBirthday, Modifier.fillMaxWidth()) { Text(birthday) }
-            FilledTonalButton(onContact, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Open contact") }
+            FilledTonalButton(onContact, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(say("Open contact", "Åbn kontakt")) }
             FilledTonalButton(onPhone, Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${p.name.substringBefore(' ')} has a phone now")
-                    Text("Add the number to the contact", style = MaterialTheme.typography.bodySmall)
+                    Text(p.name.substringBefore(' ').let { say("$it has a phone now", "$it har fået telefon") })
+                    Text(say("Add the number to the contact", "Tilføj nummeret til kontakten"), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     },
-    confirmButton = { TextButton(onClose) { Text("Cancel") } },
+    confirmButton = { TextButton(onClose) { Text(say("Cancel", "Annuller")) } },
 )
 
 /** On which holidays to greet someone. Every tap is saved; the dates show at once if the phone's country is not the right one. */
 @Composable
 internal fun HolidaysDialog(p: Person, today: LocalDate, region: String, onEdit: (Person.() -> Person) -> Unit, onClose: () -> Unit) = AlertDialog(
     onDismissRequest = onClose,
-    title = { Text("Holidays") },
+    title = { Text(say("Holidays", "Højtider")) },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Get an invitation to say hello to ${p.name} on the day.", Modifier.padding(bottom = 8.dp))
+            Text(say("Get an invitation to say hello to ${p.name} on the day.", "Få en invitation til at sige hej til ${p.name} på dagen."), Modifier.padding(bottom = 8.dp))
             for (h in p.holidayChoices().sortedBy { it.next(today, region) }) {
                 val on = h in p.greetedOn
                 Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { onEdit { greetOn(h, it) } }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -301,7 +303,7 @@ internal fun HolidaysDialog(p: Person, today: LocalDate, region: String, onEdit:
             }
         }
     },
-    confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+    confirmButton = { TextButton(onClick = onClose) { Text(say("Done", "Færdig")) } },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

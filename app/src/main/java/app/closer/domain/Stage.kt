@@ -145,11 +145,11 @@ fun card(stage: Stage, states: List<PersonState>): Card {
 
 /** A short line under a face, only when there is something to know. No days: the ring says enough. */
 fun PersonState.note(): String? = near.let { near ->
-    if (person.paused) "Paused"
+    if (person.paused) say("Paused", "På pause")
     else if (toConfirm != null && near?.date != status.today) person.askedAbout()
-    else if (near != null) "${if (person.isGroup && near.person.id != person.id) near.title(near.person.name.substringBefore(' ')) else near.label}${if (near.date == status.today) "" else " · ${near.on(status.today)}"}"
-    else if (planned != null && status.isDue) "Planned: ${shortDate(planned!!.date, status.today)}"
-    else if (waiting) "They wrote last" else null
+    else if (near != null) "${if (person.isGroup && near.person.id != person.id) near.title(near.person.name.substringBefore(' ')) else near.shown}${if (near.date == status.today) "" else " · ${near.on(status.today)}"}"
+    else if (planned != null && status.isDue) say("Planned", "Planlagt") + ": ${shortDate(planned!!.date, status.today)}"
+    else if (waiting) wroteLast() else null
 }
 
 /** A prompt only when a hello fits. An open ring never grows more urgent. */
@@ -170,15 +170,17 @@ fun PersonState.ring(): Ring {
 
 /** The name and any note are already spoken separately. */
 fun PersonState.ringDescription(): String? = when (ring()) {
-    Ring.OPEN -> "Time to ${person.nudge().replaceFirstChar(Char::lowercase)}"
-    Ring.CLOSED -> if (person.everyday) "See every day" else "In touch"
+    Ring.OPEN -> say("Time to ${person.nudge().replaceFirstChar(Char::lowercase)}", "Tid til at " + when (person.counting) {
+        Counts.ANY -> "sige hej"; Counts.CALLS -> "ringe og få en snak"; Counts.VISITS -> if (person.through) "planlægge noget" else "aftale at ses"
+    })
+    Ring.CLOSED -> if (person.everyday) say("See every day", "Ses hver dag") else say("In touch", "I kontakt")
     Ring.NEUTRAL -> when {
         person.paused -> null
-        status.due == null -> "No regular reminders"
-        !status.isDue -> "No reminder due"
+        status.due == null -> say("No regular reminders", "Ingen faste påmindelser")
+        !status.isDue -> say("No reminder due", "Ingen påmindelse nu")
         planned != null || toConfirm != null -> null
         !listed -> null
-        else -> "Reminder set aside"
+        else -> say("Reminder set aside", "Påmindelse udskudt")
     }
 }
 

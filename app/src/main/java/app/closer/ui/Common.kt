@@ -43,6 +43,7 @@ import app.closer.R
 import app.closer.domain.PersonState
 import app.closer.domain.Ring
 import app.closer.domain.ring
+import app.closer.domain.say
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -117,7 +118,7 @@ private fun rememberPhoto(uri: String?, px: Int) = LocalContext.current.contentR
 fun Glyph(id: Int, description: String?, modifier: Modifier = Modifier) = Icon(painterResource(id), description, modifier)
 
 @Composable
-fun BackButton(onBack: () -> Unit) = IconButton(onClick = onBack) { Glyph(R.drawable.ic_back, "Back") }
+fun BackButton(onBack: () -> Unit) = IconButton(onClick = onBack) { Glyph(R.drawable.ic_back, say("Back", "Tilbage")) }
 
 /** The one kind of list row used outside the home screen. */
 @Composable

@@ -3,7 +3,6 @@ package app.closer.domain
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit.DAYS
-import java.util.Locale
 import kotlin.math.abs
 
 /** Within this many days the name of a day can only mean one. */
@@ -35,9 +34,9 @@ fun quietLine(people: List<PersonState>): String? {
 }
 
 private fun Event.did(through: Boolean) = when (kind) {
-    Kind.DO -> if (through) "You did something with" else "You did something for"
-    Kind.MEET -> "You saw"
-    else -> "You talked with"
+    Kind.DO -> if (through) say("You did something with", "Du lavede noget med") else say("You did something for", "Du gjorde noget for")
+    Kind.MEET -> say("You saw", "Du så")
+    else -> say("You talked with", "Du talte med")
 }
 
 /** Everyone who was part of it, each once: not also as someone in a group that is named already. */
@@ -49,10 +48,10 @@ private fun together(people: List<PersonState>, e: Event): String {
     return named.singleOrNull()?.let { it.who(listOf(e)) } ?: joinPeople(named)
 }
 
-/** The sentence is in English, so the day is too, whatever the phone speaks. */
+/** In the language of the sentence, whatever the phone speaks. Danish tells the Sunday that was from the one to come. */
 private fun dayName(date: LocalDate, today: LocalDate) = when (date) {
-    today -> "today"
-    today.minusDays(1) -> "yesterday"
-    today.plusDays(1) -> "tomorrow"
-    else -> "on ${date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}"
+    today -> say("today", "i dag")
+    today.minusDays(1) -> say("yesterday", "i går")
+    today.plusDays(1) -> say("tomorrow", "i morgen")
+    else -> date.dayOfWeek.getDisplayName(TextStyle.FULL, wordLocale).let { say("on $it", if (date < today) "i ${it}s" else "på $it") }
 }

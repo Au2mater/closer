@@ -26,6 +26,7 @@ import app.closer.domain.CalendarChoice
 import app.closer.domain.Entry
 import app.closer.domain.Kind
 import app.closer.domain.PersonState
+import app.closer.domain.say
 import app.closer.domain.shortDate
 import java.time.LocalDate
 
@@ -46,26 +47,26 @@ fun CalendarContent(
         else entries.filter { it.end > now }.sortedBy { it.begin }.distinctBy { it.series }
     }
     val chosen = if (past) state.events.map { it.sourceKey }.toSet() else state.plans.map { it.entry.key }.toSet()
-    Scaffold(topBar = { TopAppBar(title = { Text(if (past) (if (state.person.apart) "When were you in touch?" else "When did you meet?") else "Plan") }, navigationIcon = { BackButton(onBack) },
-        actions = { if (allowed) TextButton(onClick = onCalendars) { Text("Calendars") } }) }) { inner ->
+    Scaffold(topBar = { TopAppBar(title = { Text(if (past) (if (state.person.apart) say("When were you in touch?", "Hvornår var I i kontakt?") else say("When did you meet?", "Hvornår så I hinanden?")) else say("Plan", "Planlæg")) }, navigationIcon = { BackButton(onBack) },
+        actions = { if (allowed) TextButton(onClick = onCalendars) { Text(say("Calendars", "Kalendere")) } }) }) { inner ->
         LazyColumn(Modifier.padding(inner).consumeWindowInsets(inner).imePadding()) {
-            if (!past) item { Line("New event", "Opens your calendar", onClick = onNew) { Glyph(R.drawable.ic_add, null) } }
-            if (!allowed) item { Line("Allow access to your calendar", "To choose an event, and to remember whom a new one is with", onClick = onAllow) }
+            if (!past) item { Line(say("New event", "Ny begivenhed"), say("Opens your calendar", "Åbner din kalender"), onClick = onNew) { Glyph(R.drawable.ic_add, null) } }
+            if (!allowed) item { Line(say("Allow access to your calendar", "Giv adgang til din kalender"), say("To choose an event, and to remember whom a new one is with", "For at vælge en begivenhed og huske hvem en ny er med"), onClick = onAllow) }
             else if (entries == null) Unit
-            else if (all.isEmpty()) item { Line(if (past && since != null) "Nothing in your calendar since you started seeing each other every day" else if (past) "Nothing in your calendar from the past year" else "Nothing coming up in your calendar") }
+            else if (all.isEmpty()) item { Line(if (past && since != null) say("Nothing in your calendar since you started seeing each other every day", "Intet i din kalender siden I begyndte at ses hver dag") else if (past) say("Nothing in your calendar from the past year", "Intet i din kalender fra det seneste år") else say("Nothing coming up in your calendar", "Intet på vej i din kalender")) }
             else item {
-                OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), singleLine = true, placeholder = { Text("Search") })
+                OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), singleLine = true, placeholder = { Text(say("Search", "Søg")) })
             }
             items(all.filter { it.title.contains(search.trim(), ignoreCase = true) }, key = { it.key }) { e ->
                 val on = e.key in chosen
-                Line(e.title.ifBlank { "No title" }, shortDate(e.date(state.zone), today), onClick = if (on && past) null else ({
+                Line(e.title.ifBlank { say("No title", "Uden titel") }, shortDate(e.date(state.zone), today), onClick = if (on && past) null else ({
                     if (on) onUnpick(e) else if (past && (state.members.isNotEmpty() || state.person.apart)) picked = e else onPick(e, listOf(state.person.id), Kind.MEET)
-                })) { if (on) Glyph(R.drawable.ic_check, "Chosen") }
+                })) { if (on) Glyph(R.drawable.ic_check, say("Chosen", "Valgt")) }
             }
         }
     }
     picked?.let { e ->
-        LogDialog(today, listOfNotNull((Kind.CALL to "We talked").takeIf { state.person.apart }, Kind.MEET to "We met"), state.members.map { it.person }, state.needed, null, e, null, onDismiss = { picked = null }) { kind, _, who -> picked = null; onPick(e, who.ifEmpty { listOf(state.person.id) }, kind) }
+        LogDialog(today, listOfNotNull((Kind.CALL to say("We talked", "Vi talte sammen")).takeIf { state.person.apart }, Kind.MEET to say("We met", "Vi sås")), state.members.map { it.person }, state.needed, null, e, null, onDismiss = { picked = null }) { kind, _, who -> picked = null; onPick(e, who.ifEmpty { listOf(state.person.id) }, kind) }
     }
 }
 
@@ -73,14 +74,14 @@ fun CalendarContent(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarsContent(calendars: List<CalendarChoice>?, onUse: (Long, Boolean) -> Unit, onBack: () -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Calendars") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
+    Scaffold(topBar = { TopAppBar(title = { Text(say("Calendars", "Kalendere")) }, navigationIcon = { BackButton(onBack) }) }) { inner ->
         LazyColumn(Modifier.padding(inner)) {
             items(calendars.orEmpty(), key = { it.id }) { c ->
-                val sub = listOfNotNull(c.account.takeIf { it != c.name && it.isNotBlank() }, "View only".takeIf { !c.own }, "Not synced to this phone".takeIf { !c.own && !c.synced })
+                val sub = listOfNotNull(c.account.takeIf { it != c.name && it.isNotBlank() }, say("View only", "Kun visning").takeIf { !c.own }, say("Not synced to this phone", "Ikke synkroniseret til telefonen").takeIf { !c.own && !c.synced })
                 SwitchLine(c.name, sub.joinToString(" · ").ifEmpty { null }, c.on) { onUse(c.id, it) }
             }
             if (calendars != null) item {
-                Text("Is one missing? Closer can only show calendars that are on this phone, so turn it on in your calendar app first.", Modifier.padding(24.dp),
+                Text(say("Is one missing? Closer can only show calendars that are on this phone, so turn it on in your calendar app first.", "Mangler der en? Closer kan kun vise kalendere der er på telefonen, så slå den først til i din kalenderapp."), Modifier.padding(24.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

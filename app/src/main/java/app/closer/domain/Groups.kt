@@ -60,7 +60,7 @@ data class PersonState(
 }
 
 /** Whether someone reached through others was with the one in between that time. */
-fun PersonState.withVia(events: List<Event>) = via?.takeIf { v -> v.events.any { a -> events.any { it.moment == a.moment } } }?.person?.name?.let { "With ${it.substringBefore(' ')}" }
+fun PersonState.withVia(events: List<Event>) = via?.takeIf { v -> v.events.any { a -> events.any { it.moment == a.moment } } }?.person?.name?.let { say("With", "Med") + " ${it.substringBefore(' ')}" }
 
 /**
  * Who may have been there as well: for a child the parent, and for a parent the children. Offered, never assumed.
@@ -79,7 +79,7 @@ fun joinNames(names: List<String>, short: List<String> = names.map { it.substrin
     fun join(n: List<String>) = when {
         n.size < 2 -> n.firstOrNull().orEmpty()
         n.size < 4 -> n.dropLast(1).joinToString(", ") + " & " + n.last()
-        else -> "${n[0]}, ${n[1]} & ${n.size - 2} more"
+        else -> "${n[0]}, ${n[1]} & ${n.size - 2} ${say("more", "andre")}"
     }
     return join(names).takeIf { it.length <= 24 } ?: join(short)
 }

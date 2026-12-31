@@ -24,6 +24,7 @@ import app.closer.domain.Holiday
 import app.closer.domain.Kind
 import app.closer.domain.joinPeople
 import app.closer.domain.key
+import app.closer.domain.say
 import app.closer.domain.toGreet
 import app.closer.domain.MAX_REMINDERS
 import app.closer.domain.REPEAT_REMINDER_DAYS
@@ -190,9 +191,9 @@ class Reminders(private val context: Context) {
     /** A holiday with several people to greet. It opens the home screen, which goes through them one by one. */
     private fun show(holiday: Holiday, people: List<PersonState>, zone: ZoneId): Boolean {
         if (!ready()) return false
-        return post(holiday.key, EVERYONE.toLong(), builder("It's ${holiday.label}", EVERYONE.toLong()).setContentText(names(people)).setOnlyAlertOnce(true).untilMidnight(people.first().status.today, zone))
+        return post(holiday.key, EVERYONE.toLong(), builder(say("It's", "Det er") + " ${holiday.inside}", EVERYONE.toLong()).setContentText(names(people)).setOnlyAlertOnce(true).untilMidnight(people.first().status.today, zone))
     }
-    private fun names(people: List<PersonState>) = "Say hello to ${joinPeople(people)}"
+    private fun names(people: List<PersonState>) = say("Say hello to", "Sig hej til") + " ${joinPeople(people)}"
 
     private fun NotificationCompat.Builder.untilMidnight(day: LocalDate, zone: ZoneId) =
         setTimeoutAfter((day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - context.app.clock.millis()).coerceAtLeast(1))
@@ -200,7 +201,7 @@ class Reminders(private val context: Context) {
     private fun ready(): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && !context.has(POST_NOTIFICATIONS) || !manager.areNotificationsEnabled()) return false
         context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
+            .createNotificationChannel(NotificationChannel("reminders", say("Reminders", "Påmindelser"), NotificationManager.IMPORTANCE_DEFAULT))
         return true
     }
 
@@ -216,7 +217,7 @@ class Reminders(private val context: Context) {
             if (asked != null) putExtra(EXTRA_KEY, asked.entry.key).putExtra(EXTRA_TIME, asked.entry.metAt(state.zone)).putExtra(EXTRA_SERIES, asked.entry.series).putExtra(EXTRA_BEGIN, asked.entry.begin).putExtra(EXTRA_WITH, asked.with.map { it.id }.toLongArray())
         }, IMMUTABLE)
 
-        val text = listOfNotNull(asked?.let { "It was planned for ${shortDate(it.date, s.today).replaceFirstChar(Char::lowercase)}." }, "Last reminder for now.".takeIf { last }).joinToString(" ")
+        val text = listOfNotNull(asked?.let { shortDate(it.date, s.today).replaceFirstChar(Char::lowercase).let { day -> say("It was planned for $day.", "Det var planlagt til $day.") } }, say("Last reminder for now.", "Sidste påmindelse for nu.").takeIf { last }).joinToString(" ")
         val b = builder(if (asked != null) p.askedAbout(p.name) else p.reminderTitle(), p.id).setContentText(text)
         val chat = state.chat.takeIf { !p.everyday && asked == null && (state.writeFirst || ask) && it.possible(context) }
         val phone = state.reach.phone.takeIf { !ask || chat == null }
@@ -225,12 +226,12 @@ class Reminders(private val context: Context) {
         if (asked != null) {
             // If others seem to have been there too, the page shows who before anything is noted.
             if (asked.with.map { it.id }.toSet() == state.own) {
-                if (p.apart) b.addAction(0, "We talked", action(TALKED))
-                b.addAction(0, "We met", action(MET))
+                if (p.apart) b.addAction(0, say("We talked", "Vi talte sammen"), action(TALKED))
+                b.addAction(0, say("We met", "Vi sås"), action(MET))
             }
         // There is room for three, and opening the reminder offers the rest.
-        } else if (!last || chat == null || phone == null) b.addAction(0, if (p.everyday) "We did" else if (p.counting == Counts.VISITS) "We met" else "Been in touch", action(DONE))
-        if (last) b.addAction(0, "Less often", action(RELAX)) else if (chat == null || phone == null) b.addAction(0, "In $REPEAT_REMINDER_DAYS days", action(SNOOZE))
+        } else if (!last || chat == null || phone == null) b.addAction(0, if (p.everyday) say("We did", "Det har vi") else if (p.counting == Counts.VISITS) say("We met", "Vi sås") else say("Been in touch", "Vi har haft kontakt"), action(DONE))
+        if (last) b.addAction(0, say("Less often", "Sjældnere"), action(RELAX)) else if (chat == null || phone == null) b.addAction(0, say("In $REPEAT_REMINDER_DAYS days", "Om $REPEAT_REMINDER_DAYS dage"), action(SNOOZE))
         return post(null, p.id, b)
     }
 }

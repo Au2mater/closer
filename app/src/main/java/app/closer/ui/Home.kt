@@ -104,12 +104,15 @@ import app.closer.domain.callLabel
 import app.closer.domain.chatLabel
 import app.closer.domain.aside
 import app.closer.domain.Occasion
+import app.closer.domain.dayCount
 import app.closer.domain.longAgo
 import app.closer.domain.near
 import app.closer.domain.note
-import app.closer.domain.plural
+import app.closer.domain.onDay
 import app.closer.domain.quietLine
-import app.closer.domain.reminderTitle
+import app.closer.domain.invitation
+import app.closer.domain.wroteLast
+import app.closer.domain.say
 import app.closer.domain.shortDate
 import app.closer.domain.sky
 import app.closer.domain.spoken
@@ -145,13 +148,13 @@ fun HomeContent(
         contentWindowInsets = WindowInsets.safeDrawing,
         floatingActionButton = {
             if (!people.isNullOrEmpty()) FloatingActionButton(onClick = onAdd, shape = CircleShape,
-                elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)) { Glyph(R.drawable.ic_add, "Add person") }
+                elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)) { Glyph(R.drawable.ic_add, say("Add person", "Tilføj person")) }
         },
     ) { inner ->
         when {
             people == null -> Unit
             people.isEmpty() -> Column {
-                TopAppBar(title = {}, actions = { IconButton(onClick = onSettings) { Glyph(R.drawable.ic_tune, "Settings") } })
+                TopAppBar(title = {}, actions = { IconButton(onClick = onSettings) { Glyph(R.drawable.ic_tune, say("Settings", "Indstillinger")) } })
                 Empty(ready, canAdd, onAdd, onSetup, Modifier.padding(bottom = inner.calculateBottomPadding()))
             }
             // Nobody moves under the finger once they are shown, so all of it waits for who is invited.
@@ -185,7 +188,7 @@ fun HomeContent(
                         items(rows(others, columns)) { row ->
                             Row(Modifier.fillMaxWidth(), Arrangement.Center) { row.forEach { key(it.person.id) { Small(it, face, Modifier.width(cell), onOpen) } } }
                         }
-                        if (!ready) item { Quiet("Finish setup", onSetup) }
+                        if (!ready) item { Quiet(say("Finish setup", "Gør opsætningen færdig"), onSetup) }
                     }
                 }
                 // Faces do not run into the clock.
@@ -287,7 +290,7 @@ private fun Field(card: Card, line: String?, full: Float, today: LocalDate, top:
                         val holiday = card.occasion.holiday != null
                         // Of a child, Closer cannot see it either.
                         val unseen = holiday || card.occasion.person.through
-                        Someone(centre, card.state, card.occasion.headline() + if (holiday) "?" else "", null, onOpen) {
+                        Someone(centre, card.state, card.occasion.invitation(), null, onOpen) {
                             // For a group, whoever has the birthday.
                             Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act, onOpen, greeting = card.occasion.person.id.takeIf { unseen })
                         }
@@ -296,22 +299,22 @@ private fun Field(card: Card, line: String?, full: Float, today: LocalDate, top:
                     }
                     is Card.Confirm -> {
                         val s = card.state
-                        val day = shortDate(card.plan.date, s.status.today)
-                        Someone(centre, s, s.person.askedAbout(s.person.name), if (day == "Today" || day == "Yesterday") day else "On $day", onOpen) {
+                        val day = onDay(card.plan.date, s.status.today).replaceFirstChar(Char::uppercase)
+                        Someone(centre, s, s.person.askedAbout(s.person.name), day, onOpen) {
                             // If others seem to have been there too, the page asks who.
                             if (card.plan.with.map { it.id }.toSet() == s.own) {
                                 val met = { act.answer(card.plan, s.person.id, s.own.toList(), Kind.MEET) }
-                                if (s.person.apart) { Strong("We talked") { act.answer(card.plan, s.person.id, s.own.toList(), Kind.CALL) }; Soft("We met", met) }
-                                else Strong("We met", met)
+                                if (s.person.apart) { Strong(say("We talked", "Vi talte sammen")) { act.answer(card.plan, s.person.id, s.own.toList(), Kind.CALL) }; Soft(say("We met", "Vi sås"), met) }
+                                else Strong(say("We met", "Vi sås"), met)
                             }
-                            else Strong("Who was there?") { onOpen(s.person.id) }
-                            Soft("No") { act.answer(card.plan, s.person.id, null, Kind.MEET) }
+                            else Strong(say("Who was there?", "Hvem var med?")) { onOpen(s.person.id) }
+                            Soft(say("No", "Nej")) { act.answer(card.plan, s.person.id, null, Kind.MEET) }
                         }
                     }
                     is Card.Invite -> {
                         // A goal of calls or visits already says what to do, and so does a message that waits for a reply.
                         val step = card.state.step().takeIf { card.state.person.counting == Counts.ANY && !card.state.waiting }
-                        Someone(centre, card.state, card.state.person.reminderTitle() + "?", if (card.state.waiting) "They wrote last" else step?.aside(), onOpen) { Hello(card.state, act, onOpen, plan = step?.kind == Kind.MEET) }
+                        Someone(centre, card.state, card.state.person.invitation(), if (card.state.waiting) card.state.wroteLast() else step?.aside(), onOpen) { Hello(card.state, act, onOpen, plan = step?.kind == Kind.MEET) }
                         NotToday(ink) { declined = true; act.notToday(card.state.person.id) }
                     }
                     Card.Quiet -> {
@@ -320,7 +323,7 @@ private fun Field(card: Card, line: String?, full: Float, today: LocalDate, top:
                             if (declined) liveRegion = LiveRegionMode.Polite
                         }
                         // The sky says enough, except to whoever cannot see it.
-                        if (line == null) Spacer(said.fillMaxWidth().height(112.dp).semantics { contentDescription = "All quiet today" })
+                        if (line == null) Spacer(said.fillMaxWidth().height(112.dp).semantics { contentDescription = say("All quiet today", "Alt er roligt i dag") })
                         else Text(
                             line,
                             Modifier.padding(top = 64.dp, bottom = 36.dp).then(centre).then(said),
@@ -330,14 +333,14 @@ private fun Field(card: Card, line: String?, full: Float, today: LocalDate, top:
                     }
                 }
             }
-            IconButton(onClick = onSettings, Modifier.align(Alignment.TopEnd).padding(8.dp).onGloballyPositioned { at -> field?.takeIf { it.isAttached }?.let { corner = it.localBoundingBoxOf(at) } }) { Glyph(R.drawable.ic_tune, "Settings") }
+            IconButton(onClick = onSettings, Modifier.align(Alignment.TopEnd).padding(8.dp).onGloballyPositioned { at -> field?.takeIf { it.isAttached }?.let { corner = it.localBoundingBoxOf(at) } }) { Glyph(R.drawable.ic_tune, say("Settings", "Indstillinger")) }
         }
     }
 }
 
 @Composable
 private fun NotToday(ink: androidx.compose.ui.graphics.Color, onClick: () -> Unit) =
-    TextButton(onClick, Modifier.padding(bottom = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = ink)) { Text("Not today") }
+    TextButton(onClick, Modifier.padding(bottom = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = ink)) { Text(say("Not today", "Ikke i dag")) }
 
 private val FIELD_GAP = 16.dp
 
@@ -352,7 +355,7 @@ private fun Above() = Spacer(Modifier.height(if (low()) 12.dp else 40.dp))
 @Composable
 private fun Someone(centre: Modifier, state: PersonState, title: String, sub: String?, onOpen: (Long) -> Unit, buttons: @Composable FlowRowScope.() -> Unit) {
     Above()
-    RingAvatar(state, faceSize(), centre.clip(CircleShape).clickable(onClickLabel = "Open", role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = state.spoken() }, onField = true)
+    RingAvatar(state, faceSize(), centre.clip(CircleShape).clickable(onClickLabel = say("Open", "Åbn"), role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = state.spoken() }, onField = true)
     Text(title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center)
     if (sub != null) Text(sub, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
     FlowRow(Modifier.padding(top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), content = buttons)
@@ -370,12 +373,12 @@ private fun Hello(state: PersonState, act: HomeActions, onOpen: (Long) -> Unit, 
     val ask = visit && state.person.through && chat != null
     val ways = listOfNotNull(
         chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { writeFirst },
-        ("Plan" to { act.plan(state.person.id) }).takeIf { visit },
+        (say("Plan", "Planlæg") to { act.plan(state.person.id) }).takeIf { visit },
         // What was suggested comes right after writing, instead of a third choice.
         phone?.let { state.callLabel() to { act.call(it, opened) } }.takeIf { !ask && (!plan || chat == null) },
         chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { !writeFirst && (!visit || ask) },
-        ("Plan" to { act.plan(state.person.id) }).takeIf { plan && !visit },
-    ).ifEmpty { listOf(if (state.person.apart || greeting != null) "Been in touch" to { onOpen(state.person.id) } else "Plan" to { act.plan(state.person.id) }) }
+        (say("Plan", "Planlæg") to { act.plan(state.person.id) }).takeIf { plan && !visit },
+    ).ifEmpty { listOf(if (state.person.apart || greeting != null) say("Been in touch", "Vi har haft kontakt") to { onOpen(state.person.id) } else say("Plan", "Planlæg") to { act.plan(state.person.id) }) }
     ways.forEachIndexed { i, (label, go) -> if (i == 0) Strong(label, go) else Soft(label, go) }
 }
 
@@ -418,15 +421,15 @@ private fun Small(state: PersonState, face: Dp, modifier: Modifier, onOpen: (Lon
 @Composable
 private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Text("Who do you want to stay close to?", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-        Text("Closer notices when it has been a while, and makes the next hello easier. Everything stays on this phone.", Modifier.padding(top = 16.dp),
+        Text(say("Who do you want to stay close to?", "Hvem vil du gerne holde kontakten med?"), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text(say("Closer notices when it has been a while, and makes the next hello easier. Everything stays on this phone.", "Closer lægger mærke til når der er gået et stykke tid, og gør det nemmere at sige hej igen. Alt bliver på telefonen."), Modifier.padding(top = 16.dp),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(32.dp))
         // Only contacts are needed to begin; the rest makes the app see more.
-        if (canAdd) Button(onClick = onAdd) { Text("Add person") } else Button(onClick = onSetup) { Text("Get started") }
-        if (canAdd && !ready) TextButton(onClick = onSetup, Modifier.padding(top = 8.dp)) { Text("Finish setup") }
+        if (canAdd) Button(onClick = onAdd) { Text(say("Add person", "Tilføj person")) } else Button(onClick = onSetup) { Text(say("Get started", "Kom i gang")) }
+        if (canAdd && !ready) TextButton(onClick = onSetup, Modifier.padding(top = 8.dp)) { Text(say("Finish setup", "Gør opsætningen færdig")) }
     }
 }
 
 /** For the people within a group, on its page. */
-fun PersonState.since() = if (person.paused) "Paused" else if (person.everyday) "See every day" else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counting) { Counts.ANY -> if (needed > 1) "Not together" else if (events.isNotEmpty()) "Nothing that counts" else "Over a year"; Counts.CALLS -> "No call"; Counts.VISITS -> "Not met" }; 0 -> "Today"; else -> longAgo(d, status.today) ?: plural(d, "day") }
+fun PersonState.since() = if (person.paused) say("Paused", "På pause") else if (person.everyday) say("See every day", "Ses hver dag") else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counting) { Counts.ANY -> if (needed > 1) say("Not together", "Ikke sammen") else if (events.isNotEmpty()) say("Nothing that counts", "Intet der tæller") else say("Over a year", "Over et år"); Counts.CALLS -> say("No call", "Intet opkald"); Counts.VISITS -> say("Not met", "Ikke set") }; 0 -> say("Today", "I dag"); else -> longAgo(d, status.today)?.replaceFirstChar(Char::uppercase) ?: dayCount(d) }

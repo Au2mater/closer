@@ -76,6 +76,8 @@ Chat apps keep their messages private, so muted chats and messages you send ther
 
 **Updating.** Closer updates when opened and before reminders, at 9:00 and at your own hour. Pull down on the home screen to check for new calls and messages, including Beeper if enabled. If an update is underway, Closer reuses any checks started after the pull. Contacts and calendars refresh when you return to Closer, before reminders and on the first pull after midnight if Closer stayed open. After eight seconds the spinner stops and Closer tells you if it is still checking. New activity appears as it comes in. The curved edge follows the pull while the people stay in place.
 
+**Language.** Danish if the phone's first language is Danish, English otherwise. It follows the phone; there is nothing to choose. What you or others wrote, such as names, notes and calendar titles, stays as it is.
+
 **Pause.** Hides the days and stops reminders until you resume. History is kept.
 
 **"They wrote last"** shows only for ordinary texts, where your replies are visible to the app.
@@ -121,11 +123,15 @@ GitHub can build it too: once a raised version is on `main`, or when *Actions > 
 
 ## Layout
 
-`domain` goals, matching, wording (plain Kotlin) · `data` Room database, contacts, sources · `notify` chat notifications and reminders · `work` daily check · `ui` Compose screens
+`domain` goals, matching, wording and languages (plain Kotlin) · `data` Room database, contacts, sources · `notify` chat notifications and reminders · `work` daily check · `ui` Compose screens
 
 How groups and everyday people were thought through: [plan](docs/PLAN-groups-and-everyday.md). And people without a phone: [plan](docs/PLAN-children.md). The calendar is in `data/Calendar.kt` and `domain/Plans.kt`.
 
 Font: Figtree, SIL Open Font License (`app/src/main/assets/figtree-license.txt`).
+
+## Languages
+
+Texts are not in `strings.xml` but where they are used, as `say("Not today", "Ikke i dag")`, from `domain/Language.kt`. Most sentences are put together from names, days and what happened, which each language does its own way, and with both side by side neither can be forgotten. Use a getter, never a `val`, for anything that holds one: the language can change while Closer is in memory. What is stored is never a translated text.
 
 ## Licence
 

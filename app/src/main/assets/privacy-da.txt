@@ -1,0 +1,31 @@
+Closer hjælper dig med at holde kontakten med dem du vælger. Alt hvad appen læser, bliver på din telefon. Den har ikke tilladelse til at bruge internettet og kan derfor ikke sende noget til udvikleren eller andre. Der er ingen konti, ingen reklamer og ingen sporing.
+
+Hvad Closer læser, kun hvis du giver lov
+
+Kontakter: navne, telefonnumre, e-mailadresser, billeder, tilknyttede chatkonti samt fødselsdage og andre datoer for dem du tilføjer. Hvis du tilføjer en uden telefon ved at skrive et navn, eller beder om en ny kontakt fordi den gamle er væk, gemmer Closer en kontakt, som kan blive synkroniseret med den konto telefonen gemmer kontakter i. En fødselsdag du vælger for dem, gemmes på den kontakt. Closer ændrer ikke andet i dine kontakter og sletter intet.
+
+Opkaldsliste: nummer, tidspunkt, varighed og retning for opkald, for at notere hvornår du talte med en du har tilføjet.
+
+Sms og mms: numre, tidspunkt og retning, for at notere hvornår du skrev med en du har tilføjet. Tekst og billeder læses ikke.
+
+Notifikationer fra chatapps: hvem der skrev, hvornår og i hvilken app, for at notere beskeder og opkald. Android giver Closer adgang til alle notifikationer. Closer ser kun på dem fra de chat- og opkaldsapps den kender, og gemmer ikke hvad der står i en besked.
+
+Beeper, hvis du bruger det: hvornår du skrev og til hvem, ikke teksten.
+
+Kalender: titler, tidspunkter og gæster, for at foreslå hvem en aftale var med. Titler og gæster gemmes ikke.
+
+Closer bruger også landet for dit SIM-kort til at finde datoerne for højtider.
+
+Hvad Closer gemmer
+
+På din telefon, i appens eget lager: dem du har tilføjet, hvordan de genkendes, dine mål og valg, og hvornår og hvordan I var i kontakt. Hvis du noterer at du gjorde noget for nogen, kan du tilføje et par ord om det, og de gemmes sammen med det. Kontakt gemmes i cirka et år. Navne på dem der skrev i en chatapp, og som du ikke har tilføjet, gemmes også, så du kan knytte dem til en person. De slettes cirka 90 dage efter at de sidst skrev, medmindre du skjulte dem i en tidligere version.
+
+Intet deles eller sælges.
+
+Sikkerhedskopier
+
+Der laves kun en sikkerhedskopi når du trykker på Sikkerhedskopiér. Den indeholder det der er gemt om dem du har tilføjet, også ord du selv har skrevet. Den er en fil som ikke er krypteret, og som gemmes hvor du vælger. Vælger du en mappe i skyen, opbevarer den tjeneste filen på sine egne vilkår.
+
+Sletning
+
+Under Indstillinger > Adgang kan du slå hver kilde fra og slette det der kom fra den. Du kan fjerne en person og dermed også historikken. Hvis du afinstallerer Closer eller rydder dens lager i telefonens indstillinger, slettes alt undtagen de sikkerhedskopier du har lavet.

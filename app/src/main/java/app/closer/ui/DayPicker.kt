@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.closer.domain.say
+import app.closer.domain.wordLocale
 import kotlinx.coroutines.launch
 import java.time.Month
 import java.time.MonthDay
@@ -49,7 +51,7 @@ fun DayDialog(title: String, start: MonthDay, onDismiss: () -> Unit, onSave: (Mo
     var day by rememberSaveable { mutableIntStateOf(start.dayOfMonth) }
     var month by rememberSaveable { mutableIntStateOf(start.monthValue) }
     val locale = LocalConfiguration.current.locales[0]
-    val names = remember(locale) { Month.entries.map { it.getDisplayName(TextStyle.SHORT_STANDALONE, locale) } }
+    val names = remember(locale) { Month.entries.map { it.getDisplayName(TextStyle.SHORT_STANDALONE, wordLocale).removeSuffix(".") } }
     val dayFirst = remember(locale) { DateFormat.getBestDateTimePattern(locale, "dMMM").let { it.indexOf('d') < it.indexOfFirst { c -> c == 'M' || c == 'L' } } }
     // The 31st is on the wheel in every month, and turns back to the last day there is.
     val last = Month.of(month).maxLength()
@@ -60,13 +62,13 @@ fun DayDialog(title: String, start: MonthDay, onDismiss: () -> Unit, onSave: (Mo
         text = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 val wheels = listOf<@Composable () -> Unit>(
-                    { Wheel("Day", (1..31).map { "$it" }, day - 1, Modifier.weight(1f)) { day = it + 1 } },
-                    { Wheel("Month", names, month - 1, Modifier.weight(1f)) { month = it + 1 } })
+                    { Wheel(say("Day", "Dag"), (1..31).map { "$it" }, day - 1, Modifier.weight(1f)) { day = it + 1 } },
+                    { Wheel(say("Month", "Måned"), names, month - 1, Modifier.weight(1f)) { month = it + 1 } })
                 for (w in if (dayFirst) wheels else wheels.reversed()) w()
             }
         },
-        confirmButton = { TextButton({ onSave(MonthDay.of(month, day)) }, enabled = day <= last) { Text("Save") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton({ onSave(MonthDay.of(month, day)) }, enabled = day <= last) { Text(say("Save", "Gem")) } },
+        dismissButton = { TextButton(onDismiss) { Text(say("Cancel", "Annuller")) } },
     )
 }
 

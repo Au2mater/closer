@@ -18,17 +18,18 @@ import app.closer.domain.PersonState
 import app.closer.domain.greetedOn
 import app.closer.domain.joinPeople
 import app.closer.domain.nextText
+import app.closer.domain.say
 import java.time.LocalDate
 
 /** The holidays, soonest first, and whom the user greets on them. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HolidaysContent(people: List<PersonState>, today: LocalDate, region: String, onOpen: (Holiday) -> Unit, onBack: () -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Holidays") }, navigationIcon = { BackButton(onBack) }) }) { inner ->
+    Scaffold(topBar = { TopAppBar(title = { Text(say("Holidays", "Højtider")) }, navigationIcon = { BackButton(onBack) }) }) { inner ->
         LazyColumn(Modifier.padding(inner)) {
             items(Holiday.entries.sortedBy { it.next(today, region) }, key = { it.name }) { h ->
                 val greeted = people.filter { h in it.person.greetedOn }
-                Line(h.label, if (greeted.isEmpty()) "Nobody" else joinPeople(greeted), onClick = { onOpen(h) }) {
+                Line(h.label, if (greeted.isEmpty()) say("Nobody", "Ingen") else joinPeople(greeted), onClick = { onOpen(h) }) {
                     Text(h.nextText(today, region), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -46,11 +47,11 @@ fun HolidayContent(holiday: Holiday, people: List<PersonState>, onGreet: (Long, 
     Scaffold(topBar = { TopAppBar(title = { Text(holiday.label) }, navigationIcon = { BackButton(onBack) }) }) { inner ->
         LazyColumn(Modifier.padding(inner)) {
             item {
-                Text(if (shown.isEmpty()) "Add someone first, on the home screen." else "Who do you want to say hello to on the day?", Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                Text(if (shown.isEmpty()) say("Add someone first, on the home screen.", "Tilføj først en person på startskærmen.") else say("Who do you want to say hello to on the day?", "Hvem vil du sige hej til på dagen?"), Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(shown, key = { it.person.id }) { s ->
-                SwitchLine(s.person.name, if (s.person.paused) "Paused" else null, holiday in s.person.greetedOn) { onGreet(s.person.id, it) }
+                SwitchLine(s.person.name, if (s.person.paused) say("Paused", "På pause") else null, holiday in s.person.greetedOn) { onGreet(s.person.id, it) }
             }
         }
     }

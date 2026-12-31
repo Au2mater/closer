@@ -23,7 +23,7 @@ enum class GoalMode { @JsonNames("AVERAGE") MAX, NONE }
 enum class Counts { ANY, CALLS, VISITS }
 
 /** Where contact happened, and which apps belong to it. */
-enum class Channel(val label: String, vararg val packages: String) {
+enum class Channel(private val en: String, vararg val packages: String) {
     /** For a name: valid in any app. For an event: logged by hand. */
     ANY(""),
     PHONE("Phone"),
@@ -40,6 +40,9 @@ enum class Channel(val label: String, vararg val packages: String) {
     MEET("Google Meet", "com.google.android.apps.tachyon"),
     /** Shows chats from many networks, and does not say here which one. */
     BEEPER("Beeper", "com.beeper.android");
+
+    /** The others are names. */
+    val label get() = when (this) { PHONE -> say(en, "Telefon"); SMS -> say(en, "Sms"); else -> en }
 
     companion object {
         fun ofPackage(pkg: String) = entries.firstOrNull { pkg in it.packages }
