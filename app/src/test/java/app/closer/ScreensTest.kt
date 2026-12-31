@@ -154,6 +154,20 @@ class ScreensTest {
             row.forEach { assertEquals(middle, (it.minOf { b -> b.left } + it.maxOf { b -> b.right }) / 2, 2f) }
         }
     }
+    /** From a few stars to a full sky, which looks the same with two people as with sixteen. */
+    private fun skies(dark: Boolean) {
+        // Kept up all along, or not for long.
+        fun kept(id: Int, ago: Long) = steady(id.toLong(), names[id - 1], ago, 14, Kind.CALL to if (ago > 14) 400 else 13).with { copy(created = today.toEpochDay() - 400) }
+        var people by mutableStateOf(listOf(kept(1, 1), kept(2, 1)))
+        rule.setContent { CloserTheme(dark) { androidx.compose.runtime.key(people) { home(people)() } } }
+        val name = if (dark) "sky-dark" else "sky"
+        shot("$name-quiet-2")
+        people = List(16) { kept(it + 1, 1) }
+        shot("$name-quiet-16")
+        for (kept in listOf(0, 3, 5)) { people = List(6) { kept(it + 1, if (it < kept) 1 else 120) }; shot("$name-invited-$kept") }
+    }
+    @Test fun homeSky() = skies(false)
+    @Test fun homeSkyDark() = skies(true)
     @Test fun homeInvitesWithFewPeople() {
         var people by mutableStateOf(listOf(mum))
         rule.setContent { CloserTheme { HomeContent(people, card(chooseStage(Stage(), people), people), true, true, {}, {}, {}, {}, false, {}) } }
@@ -404,6 +418,16 @@ class ScreensTest {
         assertEquals(Kind.MEET, deleted?.kind)
     }
 
+    /** Someone you meet and someone you only write with, whose dots are as large. */
+    private fun dots(name: String, dark: Boolean, vararg every: Pair<Kind, Int>) {
+        val s = steady(1, "Mum", 5, 14, *every)
+        rule.setContent { CloserTheme(dark) { page(s.copy(events = s.events.map { if (it.kind == Kind.TEXT) it.copy(channel = Channel.SMS) else it })) } }
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { swipeUp(durationMillis = 2000) }
+        shot(name)
+    }
+    @Test fun personDots() = dots("person-dots", false, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personDotsDark() = dots("person-dots-dark", true, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personDotsWriting() = dots("person-dots-writing", true, Kind.TEXT to 9)
     @Test fun caughtUpGoesBackAYearAtMost() {
         val logged = mutableListOf<LocalDate>()
         rule.setContent { CloserTheme { page(mum, { _, d, _ -> logged += d }) } }
@@ -630,6 +654,7 @@ class ScreensTest {
     }
 
     @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false, beeper = false), emptySet(), false, { _, _, _ -> }, {}, {}, {}) }
+    @Test fun setupAllAllowed() = show("setup-all") { SetupContent(SetupState(true, true, true, calendar = true, beeper = null), emptySet(), false, { _, _, _ -> }, {}, {}, {}) }
     @Test fun setupTurnsThingsOffAndOn() {
         val used = mutableListOf<Triple<Access, Boolean, Boolean>>()
         var off by mutableStateOf(emptySet<Access>())

@@ -63,6 +63,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -105,6 +110,7 @@ import app.closer.domain.note
 import app.closer.domain.plural
 import app.closer.domain.reminderTitle
 import app.closer.domain.shortDate
+import app.closer.domain.sky
 import app.closer.domain.spoken
 import app.closer.domain.step
 import app.closer.notify.ChatWith
@@ -160,6 +166,7 @@ fun HomeContent(
                 val behind = with(LocalDensity.current) { (top + FIELD_GAP).toPx() }
                 val past by remember(behind) { derivedStateOf { list.layoutInfo.visibleItemsInfo.let { all -> all.isNotEmpty() && all.none { it.index == 0 && it.offset + it.size > behind } } } }
                 LightStatusBar(card != Card.Quiet && !past)
+                val full = remember(people) { sky(people) ?: 0f }
                 val others = people.filter { it.person.id != card.state?.person?.id }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val bottom = inner.calculateBottomPadding() + 96.dp
@@ -172,7 +179,7 @@ fun HomeContent(
                     val cell = minOf(width / columns, maxOf(face * 1.5f, least))
                     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(sides.first, 0.dp, sides.second, bottom), verticalArrangement = Gathered) {
                         // With nobody else to show, the invitation has the room to itself.
-                        item { Field(card, people.first().status.today, top, sides, if (others.isEmpty()) maxHeight - bottom else 0.dp, onSettings, onOpen, act) { refresh.distanceFraction } }
+                        item { Field(card, full, people.first().status.today, top, sides, if (others.isEmpty()) maxHeight - bottom else 0.dp, onSettings, onOpen, act) { refresh.distanceFraction } }
                         items(rows(others, columns)) { row ->
                             Row(Modifier.fillMaxWidth(), Arrangement.Center) { row.forEach { key(it.person.id) { Small(it, face, Modifier.width(cell), onOpen) } } }
                         }
@@ -217,7 +224,7 @@ private object Gathered : Arrangement.Vertical {
 
 /** The top of the screen: aubergine with someone in it, or pale and small when there is nothing to do. */
 @Composable
-private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, height: Dp, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions, pull: () -> Float) {
+private fun Field(card: Card, full: Float, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, height: Dp, onSettings: () -> Unit, onOpen: (Long) -> Unit, act: HomeActions, pull: () -> Float) {
     val colors = LocalField.current
     val busy = card != Card.Quiet
     val depth by animateDpAsState(if (busy && card !is Card.Closing) 16.dp else 5.dp, tween(300), label = "field depth")
@@ -225,13 +232,23 @@ private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, he
     var declined by remember(today) { mutableStateOf(false) }
     val ground by animateColorAsState(if (busy) colors.ground else MaterialTheme.colorScheme.primaryContainer, tween(500), label = "field")
     val ink by animateColorAsState(if (busy) colors.ink else MaterialTheme.colorScheme.onPrimaryContainer, tween(500), label = "ink")
+    // More stars come in slowly, after a hello. Fewer are simply that, the next time.
+    val stars = remember { Animatable(full) }
+    LaunchedEffect(full) { if (full > stars.value) stars.animateTo(full, tween(1500)) else stars.snapTo(full) }
+    val density = LocalDensity.current
+    val sky = remember(density) { NightSky(density) }
+    val honey by animateColorAsState(if (busy) colors.ring else MaterialTheme.colorScheme.tertiary, tween(500), label = "stars")
+    var field by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var middle by remember { mutableStateOf(Rect.Zero) }
+    var corner by remember { mutableStateOf(Rect.Zero) }
+    val centre = Modifier.onGloballyPositioned { at -> field?.takeIf { it.isAttached }?.let { middle = it.localBoundingBoxOf(at) } }
     CompositionLocalProvider(LocalContentColor provides ink) {
         // The colour reaches the edges, also beside a camera or buttons at the side; what is in it does not.
         Box(Modifier.layout { it, c ->
             val (start, end) = sides.first.roundToPx() to sides.second.roundToPx()
             val p = it.measure(c.copy(minWidth = c.maxWidth + start + end, maxWidth = c.maxWidth + start + end))
             layout(c.maxWidth, p.height) { p.placeRelative(-start, 0) }
-        }.fillMaxWidth().drawBehind {
+        }.fillMaxWidth().onPlaced { field = it }.drawBehind {
             // Let the edge follow the pull within the gap, keeping every tap target still.
             val side = size.height - FIELD_GAP.toPx() - depth.toPx()
             val dip = depth.toPx() + 10.dp.toPx() * pull().coerceIn(0f, 1f)
@@ -242,6 +259,7 @@ private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, he
             edge.quadraticTo(size.width / 2, side + 2 * dip, 0f, side)
             edge.close()
             drawPath(edge, ground)
+            if (middle != Rect.Zero) clipPath(edge) { with(sky) { draw(honey, stars.value, middle, corner, below = busy) } }
         }.padding(sides.first, top, sides.second, FIELD_GAP)) {
             Column(Modifier.fillMaxWidth().animateContentSize().heightIn(min = (height - top - FIELD_GAP).coerceAtLeast(0.dp)).padding(horizontal = 24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 when (card) {
@@ -258,14 +276,14 @@ private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, he
                             try { delay(1200) } finally { act.closed(s.person.id) }
                         }
                         Above()
-                        RingAvatar(s, faceSize(), onField = true, closed = { close.value })
+                        RingAvatar(s, faceSize(), centre, onField = true, closed = { close.value })
                         Text(s.person.name, Modifier.padding(top = 20.dp, bottom = 40.dp).semantics { contentDescription = s.spoken() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     }
                     is Card.Congratulate -> {
                         val holiday = card.occasion.holiday != null
                         // Of a child, Closer cannot see it either.
                         val unseen = holiday || card.occasion.person.through
-                        Someone(card.state, card.occasion.headline() + if (holiday) "?" else "", null, onOpen) {
+                        Someone(centre, card.state, card.occasion.headline() + if (holiday) "?" else "", null, onOpen) {
                             // For a group, whoever has the birthday.
                             Hello(card.state.members.firstOrNull { it.person.id == card.occasion.person.id } ?: card.state, act, onOpen, greeting = card.occasion.person.id.takeIf { unseen })
                         }
@@ -275,7 +293,7 @@ private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, he
                     is Card.Confirm -> {
                         val s = card.state
                         val day = shortDate(card.plan.date, s.status.today)
-                        Someone(s, s.person.askedAbout(s.person.name), if (day == "Today" || day == "Yesterday") day else "On $day", onOpen) {
+                        Someone(centre, s, s.person.askedAbout(s.person.name), if (day == "Today" || day == "Yesterday") day else "On $day", onOpen) {
                             // If others seem to have been there too, the page asks who.
                             if (card.plan.with.map { it.id }.toSet() == s.own) {
                                 val met = { act.answer(card.plan, s.person.id, s.own.toList(), Kind.MEET) }
@@ -289,12 +307,12 @@ private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, he
                     is Card.Invite -> {
                         // A goal of calls or visits already says what to do, and so does a message that waits for a reply.
                         val step = card.state.step().takeIf { card.state.person.counting == Counts.ANY && !card.state.waiting }
-                        Someone(card.state, card.state.person.reminderTitle() + "?", if (card.state.waiting) "They wrote last" else step?.aside(), onOpen) { Hello(card.state, act, onOpen, plan = step?.kind == Kind.MEET) }
+                        Someone(centre, card.state, card.state.person.reminderTitle() + "?", if (card.state.waiting) "They wrote last" else step?.aside(), onOpen) { Hello(card.state, act, onOpen, plan = step?.kind == Kind.MEET) }
                         NotToday(ink) { declined = true; act.notToday(card.state.person.id) }
                     }
                     Card.Quiet -> Text(
                         dailyReflection(today),
-                        Modifier.padding(top = 64.dp, bottom = 36.dp).semantics {
+                        Modifier.padding(top = 64.dp, bottom = 36.dp).then(centre).semantics {
                             heading()
                             if (declined) liveRegion = LiveRegionMode.Polite
                         },
@@ -303,7 +321,7 @@ private fun Field(card: Card, today: LocalDate, top: Dp, sides: Pair<Dp, Dp>, he
                     )
                 }
             }
-            IconButton(onClick = onSettings, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Glyph(R.drawable.ic_tune, "Settings") }
+            IconButton(onClick = onSettings, Modifier.align(Alignment.TopEnd).padding(8.dp).onGloballyPositioned { at -> field?.takeIf { it.isAttached }?.let { corner = it.localBoundingBoxOf(at) } }) { Glyph(R.drawable.ic_tune, "Settings") }
         }
     }
 }
@@ -323,9 +341,9 @@ private fun faceSize() = if (low()) 96.dp else 176.dp
 private fun Above() = Spacer(Modifier.height(if (low()) 12.dp else 40.dp))
 
 @Composable
-private fun Someone(state: PersonState, title: String, sub: String?, onOpen: (Long) -> Unit, buttons: @Composable FlowRowScope.() -> Unit) {
+private fun Someone(centre: Modifier, state: PersonState, title: String, sub: String?, onOpen: (Long) -> Unit, buttons: @Composable FlowRowScope.() -> Unit) {
     Above()
-    RingAvatar(state, faceSize(), Modifier.clip(CircleShape).clickable(onClickLabel = "Open", role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = state.spoken() }, onField = true)
+    RingAvatar(state, faceSize(), centre.clip(CircleShape).clickable(onClickLabel = "Open", role = Role.Button) { onOpen(state.person.id) }.semantics { contentDescription = state.spoken() }, onField = true)
     Text(title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center)
     if (sub != null) Text(sub, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
     FlowRow(Modifier.padding(top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), content = buttons)

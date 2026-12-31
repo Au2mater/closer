@@ -84,6 +84,7 @@ import app.closer.domain.date
 import app.closer.domain.describe
 import app.closer.domain.goalText
 import app.closer.domain.goalTooTight
+import app.closer.domain.belowHighest
 import app.closer.domain.history
 import app.closer.domain.historyStart
 import app.closer.domain.monthsName
@@ -143,6 +144,9 @@ fun PersonContent(
     val openRing = state.ring() == Ring.OPEN
     val invite = !visits && (openRing || new && !s.isDue && state.planned == null && state.toConfirm == null)
     val history = remember(state) { state.history() }
+    val below = remember(history) { history.belowHighest() }
+    // Only what is added while the page is open grows into place, once.
+    val shown = remember(state.person.id) { below.keys.toMutableSet() }
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -229,7 +233,8 @@ fun PersonContent(
                 }
                 items(days, key = { "${it.date}" }) { d ->
                     val only = d.events.singleOrNull()
-                    Line(d.describe(through), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ if (only.kind == Kind.DO) describing = only.id else deleting = only }) else null) {
+                    Line(d.describe(through), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ if (only.kind == Kind.DO) describing = only.id else deleting = only }) else null,
+                        titleModifier = Modifier.dot(state.person.id * 1_000_003 + d.date.toEpochDay(), below[d.date] ?: 0, d.date !in shown) { shown += d.date }) {
                         Text(shortDate(d.date, s.today), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

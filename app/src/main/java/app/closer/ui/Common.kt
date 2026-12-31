@@ -28,12 +28,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -66,11 +62,7 @@ fun RingAvatar(state: PersonState, size: Dp, modifier: Modifier = Modifier, onFi
     Box(modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val sweep = if (ring == Ring.CLOSED) OPEN_SWEEP + (360f - OPEN_SWEEP) * closed() else OPEN_SWEEP
-            val w = stroke.toPx()
-            val at = Offset(w / 2, w / 2)
-            val box = Size(this.size.width - w, this.size.height - w)
-            drawArc(track, 0f, 360f, false, at, box, style = Stroke(w))
-            if (ring != Ring.NEUTRAL) drawArc(honey, 90f - sweep / 2, sweep, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
+            organicRing(state.person.id, stroke.toPx(), track, honey.takeIf { ring != Ring.NEUTRAL }, sweep)
         }
         if (state.members.size < 2) Face(state, size * 0.76f)
         else {
@@ -129,11 +121,11 @@ fun BackButton(onBack: () -> Unit) = IconButton(onClick = onBack) { Glyph(R.draw
 
 /** The one kind of list row used outside the home screen. */
 @Composable
-fun Line(title: String, sub: String? = null, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+fun Line(title: String, sub: String? = null, onClick: (() -> Unit)? = null, titleModifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
     val tap = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)
     Row(Modifier.fillMaxWidth().then(tap).heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, titleModifier, style = MaterialTheme.typography.bodyLarge)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         trailing()

@@ -15,7 +15,7 @@ The app ID is `io.github.au2mater.closer`. Once used on Play it belongs to that 
 
 ## Store listing
 
-All of it is in `fastlane/metadata/android/en-US`: `title.txt`, `short_description.txt`, `full_description.txt`, and under `images` the icon, the feature graphic and six phone screenshots. The people in them are made up.
+All of it is in `fastlane/metadata/android/en-US`: `title.txt`, `short_description.txt`, `full_description.txt`, and under `images` the icon, the feature graphic and six phone screenshots. The people in them are made up. After a change of design, run the tests and then `node scripts/store-images.js` to draw them again; the texts on them are in that script.
 
 | Field | Answer |
 |---|---|

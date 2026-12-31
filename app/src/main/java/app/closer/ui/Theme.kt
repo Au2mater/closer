@@ -18,7 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import app.closer.R
 
-// Aubergine for things to do, honey only for the ring. Honey is too light for text on white.
+// Aubergine for things to do, honey only for the ring, the history and the stars. Honey is too light for text on white.
 private val light = lightColorScheme(
     primary = Color(0xFF663A5F),
     onPrimary = Color(0xFFFFFFFF),

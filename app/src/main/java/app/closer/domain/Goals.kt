@@ -62,6 +62,13 @@ private fun dueByContact(p: Person, newestFirst: List<Event>, zone: ZoneId): Loc
     return newestFirst.maxOf { it.date(zone).plusDays(lasts(it.kind, goal)) }
 }
 
+/** From when until when each contact lasts, the end not included. */
+fun inTouchDays(p: Person, events: List<Event>, zone: ZoneId): List<Pair<LocalDate, LocalDate>> {
+    val goal = p.goalDays.toLong()
+    return events.filter(p::countsEvent).map { it.date(zone) to lasts(it.kind, goal) }.distinct().map { (day, long) -> day to day.plusDays(long) } +
+        listOfNotNull(p.seenUntil?.let(LocalDate::ofEpochDay)?.let { it to it.plusDays(goal) })
+}
+
 /**
  * For someone seen every day: time for the invitation to do something together? Counted from the
  * last such time, or from the last invitation, so an ignored one simply comes back a round later.
