@@ -108,6 +108,8 @@ All of this is association. People who are well also find it easier to keep frie
 
 **In the app.** It shows where the user is with one person, and suggests at most one step: a rung not in use, or one once more that is not steady yet. Only when contact is steady and goes both ways. A new rung waits until the one before was used on four days over three months, and until then the same once more waits two months. Between writing and meeting, calls are suggested as well: that is the mix we have in mind, not a fault to correct, and someone who simply meets is not told to call. A long silence starts this over, answers included: being back in touch is a step of its own, and a visit from before does not skip the calls. A step is worded as an addition, not a replacement. These numbers are our judgement. Circles are left out on purpose: how often to be in touch is already the user's choice, and sorting people would come close to ranking them.
 
+In the history a small light beside each day acknowledges it: largest for the highest rung reached with that person until then, slightly smaller for the rest. The order is that of the table; that it is measured within one relationship, so a message can be the largest light there is, is our judgement.
+
 What was done is not sorted or weighed: a meal, a gift and help with a move are the same to the app, and only the user's own words, if any, tell them apart. What others did in return is not asked for, since that would be keeping accounts.
 
 **Two ways to misread it.** That a tie on a low rung is a failure: a yearly message can be all that both want. And that kindness has to be earned in order: when someone needs help, help.

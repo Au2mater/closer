@@ -689,6 +689,16 @@ class DomainTest {
         assertEquals(0, of(events.takeLast(1)).size)
     }
 
+    @Test fun aLightIsAsLargeAsWhatWasHighestUntilThen() {
+        fun below(vararg kinds: Kind) = ladderOf(*kinds.mapIndexed { i, kind -> event(kinds.size - i.toLong(), kind, Direction.OUT) }.toTypedArray()).history().belowHighest().toSortedMap().values.toList()
+        // Oldest first. Writing is the most there is with some, and is as large as a visit elsewhere.
+        assertEquals(listOf(0, 0), below(Kind.TEXT, Kind.TEXT))
+        assertEquals(listOf(0, 2, 1, 0), below(Kind.MEET, Kind.TEXT, Kind.CALL, Kind.MEET))
+        // A first visit leaves what came before as it was, and a favour does not dim the visits after it.
+        assertEquals(listOf(0, 0, 0, 2), below(Kind.TEXT, Kind.CALL, Kind.MEET, Kind.TEXT))
+        assertEquals(listOf(0, 0, 1), below(Kind.DO, Kind.MEET, Kind.CALL))
+    }
+
     /** Someone in the app for long, with these moments of contact. */
     private fun ladderOf(vararg e: Event, change: Person.() -> Person = { this }): PersonState {
         val p = person(days = 30).copy(created = today.toEpochDay() - 400).change()

@@ -404,6 +404,16 @@ class ScreensTest {
         assertEquals(Kind.MEET, deleted?.kind)
     }
 
+    /** Someone you meet and someone you only write with, whose lights are as large. */
+    private fun lights(name: String, dark: Boolean, vararg every: Pair<Kind, Int>) {
+        val s = steady(1, "Mum", 5, 14, *every)
+        rule.setContent { CloserTheme(dark) { page(s.copy(events = s.events.map { if (it.kind == Kind.TEXT) it.copy(channel = Channel.SMS) else it })) } }
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { swipeUp(durationMillis = 2000) }
+        shot(name)
+    }
+    @Test fun personLights() = lights("person-lights", false, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personLightsDark() = lights("person-lights-dark", true, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personLightsWriting() = lights("person-lights-writing", true, Kind.TEXT to 9)
     @Test fun caughtUpGoesBackAYearAtMost() {
         val logged = mutableListOf<LocalDate>()
         rule.setContent { CloserTheme { page(mum, { _, d, _ -> logged += d }) } }
