@@ -173,7 +173,7 @@ fun PersonContent(
                         ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) say("Not together in the past year", "I har ikke været sammen det seneste år") else if (state.events.isNotEmpty()) say("Nothing that counts in the past year", "Ingen kontakt der tæller det seneste år") else say("More than a year ago", "For mere end et år siden"); Counts.CALLS -> say("No call in the past year", "Ingen opkald det seneste år"); Counts.VISITS -> say("Not met in the past year", "I har ikke set hinanden det seneste år") },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     if (paused) TextButton(onClick = { onPause(false) }) { Text(say("Resume", "Genoptag")) }
-                    else AssistChip(onGoal, { Text(state.goalText() + (if (state.person.apart && state.listed) " · " + say("from afar", "på distancen") else ""), textAlign = TextAlign.Center) }, Modifier.padding(top = 4.dp))
+                    else AssistChip(onGoal, { Text(state.goalText() + (if (state.person.apart && state.listed) " · " + say("from afar", "over afstand") else ""), textAlign = TextAlign.Center) }, Modifier.padding(top = 4.dp))
                     if (state.via != null || state.person.isGroup && (chat != null || phone != null)) {
                         Text(say("Contact via", "Kontakt via") + " ${recipient.person.name.substringBefore(' ')}", Modifier.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -315,7 +315,7 @@ fun PersonContent(
     if (did) LogDialog(s.today, listOf(Kind.DO to say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}")), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }, examples = examples) { kind, date, who ->
         did = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
     if (logging) LogDialog(s.today,
-        if (everyday) listOf(Kind.MEET to say("We made time", "Vi tog os tid til hinanden"), Kind.DO to if (through) say("We did something, just us", "Vi lavede noget, bare os${state.one.two}") else say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}"))
+        if (everyday) listOf(Kind.MEET to say("We made time", "Vi brugte tid sammen"), Kind.DO to if (through) say("We did something, just us", "Vi lavede noget, bare os${state.one.two}") else say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}"))
         else if (through) listOf(Kind.DO to say("We did something, just us", "Vi lavede noget, bare os${state.one.two}"), Kind.MEET to say("We met", "Vi sås"), Kind.CALL to say("We talked", "Vi talte sammen"), Kind.TEXT to say("I sent something", "Jeg sendte noget"))
         else listOf(Kind.DO to say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}"), Kind.MEET to say("We met", "Vi sås"), Kind.CALL to say("We talked", "Vi talte sammen"), Kind.TEXT to say("I wrote", "Jeg skrev")),
         state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }, self = state.person.id, alongside = alongside, examples = examples) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
