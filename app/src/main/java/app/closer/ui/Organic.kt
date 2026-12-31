@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.closer.domain.Kind
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -94,19 +95,22 @@ class NightSky(density: Density) {
     private companion object { const val SQUARE = 40 }
 }
 
+/** A step further up the ladder is a little more than the last, so that each can be told apart without the others next to it. */
+private fun Kind.size() = when (this) { Kind.TEXT -> 2.6f; Kind.CALL -> 3.6f; Kind.MEET -> 4.7f; Kind.DO -> 6f }
+
 /**
  * A honey dot in the margin, level with the first line of the text it is put on. It says that this mattered, and nothing else:
- * only its size means something, [below] the highest rung or on it.
+ * only its size means something, the same for everyone.
  */
 @Composable
-fun Modifier.dot(seed: Long, below: Int, isNew: Boolean, onShown: () -> Unit): Modifier {
+fun Modifier.dot(seed: Long, kind: Kind, isNew: Boolean, onShown: () -> Unit): Modifier {
     val honey = MaterialTheme.colorScheme.tertiary
     val line = MaterialTheme.typography.bodyLarge.lineHeight
     val grown = remember { Animatable(if (isNew) 0f else 1f) }
     LaunchedEffect(Unit) { onShown(); grown.animateTo(1f, tween(400)) }
     return drawWithCache {
         val at = Offset(if (layoutDirection == LayoutDirection.Ltr) -12.dp.toPx() else size.width + 12.dp.toPx(), line.toPx() / 2)
-        val shape = dot(Random(seed), at, (4.6f - 0.9f * below).dp.toPx())
+        val shape = dot(Random(seed), at, kind.size().dp.toPx())
         onDrawBehind { scale(grown.value, at) { drawPath(shape, honey) } }
     }
 }

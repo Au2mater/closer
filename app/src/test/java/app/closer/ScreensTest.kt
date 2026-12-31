@@ -418,15 +418,15 @@ class ScreensTest {
         assertEquals(Kind.MEET, deleted?.kind)
     }
 
-    /** Someone you meet and someone you only write with, whose dots are as large. */
+    /** Someone you do everything with, and someone you only write with. */
     private fun dots(name: String, dark: Boolean, vararg every: Pair<Kind, Int>) {
         val s = steady(1, "Mum", 5, 14, *every)
         rule.setContent { CloserTheme(dark) { page(s.copy(events = s.events.map { if (it.kind == Kind.TEXT) it.copy(channel = Channel.SMS) else it })) } }
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { swipeUp(durationMillis = 2000) }
         shot(name)
     }
-    @Test fun personDots() = dots("person-dots", false, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
-    @Test fun personDotsDark() = dots("person-dots-dark", true, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personDots() = dots("person-dots", false, Kind.DO to 55, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
+    @Test fun personDotsDark() = dots("person-dots-dark", true, Kind.DO to 55, Kind.MEET to 40, Kind.CALL to 17, Kind.TEXT to 7)
     @Test fun personDotsWriting() = dots("person-dots-writing", true, Kind.TEXT to 9)
     @Test fun caughtUpGoesBackAYearAtMost() {
         val logged = mutableListOf<LocalDate>()
