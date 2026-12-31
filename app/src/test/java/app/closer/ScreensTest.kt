@@ -154,6 +154,26 @@ class ScreensTest {
             row.forEach { assertEquals(middle, (it.minOf { b -> b.left } + it.maxOf { b -> b.right }) / 2, 2f) }
         }
     }
+    /** From a few stars to a full sky, which looks the same with two people as with sixteen. */
+    private fun skies(dark: Boolean) {
+        // Kept up all along, or not for long.
+        fun kept(id: Int, ago: Long) = steady(id.toLong(), names[id - 1], ago, 14, Kind.CALL to if (ago > 14) 400 else 13).with { copy(created = today.toEpochDay() - 400) }
+        var people by mutableStateOf(listOf(kept(1, 1), kept(2, 1)))
+        rule.setContent { CloserTheme(dark) { androidx.compose.runtime.key(people) { home(people)() } } }
+        val name = if (dark) "sky-dark" else "sky"
+        shot("$name-quiet-2")
+        people = List(16) { kept(it + 1, 1) }
+        shot("$name-quiet-16")
+        for (kept in listOf(0, 3, 5)) { people = List(6) { kept(it + 1, if (it < kept) 1 else 120) }; shot("$name-invited-$kept") }
+    }
+    /** Closed all of them, from just back in touch to never away. The one who just needs a hello can glow as well. */
+    private fun warmths(dark: Boolean) = show(if (dark) "rings-dark" else "rings", dark, home((0..5).map { i ->
+        steady(i + 1L, names[i], 1, 14, Kind.CALL to 13).let { s -> s.copy(events = s.events.take(1 + i / 2) + if (i == 5) s.events.drop(3) else emptyList()) }.with { copy(created = today.toEpochDay() - 400) }
+    } + steady(7, names[6], 15, 14, Kind.CALL to 13).with { copy(created = today.toEpochDay() - 400) }))
+    @Test fun ringsGlow() = warmths(false)
+    @Test fun ringsGlowDark() = warmths(true)
+    @Test fun homeSky() = skies(false)
+    @Test fun homeSkyDark() = skies(true)
     @Test fun homeInvitesWithFewPeople() {
         var people by mutableStateOf(listOf(mum))
         rule.setContent { CloserTheme { HomeContent(people, card(chooseStage(Stage(), people), people), true, true, {}, {}, {}, {}, false, {}) } }

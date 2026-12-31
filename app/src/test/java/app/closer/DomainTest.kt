@@ -699,6 +699,36 @@ class DomainTest {
         assertEquals(listOf(0, 0, 1), below(Kind.DO, Kind.MEET, Kind.CALL))
     }
 
+    @Test fun aRingGlowsByItsOwnRhythm() {
+        fun of(goal: Int, vararg e: Event, change: Person.() -> Person = { this }) = ladderOf(*e) { copy(goalDays = goal).change() }.warmth()
+        assertEquals(1f, of(7, *every(7, Kind.CALL)), 0f)
+        assertEquals(1f, of(180, event(20), event(190), event(350)), 0f)
+        assertEquals(0f, of(7, event(100)), 0f)
+        // Slow either way: neither one hello nor one late week says much.
+        assertTrue(of(7, event(0), event(100)) < 0.1f)
+        assertTrue(of(7, *every(7, Kind.CALL).drop(1).toTypedArray()) > 0.75f)
+        assertEquals(0.5f, of(7, event(100)) { copy(goalMode = GoalMode.NONE) }, 0f)
+        assertEquals(0.5f, of(7) { copy(created = today.toEpochDay()) }, 0.03f)
+    }
+
+    @Test fun theSkyIsAboutTheRhythmYouChose() {
+        val kept = ladderOf(*every(20, Kind.CALL))
+        val lost = ladderOf(event(200))
+        // Two can fill it as well as sixteen, and more contact than asked for adds nothing.
+        assertEquals(1f, sky(List(2) { kept })!!, 0f)
+        assertEquals(1f, sky(List(16) { kept })!!, 0f)
+        assertEquals(1f, sky(listOf(ladderOf(*every(2, Kind.MEET))))!!, 0f)
+        assertEquals(0f, sky(listOf(lost))!!, 0f)
+        assertEquals(0.5f, sky(listOf(kept, lost))!!, 0f)
+        // A hello shows right away, and one late round hardly does.
+        assertTrue(sky(listOf(ladderOf(event(0), event(200))))!! >= 0.5f)
+        assertTrue(sky(listOf(ladderOf(event(1), *every(20, Kind.CALL).drop(2).toTypedArray())))!! > 0.9f)
+        // Whoever rests, has no rhythm or was just added does not make it darker.
+        assertEquals(1f, sky(listOf(kept, ladderOf(event(200)) { copy(paused = true) }, ladderOf(event(200)) { copy(goalMode = GoalMode.NONE) },
+            ladderOf(event(200)) { copy(created = today.toEpochDay() - 3) }, ladderOf { copy(created = today.toEpochDay()) }))!!, 0f)
+        assertNull(sky(listOf(ladderOf { copy(created = today.toEpochDay()) })))
+    }
+
     /** Someone in the app for long, with these moments of contact. */
     private fun ladderOf(vararg e: Event, change: Person.() -> Person = { this }): PersonState {
         val p = person(days = 30).copy(created = today.toEpochDay() - 400).change()
