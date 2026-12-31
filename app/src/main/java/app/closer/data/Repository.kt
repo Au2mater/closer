@@ -172,11 +172,16 @@ class Repository(
         val started = clock.millis()
         val sequence = readSequence.incrementAndGet()
         val found = s.read(people, ((last ?: 0) - OVERLAP).coerceAtLeast(yearAgo()))
+        // Once, for what earlier versions or an old backup brought in.
+        val checked = "$CHECKED${s.id}"
+        val attempts = if (dao.setting(checked) == null && dao.hasFrom(s.id)) s.attempts(yearAgo()) else emptyList()
         changing.withLock {
             // Turned off, or someone was added, removed or matched meanwhile, so this may miss or misplace something. The next sync reads it again.
             fun who(w: List<Watched>) = w.associate { it.person.id to it.identities.toSet() }
             if (isOff(s.id) || dao.setting(key) != last || who(recorded()) != who(people)) return
             if (s.id == Event.BEEPER) dao.insertLatest(found) else dao.insertAll(found)
+            attempts.chunked(500).forEach { dao.deleteFrom(s.id, it) }
+            dao.put(Setting(checked, started))
             dao.put(Setting(key, started))
             successfulReads[s.id] = sequence
         }
@@ -484,6 +489,7 @@ class Repository(
         /** Often enough to know each other, and possible beside everything else in a family. Our judgement. */
         const val THROUGH_DAYS = 90
         const val SKIPPED = "skipped."
+        const val CHECKED = "checked."
         private const val DAY = 24 * 3600_000L
         private const val YEAR = 365 * DAY
         private const val GIVE_UP = DAY / 96

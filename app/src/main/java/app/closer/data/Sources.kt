@@ -29,6 +29,8 @@ interface ContactSource {
     val id: String
     val permission: String
     fun read(people: List<Watched>, since: Long): List<Event>
+    /** Source keys of what an earlier version took for contact, and is none. */
+    fun attempts(since: Long): List<String> = emptyList()
 }
 
 internal fun <T> Cursor?.map(f: Cursor.() -> T): List<T> =
@@ -62,6 +64,11 @@ class CallLogSource(private val cr: ContentResolver) : ContactSource {
             }
         }.flatten()
     }
+
+    /** Before version 0.47 every call that was answered counted. */
+    override fun attempts(since: Long): List<String> =
+        cr.query(Calls.CONTENT_URI, arrayOf(Calls.DATE, Calls.DURATION), "${Calls.DATE} >= ?", arrayOf("$since"), null)
+            .map { getLong(0) to getLong(1) }.groupBy({ it.first }, { it.second }).filterValues { it.max() <= ATTEMPT_SECONDS }.keys.map { "$it" }
 }
 
 class SmsMmsSource(private val cr: ContentResolver) : ContactSource {
