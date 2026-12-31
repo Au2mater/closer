@@ -15,7 +15,7 @@ data class Occasion(val person: Person, val label: String, val named: Boolean, v
     /** As the user reads it. */
     val shown get() = holiday?.label ?: if (named) label else when (label) { BIRTHDAY -> say(label, "Fødselsdag"); ANNIVERSARY -> say(label, "Årsdag"); SPECIAL_DAY -> say(label, "Mærkedag"); else -> label }
     // The user's own words can be about something sad, so they are repeated and nothing is made of them.
-    fun title(name: String = person.name) = if (named || holiday != null) "$name: $shown" else say("$name's ", if (name.lastOrNull()?.lowercaseChar() in setOf('s', 'x', 'z')) "$name’ " else "${name}s ") + shown.lowercase()
+    fun title(name: String = person.name) = if (named || holiday != null) "$name: $shown" else "${possessive(name)} ${shown.lowercase()}"
     /** What to say on the day. */
     fun headline() = if (holiday != null) say("It's ${holiday.inside}. Say hello to ${person.name}", "Det er ${holiday.inside}. Sig hej til ${person.name}") else if (named) title() else say("It's", "Det er") + " ${title()}"
     /** On a holiday the home screen asks. */

@@ -50,10 +50,10 @@ fun CalendarContent(
     Scaffold(topBar = { TopAppBar(title = { Text(if (past) (if (state.person.apart) say("When were you in touch?", "Hvornår var I i kontakt?") else say("When did you meet?", "Hvornår så I hinanden?")) else say("Plan", "Planlæg")) }, navigationIcon = { BackButton(onBack) },
         actions = { if (allowed) TextButton(onClick = onCalendars) { Text(say("Calendars", "Kalendere")) } }) }) { inner ->
         LazyColumn(Modifier.padding(inner).consumeWindowInsets(inner).imePadding()) {
-            if (!past) item { Line(say("New event", "Ny begivenhed"), say("Opens your calendar", "Åbner din kalender"), onClick = onNew) { Glyph(R.drawable.ic_add, null) } }
-            if (!allowed) item { Line(say("Allow access to your calendar", "Giv adgang til din kalender"), say("To choose an event, and to remember whom a new one is with", "For at vælge en begivenhed og huske hvem en ny er med"), onClick = onAllow) }
+            if (!past) item { Line(say("New event", "Ny aftale"), say("Opens your calendar", "Åbner din kalender"), onClick = onNew) { Glyph(R.drawable.ic_add, null) } }
+            if (!allowed) item { Line(say("Allow access to your calendar", "Giv adgang til din kalender"), say("To choose an event, and to remember whom a new one is with", "Så kan du vælge en aftale, og Closer husker hvem den er med"), onClick = onAllow) }
             else if (entries == null) Unit
-            else if (all.isEmpty()) item { Line(if (past && since != null) say("Nothing in your calendar since you started seeing each other every day", "Intet i din kalender siden I begyndte at ses hver dag") else if (past) say("Nothing in your calendar from the past year", "Intet i din kalender fra det seneste år") else say("Nothing coming up in your calendar", "Intet på vej i din kalender")) }
+            else if (all.isEmpty()) item { Line(if (past && since != null) say("Nothing in your calendar since you started seeing each other every day", "Der er ingen aftaler i din kalender siden I begyndte at ses hver dag") else if (past) say("Nothing in your calendar from the past year", "Der er ingen aftaler i din kalender fra det seneste år") else say("Nothing coming up in your calendar", "Der er ingen kommende aftaler i din kalender")) }
             else item {
                 OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), singleLine = true, placeholder = { Text(say("Search", "Søg")) })
             }
@@ -77,11 +77,11 @@ fun CalendarsContent(calendars: List<CalendarChoice>?, onUse: (Long, Boolean) ->
     Scaffold(topBar = { TopAppBar(title = { Text(say("Calendars", "Kalendere")) }, navigationIcon = { BackButton(onBack) }) }) { inner ->
         LazyColumn(Modifier.padding(inner)) {
             items(calendars.orEmpty(), key = { it.id }) { c ->
-                val sub = listOfNotNull(c.account.takeIf { it != c.name && it.isNotBlank() }, say("View only", "Kun visning").takeIf { !c.own }, say("Not synced to this phone", "Ikke synkroniseret til telefonen").takeIf { !c.own && !c.synced })
+                val sub = listOfNotNull(c.account.takeIf { it != c.name && it.isNotBlank() }, say("View only", "Kun til visning").takeIf { !c.own }, say("Not synced to this phone", "Ikke synkroniseret med telefonen").takeIf { !c.own && !c.synced })
                 SwitchLine(c.name, sub.joinToString(" · ").ifEmpty { null }, c.on) { onUse(c.id, it) }
             }
             if (calendars != null) item {
-                Text(say("Is one missing? Closer can only show calendars that are on this phone, so turn it on in your calendar app first.", "Mangler der en? Closer kan kun vise kalendere der er på telefonen, så slå den først til i din kalenderapp."), Modifier.padding(24.dp),
+                Text(say("Is one missing? Closer can only show calendars that are on this phone, so turn it on in your calendar app first.", "Mangler der en? Closer kan kun vise kalendere der er på telefonen, så slå den til i din kalenderapp først."), Modifier.padding(24.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

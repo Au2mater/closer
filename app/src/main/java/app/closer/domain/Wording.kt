@@ -13,11 +13,17 @@ fun timeCount(n: Int) = say(plural(n, "time", "times"), plural(n, "gang", "gange
 /** Danish has no "they" for one person, so there the name takes its place. Null for several people. */
 val PersonState.one get() = person.name.substringBefore(' ').takeIf { !person.isGroup }
 
+/** "Just the two of you", unless they are several. */
+val String?.two get() = if (this == null) "" else " to"
+
+/** "Emil's", or in Danish "Emils" and "Jonas’". */
+fun possessive(name: String) = say("$name's", if (name.lastOrNull()?.lowercaseChar() in setOf('s', 'x', 'z')) "$name’" else "${name}s")
+
 /** [one] is who it is about, if that is one person. */
 fun Event.describe(through: Boolean = false, one: String? = null): String {
     if (note != null) return note
     val what = when (kind) {
-        Kind.DO -> if (through) say("Did something, just you and them", "I lavede noget sammen, bare jer") else say("You did something for them", "Du gjorde noget for ${one ?: "dem"}")
+        Kind.DO -> if (through) say("Did something, just you and them", "I lavede noget, bare jer${one.two}") else say("You did something for them", "Du gjorde noget for ${one ?: "dem"}")
         Kind.MEET -> say("Met up", "I sås")
         Kind.CALL -> when (direction) {
             Direction.OUT -> say("You called", "Du ringede"); Direction.IN -> say("They called", "${one ?: "De"} ringede"); Direction.UNKNOWN -> say("Talked", "I talte sammen")
@@ -38,7 +44,7 @@ fun every(days: Int) = when (days) {
 /** To choose from. Any other number of days works too. */
 val rhythms get() = listOf(7 to say("Weekly", "Hver uge"), 14 to say("Every other week", "Hver anden uge"), 30 to say("Monthly", "Hver måned"), 90 to say("Every 3 months", "Hver 3. måned"), 180 to say("Twice a year", "To gange om året"))
 
-fun Person.goalText() = if (everyday) (if (togetherDays > 0) say("Make time", "Sæt tid af") + " ${every(togetherDays)}" else say("You see each other anyway", "I ses alligevel")) else when (goalMode) {
+fun Person.goalText() = if (everyday) (if (togetherDays > 0) say("Make time", "Sæt tid af") + " ${every(togetherDays)}" else say("You see each other anyway", "I ses jo alligevel")) else when (goalMode) {
     GoalMode.MAX -> every(goalDays)
     GoalMode.NONE -> say("no goal", "intet mål")
 }.replaceFirstChar { it.uppercase() }
@@ -47,20 +53,20 @@ fun Person.goalText() = if (everyday) (if (togetherDays > 0) say("Make time", "S
 fun Person.nudge() = when (counting) {
     Counts.ANY -> say("Say hello", "Sig hej")
     Counts.CALLS -> say("Call to catch up", "Ring og få en snak")
-    Counts.VISITS -> if (through) say("Plan something", "Planlæg noget") else say("Plan to meet", "Aftal at ses")
+    Counts.VISITS -> if (through) say("Plan something", "Planlæg noget") else say("Plan to meet", "Aftal noget")
 }
 
 fun Person.reminderTitle() = if (everyday) say("Make time for $name?", "Vil du sætte tid af til $name?") else when (counting) {
     Counts.ANY -> say("Say hello to $name", "Sig hej til $name")
     Counts.CALLS -> say("Call $name to catch up", "Ring til $name og få en snak")
-    Counts.VISITS -> if (through) say("Plan something with $name", "Planlæg noget med $name") else say("Plan to meet $name", "Aftal at ses med $name")
+    Counts.VISITS -> if (through) say("Plan something with $name", "Planlæg noget med $name") else say("Plan to meet $name", "Aftal noget med $name")
 }
 
 /** The same as a question, on the home screen. Danish cannot simply add a question mark. */
 fun Person.invitation() = say("${reminderTitle()}?", when (counting) {
     Counts.ANY -> "Vil du sige hej til $name?"
     Counts.CALLS -> "Vil du ringe til $name og få en snak?"
-    Counts.VISITS -> if (through) "Vil du planlægge noget med $name?" else "Vil du aftale at ses med $name?"
+    Counts.VISITS -> if (through) "Vil du planlægge noget med $name?" else "Vil du aftale noget med $name?"
 })
 
 /** Theirs is the latest message. */
@@ -95,16 +101,16 @@ fun longAgo(days: Int, today: LocalDate): String? = if (days <= COUNTED_DAYS) nu
 fun PersonState.lastTime(days: Int): String {
     val month = longAgo(days, status.today)
     val did = when (person.counting) {
-        Counts.ANY -> if (needed > 1) say("together", "sammen") else say("in touch", "i kontakt")
-        Counts.CALLS -> say("talked", "talt sammen"); Counts.VISITS -> say("met", "set")
+        Counts.ANY -> if (needed > 1) say("together", "var sammen") else say("in touch", "var i kontakt")
+        Counts.CALLS -> say("talked", "talte sammen"); Counts.VISITS -> say("met", "så hinanden")
     }
     val ago = say("${dayCount(days)} ago", "for ${dayCount(days)} siden")
     val today = say("today", "i dag")
     return when {
         // "They wrote" stays true even when a reply in a chat app went unseen.
         status.theyWroteLast -> say("They", one ?: "De") + say(" wrote ", " skrev ") + if (days == 0) today else if (month != null) "${say("in", "i")} $month" else ago
-        days == 0 -> "${if (danish && person.counting == Counts.VISITS) "I så hinanden" else did.replaceFirstChar { it.uppercase() }} $today"
-        month != null -> say("Last $did in $month", "Sidst $did i $month")
+        days == 0 -> say("${did.replaceFirstChar { it.uppercase() }} $today", "I $did $today")
+        month != null -> say("Last $did in $month", "I ${did.replaceFirst(" ", " sidst ")} i $month")
         else -> ago.replaceFirstChar { it.uppercase() }
     }
 }

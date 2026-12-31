@@ -95,6 +95,7 @@ import app.closer.domain.isHello
 import app.closer.domain.lastTime
 import app.closer.domain.explain
 import app.closer.domain.timeCount
+import app.closer.domain.two
 import app.closer.domain.withVia
 import app.closer.domain.step
 import app.closer.domain.title
@@ -168,11 +169,11 @@ fun PersonContent(
                     Text(state.person.name, Modifier.semantics {
                         if (!everyday) state.ringDescription()?.let { stateDescription = it }
                     }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                    Text(if (paused) say("Paused", "På pause") else if (everyday) say("See every day", "Ses hver dag") else if (state.unknown) say("Nothing noted yet", "Intet noteret endnu") else s.daysSince?.let(state::lastTime)
-                        ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) say("Not together in the past year", "Ikke sammen det seneste år") else if (state.events.isNotEmpty()) say("Nothing that counts in the past year", "Intet der tæller det seneste år") else say("More than a year ago", "For mere end et år siden"); Counts.CALLS -> say("No call in the past year", "Intet opkald det seneste år"); Counts.VISITS -> say("Not met in the past year", "Ikke set det seneste år") },
+                    Text(if (paused) say("Paused", "På pause") else if (everyday) say("See every day", "Ses hver dag") else if (state.unknown) say("Nothing noted yet", "Der er ikke noteret noget endnu") else s.daysSince?.let(state::lastTime)
+                        ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) say("Not together in the past year", "I har ikke været sammen det seneste år") else if (state.events.isNotEmpty()) say("Nothing that counts in the past year", "Ingen kontakt der tæller det seneste år") else say("More than a year ago", "For mere end et år siden"); Counts.CALLS -> say("No call in the past year", "Ingen opkald det seneste år"); Counts.VISITS -> say("Not met in the past year", "I har ikke set hinanden det seneste år") },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     if (paused) TextButton(onClick = { onPause(false) }) { Text(say("Resume", "Genoptag")) }
-                    else AssistChip(onGoal, { Text(state.goalText() + (if (state.person.apart && state.listed) " · " + say("from afar", "på afstand") else ""), textAlign = TextAlign.Center) }, Modifier.padding(top = 4.dp))
+                    else AssistChip(onGoal, { Text(state.goalText() + (if (state.person.apart && state.listed) " · " + say("from afar", "på distancen") else ""), textAlign = TextAlign.Center) }, Modifier.padding(top = 4.dp))
                     if (state.via != null || state.person.isGroup && (chat != null || phone != null)) {
                         Text(say("Contact via", "Kontakt via") + " ${recipient.person.name.substringBefore(' ')}", Modifier.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -184,15 +185,15 @@ fun PersonContent(
                         if (!paused) add(ProfileAction(R.drawable.ic_calendar, say("Plan", "Planlæg"), strong = visits && openRing, onClick = onPlan))
                         add(ProfileAction(R.drawable.ic_check, say("Note", "Notér"), say("Note something", "Notér noget")) { logging = true })
                     })
-                    if (explainRing && s.due != null) Text(say("The ring closes after contact that counts toward your goal. It opens when it’s time again.", "Ringen lukker sig efter kontakt der tæller med i dit mål. Den åbner sig når det er tid igen."), Modifier.padding(top = 24.dp),
+                    if (explainRing && s.due != null) Text(say("The ring closes after contact that counts toward your goal. It opens when it’s time again.", "Ringen lukker sig når I har haft kontakt der tæller med i dit mål. Den åbner sig igen når det er tid."), Modifier.padding(top = 24.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     // One suggestion at most.
                     if (state.toConfirm != null) Suggestion(state.person.askedAbout(day = onDay(state.toConfirm.date, s.today))) {
                         TextButton({ asking = true }) { Text(say("Answer", "Svar")) }
                     }
                     else if (state.planned != null) Unit
-                    else if (warmUp != null) Suggestion(say("Hard to start?", "Svært at komme i gang?"), say("Saying hello to ${warmUp.name} first can make it easier.", "Det kan hjælpe at sige hej til ${warmUp.name} først.")) { TextButton({ onOpen(warmUp.id) }) { Text(say("Go to ${warmUp.name}", "Gå til ${warmUp.name}")) } }
-                    else if (goalTooTight(state.person, s)) Suggestion(every(state.person.goalDays).let { say("Is $it too often?", "Er $it for ofte?") }) { TextButton(onRelax) { Text(say("Try", "Prøv") + " ${every(relaxedDays(state.person.goalDays))}") } }
+                    else if (warmUp != null) Suggestion(say("Hard to start?", "Svært at komme i gang?"), say("Saying hello to ${warmUp.name} first can make it easier.", "Det kan være lettere hvis du siger hej til ${warmUp.name} først.")) { TextButton({ onOpen(warmUp.id) }) { Text(say("Go to ${warmUp.name}", "Gå til ${warmUp.name}")) } }
+                    else if (goalTooTight(state.person, s)) Suggestion(every(state.person.goalDays).let { say("Is $it too often?", "Er $it lidt for tit?") }) { TextButton(onRelax) { Text(say("Try", "Prøv") + " ${every(relaxedDays(state.person.goalDays))}") } }
                     else if (step != null && !answered) Suggestion(step.title(through, state.one), state.explain(step)) {
                         if (step.kind == Kind.MEET) TextButton({ answered = true; onAfar() }) { Text(say("Not meeting up", "Vi ses ikke fysisk")) }
                         else TextButton(onStay) { Text(say("Fine as it is", "Det er fint som det er")) }
@@ -229,7 +230,7 @@ fun PersonContent(
             if (!paused && !everyday && history.isNotEmpty()) item(key = "ladder") { Line(say("How you keep in touch", "Sådan holder I kontakten"), state.whereYouAre().replaceFirstChar(Char::uppercase)) }
             for ((from, to, days) in history.stretches()) {
                 item(key = "$to") {
-                    Text(monthsName(from, to) + if (days.isNotEmpty() || everyday) "" else if (state.needed > 1) " · " + say("Nothing together", "Intet sammen") else " · " + say("Nothing noted", "Intet noteret"), Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+                    Text(monthsName(from, to) + if (days.isNotEmpty() || everyday) "" else if (state.needed > 1) " · " + say("Nothing together", "Ikke sammen") else " · " + say("Nothing noted", "Ikke noget noteret"), Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(days, key = { "${it.date}" }) { d ->
@@ -266,7 +267,7 @@ fun PersonContent(
         AlertDialog(
             onDismissRequest = { checking = null },
             title = { Text(n.entry.title.ifBlank { say("Planned", "Planlagt") }) },
-            text = { Text("${shortDate(n.date, s.today)}${say(", from your calendar.", ", fra din kalender.")}" + if (n.entry.key == state.planned?.entry?.key) say(" Closer won't remind you before then.", " Closer minder dig ikke om noget før da.") else "") },
+            text = { Text("${shortDate(n.date, s.today)}${say(", from your calendar.", ", fra din kalender.")}" + if (n.entry.key == state.planned?.entry?.key) say(" Closer won't remind you before then.", " Closer minder dig ikke om noget inden da.") else "") },
             confirmButton = { TextButton(onClick = { checking = null }) { Text(say("OK", "OK")) } },
             dismissButton = { TextButton(onClick = { checking = null; onNotThem(n) }) { Text(say("Not with ${state.one ?: "them"}", "Ikke med ${state.one ?: "dem"}")) } },
         )
@@ -299,7 +300,7 @@ fun PersonContent(
     deleting?.let { e ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text(say("Delete this entry?", "Slet det her?")) },
+            title = { Text(say("Delete this entry?", "Vil du slette dette?")) },
             text = { Text("${e.describe(through, state.one)}, ${shortDate(e.date(state.zone), s.today)}") },
             confirmButton = { TextButton(onClick = { deleting = null; onDeleteEvent(e) }) { Text(say("Delete", "Slet")) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(say("Cancel", "Annuller")) } },
@@ -310,12 +311,12 @@ fun PersonContent(
             onDelete = { describing = null; deleting = e })
     }
     // All the same to Closer. Which one it was can be said afterwards.
-    val examples = if (through) null else if (state.person.apart) say("A letter, a parcel, a gift", "Et brev, en pakke, en gave") else say("A meal, a helping hand, a gift", "Et måltid, en hjælpende hånd, en gave")
+    val examples = if (through) null else if (state.person.apart) say("A letter, a parcel, a gift", "Et brev, en pakke, en gave") else say("A meal, a helping hand, a gift", "En middag, en hjælpende hånd, en gave")
     if (did) LogDialog(s.today, listOf(Kind.DO to say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}")), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }, examples = examples) { kind, date, who ->
         did = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
     if (logging) LogDialog(s.today,
-        if (everyday) listOf(Kind.MEET to say("We made time", "Vi havde tid sammen"), Kind.DO to if (through) say("We did something, just us", "Vi lavede noget sammen, bare os") else say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}"))
-        else if (through) listOf(Kind.DO to say("We did something, just us", "Vi lavede noget sammen, bare os"), Kind.MEET to say("We met", "Vi sås"), Kind.CALL to say("We talked", "Vi talte sammen"), Kind.TEXT to say("I sent something", "Jeg sendte noget"))
+        if (everyday) listOf(Kind.MEET to say("We made time", "Vi tog os tid til hinanden"), Kind.DO to if (through) say("We did something, just us", "Vi lavede noget, bare os${state.one.two}") else say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}"))
+        else if (through) listOf(Kind.DO to say("We did something, just us", "Vi lavede noget, bare os${state.one.two}"), Kind.MEET to say("We met", "Vi sås"), Kind.CALL to say("We talked", "Vi talte sammen"), Kind.TEXT to say("I sent something", "Jeg sendte noget"))
         else listOf(Kind.DO to say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}"), Kind.MEET to say("We met", "Vi sås"), Kind.CALL to say("We talked", "Vi talte sammen"), Kind.TEXT to say("I wrote", "Jeg skrev")),
         state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }, self = state.person.id, alongside = alongside, examples = examples) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
@@ -411,7 +412,7 @@ fun NoteDialog(title: String, day: String?, words: String?, onSave: (String) -> 
 
 /** Whether there was an app for it. */
 fun open(context: Context, intent: Intent): Boolean = try { context.startActivity(intent); true }
-    catch (e: ActivityNotFoundException) { Toast.makeText(context, say("No app on this phone can do that.", "Ingen app på telefonen kan gøre det."), Toast.LENGTH_LONG).show(); false }
+    catch (e: ActivityNotFoundException) { Toast.makeText(context, say("No app on this phone can do that.", "Der er ingen app på telefonen til det."), Toast.LENGTH_LONG).show(); false }
 
 @Composable
 private fun WhoWasThere(people: List<Person>, absent: List<Long>, modifier: Modifier = Modifier, onChange: (List<Long>) -> Unit) = FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -188,7 +188,7 @@ fun HomeContent(
                         items(rows(others, columns)) { row ->
                             Row(Modifier.fillMaxWidth(), Arrangement.Center) { row.forEach { key(it.person.id) { Small(it, face, Modifier.width(cell), onOpen) } } }
                         }
-                        if (!ready) item { Quiet(say("Finish setup", "Gør opsætningen færdig"), onSetup) }
+                        if (!ready) item { Quiet(say("Finish setup", "Færdiggør opsætningen"), onSetup) }
                     }
                 }
                 // Faces do not run into the clock.
@@ -323,7 +323,7 @@ private fun Field(card: Card, line: String?, full: Float, today: LocalDate, top:
                             if (declined) liveRegion = LiveRegionMode.Polite
                         }
                         // The sky says enough, except to whoever cannot see it.
-                        if (line == null) Spacer(said.fillMaxWidth().height(112.dp).semantics { contentDescription = say("All quiet today", "Alt er roligt i dag") })
+                        if (line == null) Spacer(said.fillMaxWidth().height(112.dp).semantics { contentDescription = say("All quiet today", "Alt er stille og roligt i dag") })
                         else Text(
                             line,
                             Modifier.padding(top = 64.dp, bottom = 36.dp).then(centre).then(said),
@@ -378,7 +378,7 @@ private fun Hello(state: PersonState, act: HomeActions, onOpen: (Long) -> Unit, 
         phone?.let { state.callLabel() to { act.call(it, opened) } }.takeIf { !ask && (!plan || chat == null) },
         chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { !writeFirst && (!visit || ask) },
         (say("Plan", "Planlæg") to { act.plan(state.person.id) }).takeIf { plan && !visit },
-    ).ifEmpty { listOf(if (state.person.apart || greeting != null) say("Been in touch", "Vi har haft kontakt") to { onOpen(state.person.id) } else say("Plan", "Planlæg") to { act.plan(state.person.id) }) }
+    ).ifEmpty { listOf(if (state.person.apart || greeting != null) say("Been in touch", "Vi har været i kontakt") to { onOpen(state.person.id) } else say("Plan", "Planlæg") to { act.plan(state.person.id) }) }
     ways.forEachIndexed { i, (label, go) -> if (i == 0) Strong(label, go) else Soft(label, go) }
 }
 
@@ -422,14 +422,14 @@ private fun Small(state: PersonState, face: Dp, modifier: Modifier, onOpen: (Lon
 private fun Empty(ready: Boolean, canAdd: Boolean, onAdd: () -> Unit, onSetup: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Text(say("Who do you want to stay close to?", "Hvem vil du gerne holde kontakten med?"), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-        Text(say("Closer notices when it has been a while, and makes the next hello easier. Everything stays on this phone.", "Closer lægger mærke til når der er gået et stykke tid, og gør det nemmere at sige hej igen. Alt bliver på telefonen."), Modifier.padding(top = 16.dp),
+        Text(say("Closer notices when it has been a while, and makes the next hello easier. Everything stays on this phone.", "Closer siger til når der er gået et stykke tid, og gør det lettere at sige hej igen. Alt bliver på telefonen."), Modifier.padding(top = 16.dp),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(32.dp))
         // Only contacts are needed to begin; the rest makes the app see more.
         if (canAdd) Button(onClick = onAdd) { Text(say("Add person", "Tilføj person")) } else Button(onClick = onSetup) { Text(say("Get started", "Kom i gang")) }
-        if (canAdd && !ready) TextButton(onClick = onSetup, Modifier.padding(top = 8.dp)) { Text(say("Finish setup", "Gør opsætningen færdig")) }
+        if (canAdd && !ready) TextButton(onClick = onSetup, Modifier.padding(top = 8.dp)) { Text(say("Finish setup", "Færdiggør opsætningen")) }
     }
 }
 
 /** For the people within a group, on its page. */
-fun PersonState.since() = if (person.paused) say("Paused", "På pause") else if (person.everyday) say("See every day", "Ses hver dag") else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counting) { Counts.ANY -> if (needed > 1) say("Not together", "Ikke sammen") else if (events.isNotEmpty()) say("Nothing that counts", "Intet der tæller") else say("Over a year", "Over et år"); Counts.CALLS -> say("No call", "Intet opkald"); Counts.VISITS -> say("Not met", "Ikke set") }; 0 -> say("Today", "I dag"); else -> longAgo(d, status.today)?.replaceFirstChar(Char::uppercase) ?: dayCount(d) }
+fun PersonState.since() = if (person.paused) say("Paused", "På pause") else if (person.everyday) say("See every day", "Ses hver dag") else if (unknown) "" else when (val d = status.daysSince) { null -> when (person.counting) { Counts.ANY -> if (needed > 1) say("Not together", "Ikke sammen") else if (events.isNotEmpty()) say("Nothing that counts", "Ikke noget der tæller") else say("Over a year", "Over et år"); Counts.CALLS -> say("No call", "Ingen opkald"); Counts.VISITS -> say("Not met", "Ikke set hinanden") }; 0 -> say("Today", "I dag"); else -> longAgo(d, status.today)?.replaceFirstChar(Char::uppercase) ?: dayCount(d) }

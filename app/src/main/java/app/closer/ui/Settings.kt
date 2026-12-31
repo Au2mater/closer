@@ -36,11 +36,11 @@ fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, o
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onImport) }
     Scaffold(topBar = { TopAppBar(title = { Text(say("Settings", "Indstillinger")) }, navigationIcon = { BackButton(onBack) }) }) { inner ->
         Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
-            Line(say("Remind me at", "Mind mig om det kl.")) {
+            Line(say("Remind me at", "Påmindelser kl.")) {
                 Stepper("%02d:00".format(hour), say("Earlier", "Tidligere"), say("Later", "Senere"),
                     if (hour > 0) ({ onHour(hour - 1) }) else null, if (hour < 23) ({ onHour(hour + 1) }) else null)
             }
-            Line(say("Holidays", "Højtider"), say("Whom to greet, and when", "Hvem du vil hilse på, og hvornår"), onClick = onHolidays)
+            Line(say("Holidays", "Højtider"), say("Whom to greet, and when", "Hvem du vil sige hej til, og hvornår"), onClick = onHolidays)
             Line(say("Access", "Adgang"), onClick = onSetup)
             Line(say("Back up", "Sikkerhedskopiér"), onClick = { export.launch("closer-backup.json") })
             Line(say("Restore", "Gendan"), onClick = { restoring = true })
@@ -56,8 +56,8 @@ fun SettingsContent(hour: Int, onHour: (Int) -> Unit, onExport: (Uri) -> Unit, o
     )
     if (restoring) AlertDialog(
         onDismissRequest = { restoring = false },
-        title = { Text(say("Restore a backup?", "Gendan en sikkerhedskopi?")) },
-        text = { Text(say("It replaces everything in the app now.", "Den erstatter alt i appen.")) },
+        title = { Text(say("Restore a backup?", "Vil du gendanne en sikkerhedskopi?")) },
+        text = { Text(say("It replaces everything in the app now.", "Den erstatter alt det der er i appen nu.")) },
         confirmButton = { TextButton(onClick = { restoring = false; import.launch(arrayOf("*/*")) }) { Text(say("Choose file", "Vælg fil")) } },
         dismissButton = { TextButton(onClick = { restoring = false }) { Text(say("Cancel", "Annuller")) } },
     )

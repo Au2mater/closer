@@ -217,7 +217,7 @@ class Reminders(private val context: Context) {
             if (asked != null) putExtra(EXTRA_KEY, asked.entry.key).putExtra(EXTRA_TIME, asked.entry.metAt(state.zone)).putExtra(EXTRA_SERIES, asked.entry.series).putExtra(EXTRA_BEGIN, asked.entry.begin).putExtra(EXTRA_WITH, asked.with.map { it.id }.toLongArray())
         }, IMMUTABLE)
 
-        val text = listOfNotNull(asked?.let { shortDate(it.date, s.today).replaceFirstChar(Char::lowercase).let { day -> say("It was planned for $day.", "Det var planlagt til $day.") } }, say("Last reminder for now.", "Sidste påmindelse for nu.").takeIf { last }).joinToString(" ")
+        val text = listOfNotNull(asked?.let { shortDate(it.date, s.today).replaceFirstChar(Char::lowercase).let { day -> say("It was planned for $day.", "Det var planlagt til $day.") } }, say("Last reminder for now.", "Sidste påmindelse i denne omgang.").takeIf { last }).joinToString(" ")
         val b = builder(if (asked != null) p.askedAbout(p.name) else p.reminderTitle(), p.id).setContentText(text)
         val chat = state.chat.takeIf { !p.everyday && asked == null && (state.writeFirst || ask) && it.possible(context) }
         val phone = state.reach.phone.takeIf { !ask || chat == null }
@@ -230,7 +230,7 @@ class Reminders(private val context: Context) {
                 b.addAction(0, say("We met", "Vi sås"), action(MET))
             }
         // There is room for three, and opening the reminder offers the rest.
-        } else if (!last || chat == null || phone == null) b.addAction(0, if (p.everyday) say("We did", "Det har vi") else if (p.counting == Counts.VISITS) say("We met", "Vi sås") else say("Been in touch", "Vi har haft kontakt"), action(DONE))
+        } else if (!last || chat == null || phone == null) b.addAction(0, if (p.everyday) say("We did", "Det har jeg gjort") else if (p.counting == Counts.VISITS) say("We met", "Vi sås") else say("Been in touch", "Vi har været i kontakt"), action(DONE))
         if (last) b.addAction(0, say("Less often", "Sjældnere"), action(RELAX)) else if (chat == null || phone == null) b.addAction(0, say("In $REPEAT_REMINDER_DAYS days", "Om $REPEAT_REMINDER_DAYS dage"), action(SNOOZE))
         return post(null, p.id, b)
     }

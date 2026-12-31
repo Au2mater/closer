@@ -69,7 +69,7 @@ private fun whatsAppLink(phone: String?): Intent? {
 /** The first of these that works, in a window of its own, so that coming back to Closer is coming back to Closer. */
 fun openFirst(c: Context, ways: List<Intent>): Boolean {
     for (i in ways) try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true } catch (e: ActivityNotFoundException) {} catch (e: SecurityException) {}
-    Toast.makeText(c, say("No app on this phone can do that.", "Ingen app på telefonen kan gøre det."), Toast.LENGTH_LONG).show()
+    Toast.makeText(c, say("No app on this phone can do that.", "Der er ingen app på telefonen til det."), Toast.LENGTH_LONG).show()
     return false
 }
 
