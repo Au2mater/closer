@@ -16,7 +16,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import app.closer.ui.MainViewModel
-import app.closer.ui.dailyReflection
 import java.util.TimeZone
 import app.closer.domain.*
 import app.closer.notify.EXTRA_PERSON
@@ -353,14 +352,14 @@ class QuietDayTest : LaunchTest() {
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("GMT-12:00"))
             val today = app.repository.today()
-            runBlocking { app.repository.dao.add(Person(name = "Mum", paused = true, created = today.toEpochDay()), emptyList()) }
+            runBlocking { app.repository.dao.add(Person(name = "Mum", goalDays = 1, created = today.toEpochDay()), emptyList()) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                waitFor(hasText(dailyReflection(today)))
+                waitFor(hasContentDescription("All quiet today"))
                 TimeZone.setDefault(TimeZone.getTimeZone("GMT+14:00"))
                 app.sendBroadcast(Intent(Intent.ACTION_TIMEZONE_CHANGED))
                 val next = app.repository.today()
                 check(next > today)
-                waitFor(hasText(dailyReflection(next)))
+                waitFor(hasText("Say hello to Mum?"))
             }
         } finally {
             TimeZone.setDefault(original)

@@ -712,6 +712,47 @@ class DomainTest {
         assertEquals(1f, sky(listOf(ladderOf(event(5)) { copy(seenUntil = today.toEpochDay() - 20) }))!!, 0f)
     }
 
+    @Test fun aQuietDaySaysSomethingTrueOrNothing() {
+        fun who(id: Long, name: String, vararg e: Event, change: Person.() -> Person = { this }): PersonState {
+            val p = person(days = 14).copy(id = id, name = name).change()
+            return e.map { it.copy(personId = id) }.let { PersonState(Watched(p, emptyList()), it, status(p, it, today, zone), zone) }
+        }
+        fun day(ago: Long) = today.minusDays(ago).dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        fun plan(title: String, inDays: Long) = Plan(entry(title, inDays), emptyList(), today.plusDays(inDays))
+        assertNull(quietLine(emptyList()))
+        assertEquals("You talked with Mum today", quietLine(listOf(who(1, "Mum", event(0)))))
+        assertEquals("You saw Mum yesterday", quietLine(listOf(who(1, "Mum", event(1, Kind.MEET)))))
+        assertEquals("You did something for Mum on ${day(6)}", quietLine(listOf(who(1, "Mum", event(6, Kind.DO)))))
+        assertNull(quietLine(listOf(who(1, "Mum", event(7, Kind.MEET)))))
+        // The nearest day, and of one day what mattered most.
+        assertEquals("You talked with Bo yesterday", quietLine(listOf(who(1, "Mum", event(3, Kind.DO)), who(2, "Bo", event(1)))))
+        assertEquals("You saw Mum yesterday", quietLine(listOf(who(2, "Bo", event(1)), who(1, "Mum", event(1, Kind.MEET)))))
+        // The same visit is told once, with everyone who was there.
+        assertEquals("You saw Mum & Bo yesterday", quietLine(listOf(who(1, "Mum", event(1, Kind.MEET)), who(2, "Bo", event(1, Kind.MEET)))))
+        // Nothing that asks for something: no messages, and nobody it is time for, or who is paused or seen anyway.
+        assertNull(quietLine(listOf(who(1, "Mum", event(1, Kind.TEXT, Direction.IN)))))
+        assertNull(quietLine(listOf(who(1, "Mum", event(5)) { copy(goalDays = 3) })))
+        assertNull(quietLine(listOf(who(1, "Mum", event(1)) { copy(paused = true) }, who(2, "Bo", event(1, Kind.MEET)) { copy(everydaySince = 0) })))
+        // What is ahead goes first when it is as near, in the user's own words.
+        val mum = who(1, "Mum", event(1, Kind.MEET))
+        assertEquals("Dinner with Mum tomorrow", quietLine(listOf(mum.copy(plans = listOf(plan(" Dinner with Mum ", 1))))))
+        assertEquals("You saw Mum yesterday", quietLine(listOf(mum.copy(plans = listOf(plan("Dinner with Mum", 2))))))
+        assertEquals("Cabin with Mum today", quietLine(listOf(mum.copy(plans = listOf(plan("Cabin with Mum", -2))))))
+        assertEquals("You saw Mum yesterday", quietLine(listOf(mum.copy(plans = listOf(plan("Mum ".repeat(12), 0), plan("", 0))))))
+        // With a plan there is nothing left to ask of the user, even if it was time.
+        assertEquals("Dinner with Mum tomorrow", quietLine(listOf(who(1, "Mum", event(40)).copy(plans = listOf(plan("Dinner with Mum", 1))))))
+        assertNull(quietLine(listOf(who(1, "Mum").copy(plans = listOf(plan("Dinner with Mum", 7))))))
+    }
+
+    @Test fun aGroupIsNamedOnceOnAQuietDay() {
+        val anna = Person(id = 1, name = "Anna", goalDays = 14, created = today.toEpochDay(), solo = true); val bo = anna.copy(id = 2, name = "Bo", solo = false); val cy = bo.copy(id = 3, name = "Cy")
+        val group = Person(id = 9, name = "The Bergs", goalDays = 14, created = today.toEpochDay(), isGroup = true)
+        fun line(vararg there: Long) = quietLine(states(listOf(anna, bo, cy, group).map { Watched(it, emptyList()) }, listOf(1L, 2L, 3L).map { Membership(9, it, 0) },
+            there.map { event(1, Kind.MEET).copy(personId = it, source = Event.MANUAL) }, today, zone).filter { it.listed })
+        assertEquals("You saw The Bergs yesterday", line(1, 2, 3))
+        assertEquals("You saw Anna & Bo yesterday", line(1, 2))
+    }
+
     /** Someone in the app for long, with these moments of contact. */
     private fun ladderOf(vararg e: Event, change: Person.() -> Person = { this }): PersonState {
         val p = person(days = 30).copy(created = today.toEpochDay() - 400).change()
