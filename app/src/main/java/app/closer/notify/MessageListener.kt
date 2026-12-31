@@ -9,12 +9,15 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationCompat.MessagingStyle
 import app.closer.app
+import app.closer.data.ATTEMPT_SECONDS
 import app.closer.domain.Channel
 import app.closer.domain.Direction
 import app.closer.domain.Kind
 import app.closer.domain.Seen
 import app.closer.domain.cleanName
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Chat apps keep their messages private, but their notifications say who wrote and when.
@@ -31,7 +34,10 @@ class MessageListener : NotificationListenerService() {
         val channel = Channel.ofPackage(sbn.packageName) ?: return
         app.scope.launch {
             try {
-                app.repository.record(parseNotification(channel, sbn.notification, sbn.postTime))
+                val seen = parseNotification(channel, sbn.notification, sbn.postTime)
+                val counts = lasted(seen) { getActiveNotifications(arrayOf(sbn.key))?.firstOrNull()?.let { parseNotification(channel, it.notification, it.postTime) }.orEmpty() }
+                if (!counts) return@launch
+                app.repository.record(seen)
                 Reminders(app).clearAnswered(app.repository, app.clock.zone)
             }
             catch (e: RuntimeException) { Log.w("Closer", "Skipped a notification", e) }
@@ -46,6 +52,13 @@ class MessageListener : NotificationListenerService() {
 }
 
 private const val CALL_TYPE_ONGOING = 2
+
+/** A chat app does not say how long a call was, so a call counts if it is still going on after a while. [now] is what the notification says by then. */
+internal suspend fun lasted(seen: List<Seen>, now: () -> List<Seen>): Boolean {
+    val call = seen.singleOrNull { it.kind == Kind.CALL } ?: return true
+    delay(ATTEMPT_SECONDS.seconds)
+    return now().any { it.kind == Kind.CALL && it.name == call.name }
+}
 
 fun parseNotification(channel: Channel, n: Notification, postTime: Long): List<Seen> {
     if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return emptyList()

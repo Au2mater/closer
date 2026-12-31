@@ -18,6 +18,7 @@ import app.closer.data.READ_BEEPER
 import app.closer.domain.*
 import app.closer.notify.ReminderActions
 import app.closer.notify.Reminders
+import app.closer.notify.lasted
 import app.closer.notify.parseNotification
 import app.closer.work.DailyCheck
 import app.closer.ui.MainViewModel
@@ -505,6 +506,12 @@ class RepositoryTest {
         assertEquals(0, events(other).size)
     }
 
+    @Test fun aCallCountsAfterTwentySeconds() = runBlocking {
+        calls = listOf(call("12345678", ago(1), 20, 2), call("12345678", ago(2), 21, 2), call("12345678", ago(3), 20, 1), call("12345678", ago(4), 21, 1))
+        val mum = add(1); repo.sync()
+        assertEquals(listOf(ago(2), ago(4)), events(mum).map { it.time })
+    }
+
     @Test fun aLongChatCallIsOneCall() = runBlocking {
         val mum = add(1)
         repo.record((0..5).map { seen("Mum", now + it * 60_000, Channel.WHATSAPP, Kind.CALL) })
@@ -557,6 +564,19 @@ class RepositoryTest {
         fun n(timer: Boolean) = Notification.Builder(app, "c").setContentTitle("Mum").setCategory(Notification.CATEGORY_CALL).setUsesChronometer(timer).build()
         assertEquals(0, parseNotification(Channel.WHATSAPP, n(false), 99).size)
         assertEquals(Kind.CALL, parseNotification(Channel.WHATSAPP, n(true), 99).single().kind)
+    }
+
+    @Test fun countsChatCallsOnlyIfStillGoingAfterTwentySeconds() = kotlinx.coroutines.test.runTest {
+        val call = listOf(seen("Mum", now, Channel.WHATSAPP, Kind.CALL))
+        assertTrue(lasted(call) { call })
+        assertEquals(20_000L, testScheduler.currentTime)
+        // Hung up, or by then a call with someone else.
+        assertFalse(lasted(call) { emptyList() })
+        assertFalse(lasted(call) { listOf(seen("Bo", now, Channel.WHATSAPP, Kind.CALL)) })
+        // Messages do not wait.
+        val before = testScheduler.currentTime
+        assertTrue(lasted(listOf(seen("Mum", now, Channel.WHATSAPP, Kind.TEXT))) { emptyList() })
+        assertEquals(before, testScheduler.currentTime)
     }
 
     // Reminders

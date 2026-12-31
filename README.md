@@ -16,7 +16,7 @@ Why it exists: the [manifesto](MANIFESTO.md), and the [evidence behind it](docs/
 | WhatsApp, Messenger, Signal, Telegram, Beeper and others, RCS chats | yes, from notifications | only replies typed in the notification | no |
 | The same, if you use them through Beeper | as above | yes, if allowed | what you sent in the last 30 days |
 
-Chat apps keep their messages private, so muted chats and messages you send there go unseen. Tap **Note** for those, or allow *Beeper* under *Access* if you use it. Missed calls never count.
+Chat apps keep their messages private, so muted chats and messages you send there go unseen. Tap **Note** for those, or allow *Beeper* under *Access* if you use it. A call counts once you talked for more than 20 seconds; missed calls and shorter ones never do.
 
 **Message.** Opens the chat with that person in the app you last wrote in: WhatsApp, Signal, Telegram and Viber, if they added themselves to the contact card. Others open at their front page, and without a chat app it is an ordinary text. Come back within two days with nothing seen meanwhile, and Closer asks once: *Did you say hello?* *Yes* counts as a message from you.
 
