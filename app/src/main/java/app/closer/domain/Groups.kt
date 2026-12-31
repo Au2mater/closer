@@ -73,7 +73,7 @@ fun PersonState.alongside(all: List<PersonState>): List<PersonState> = when {
 }.filter { !it.person.everyday && it.members.none { m -> m.person.everyday } }
 
 /** The same call, message or meeting, whoever it is stored with. */
-private val Event.moment get() = source to sourceKey
+val Event.moment get() = source to sourceKey
 
 fun joinNames(names: List<String>, short: List<String> = names.map { it.substringBefore(' ') }): String {
     fun join(n: List<String>) = when {

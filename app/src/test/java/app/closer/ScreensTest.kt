@@ -131,13 +131,25 @@ class ScreensTest {
             state(2, "Jonas Berg", listOf(41), 30).with { copy(snoozeUntil = day + 2, lastNotified = day - 1, reminders = 1) },
             texted(3, "Sofie", 16).with { copy(reminders = 2, lastNotified = day - 1) }, state(4, "Freja", emptyList()).with { copy(created = day - 400) })))
         rule.onNodeWithText("Say hello to Freja?").assertExists()
-        rule.onNodeWithText(dailyReflection(today)).assertDoesNotExist()
+        rule.onNodeWithText("You ", substring = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("Sofie, They wrote last, Reminder set aside").assertExists()
     }
     @Test fun homeAllQuiet() {
         show("home-quiet", content = home(listOf(state(1, "Mum", listOf(1)), state(3, "Sofie", listOf(2)))))
-        rule.onNodeWithText(dailyReflection(today)).assertExists()
+        rule.onNodeWithText("You talked with Mum yesterday").assertExists()
         rule.onNodeWithText("Not today").assertDoesNotExist()
+    }
+    /** Something true, or only the sky. */
+    private fun saysNothing(name: String, dark: Boolean) {
+        show(name, dark, home(listOf(state(1, "Mum", listOf(8)), state(2, "Jonas Berg", listOf(9)), texted(3, "Sofie", 1))))
+        rule.onNodeWithContentDescription("All quiet today").assertExists()
+        rule.onNodeWithText("You ", substring = true).assertDoesNotExist()
+    }
+    @Test fun homeSaysNothing() = saysNothing("home-silent", false)
+    @Test fun homeSaysNothingDark() = saysNothing("home-silent-dark", true)
+    @Test fun homeTellsOfAPlan() {
+        show("home-quiet-plan", content = home(listOf(state(1, "Mum", listOf(5)).copy(plans = listOf(plan("Dinner with Mum", 3, 1))), state(3, "Sofie", listOf(9)))))
+        rule.onNodeWithText("Dinner with Mum on Wednesday").assertExists()
     }
     private val names = listOf("Mum", "Jonas Berg", "Sofie", "Granddad", "Emil Holm", "Freja", "Anna Kristine Lund", "Kasper", "Ida", "Noah", "Clara", "Oscar", "Alma", "Viggo", "Karla", "Malthe", "Ella")
     private fun some(count: Int) = names.take(count).mapIndexed { i, name -> state(i + 1L, name, listOf(1)) }
@@ -206,10 +218,10 @@ class ScreensTest {
         rule.setContent {
             CloserTheme { home(listOf(person.copy(status = person.status.copy(today = day))))() }
         }
-        rule.onNodeWithText(dailyReflection(today)).assertIsDisplayed()
+        rule.onNodeWithText("You talked with Mum yesterday").assertIsDisplayed()
         rule.runOnIdle { day = today.plusDays(1) }
-        rule.onNodeWithText(dailyReflection(today.plusDays(1))).assertIsDisplayed()
-        rule.onNodeWithText(dailyReflection(today)).assertDoesNotExist()
+        rule.onNodeWithText("You talked with Mum on Saturday").assertIsDisplayed()
+        rule.onNodeWithText("You talked with Mum yesterday").assertDoesNotExist()
     }
     @Test fun pullingTheHeaderKeepsPeopleInPlace() {
         var updates = 0

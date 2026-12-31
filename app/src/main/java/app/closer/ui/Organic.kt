@@ -82,12 +82,12 @@ class NightSky(density: Density) {
         Star(at, from, dot(random, at, (if (random.nextFloat() < 0.2f) 1.9f else 0.8f + random.nextFloat() * 0.5f) * dp))
     }
 
-    /** [full] from 0 to 1. Stars keep clear of [corner] and of [around], a face or words, and end where it does if there is more to read [below] it. */
-    fun DrawScope.draw(color: Color, full: Float, around: Rect, corner: Rect, below: Boolean) {
-        val clear = around.inflate(10 * dp)
+    /** [full] from 0 to 1. Stars keep clear of [corner] and of [around], a face or words if there are any, and end where it does if there is more to read [below] it. */
+    fun DrawScope.draw(color: Color, full: Float, around: Rect?, corner: Rect, below: Boolean) {
+        val clear = around?.inflate(10 * dp)
         for (row in 0..(size.height / (SQUARE * dp)).toInt()) for (column in 0..(size.width / (SQUARE * dp)).toInt()) {
             val s = star(row, column)
-            if (clear.contains(s.at) || corner.contains(s.at) || below && s.at.y > around.bottom) continue
+            if (corner.contains(s.at) || clear != null && (clear.contains(s.at) || below && s.at.y > around.bottom)) continue
             val there = ((0.15f + 0.85f * full - s.from) / 0.1f).coerceIn(0f, 1f)
             if (there > 0f) scale(there, s.at) { drawPath(s.shape, color) }
         }

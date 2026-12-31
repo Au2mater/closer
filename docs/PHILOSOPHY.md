@@ -10,7 +10,7 @@ Reviewed December 2026. Sources marked **read** were checked in the paper itself
 
 No study we found tests an app that reminds people to contact existing friends and family. The parts have support; the whole is a reasonable bet, not a proven method.
 
-On quiet days, a question like “Who made you smile recently?” or a line like “Friendship has room for pauses” leaves room to enjoy a memory or simply rest. Even after *Not today*, there is no second invitation. The words follow the calendar and use no contact history.
+On quiet days, a line like “You saw Granddad on Sunday” leaves room to enjoy a memory or look forward to a plan. It tells only what is there, so it cannot praise wrongly or give advice, and it never names someone it is time for, unless there is a plan already. When there is nothing to tell, it says nothing. Even after *Not today*, there is no second invitation.
 
 ## The assumptions, revised
 
@@ -135,7 +135,7 @@ We took the one principle that should still hold, to start with the smallest thi
 |---|---|---|
 | Invite, never scold | No red, scores or streaks; "Say hello to Mum". Two reminders, then quiet and an offer to ask less often | |
 | Make the first step small | Call and message are one tap away. After a long silence, it suggests warming up with a hello to someone you are in touch with | No help with what to say |
-| Days are a prompt, not a verdict | The ring stays closed until a hello is timely. Its opening never grows with delay. The home screen shows no days; someone's own page counts them for a month, and after that only names the month | |
+| Days are a prompt, not a verdict | The ring stays closed until a hello is timely. Its opening never grows with delay. The home screen counts no days; someone's own page counts them for a month, and after that only names the month | |
 | Show how it is going, softly | A night sky on the home screen, by the rhythms the user chose and for everyone together. No number, full at the rhythm itself so more is not better, and never empty | It is still a measure, and measuring can spoil things (see above) |
 | Real exchange counts most | Missed calls, calls of 20 seconds or less and groups never count; goals can ask for calls or visits; a message lasts half as long as a call or a meeting (our judgement: research gives a direction, not a number); "They wrote last" shows when it is your turn | A message you *receive* still closes the ring by default. In chat apps your replies are invisible, so there it only says that they wrote |
 | Friends and family differ | Each person has their own number of days, chosen without having to label the relationship. People can be kept [together](PLAN-groups-and-everyday.md) as a couple, family or circle | |

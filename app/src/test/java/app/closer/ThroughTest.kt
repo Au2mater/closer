@@ -414,7 +414,7 @@ class ThroughScreensTest {
     @Test fun birthdayAhead() {
         val people = all(event(2, 1, Kind.MEET), event(1, 1, Kind.CALL)).filter { it.listed }
         show("birthday") { HomeContent(people, card(chooseStage(Stage(), people), people), true, true, {}, {}, {}, {}, false, {}) }
-        rule.onNodeWithText(dailyReflection(today)).assertExists()
+        rule.onNodeWithText("You saw Emil yesterday").assertExists()
         rule.onNodeWithContentDescription("Emil's birthday · 12 Jan", substring = true).assertExists()
     }
     @Composable private fun Page(id: Long, onLog: (Kind, List<Long>) -> Unit = { _, _ -> }) = all().let { all ->
