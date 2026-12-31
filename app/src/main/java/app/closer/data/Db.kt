@@ -310,6 +310,10 @@ abstract class CloserDao {
     abstract fun watchOff(): Flow<List<String>>
     @Query("DELETE FROM event WHERE source IN (:sources)")
     abstract suspend fun deleteFrom(sources: List<String>)
+    @Query("DELETE FROM event WHERE source = :source AND sourceKey IN (:keys)")
+    abstract suspend fun deleteFrom(source: String, keys: List<String>)
+    @Query("SELECT EXISTS(SELECT 1 FROM event WHERE source = :source)")
+    abstract suspend fun hasFrom(source: String): Boolean
     @Query("DELETE FROM event WHERE sourceKey LIKE 'calendar-%'")
     abstract suspend fun deleteFromCalendar()
     @Query("DELETE FROM sender")
@@ -470,6 +474,7 @@ abstract class CloserDao {
         pruneSettings("hello.%", Long.MAX_VALUE)
         pruneSettings("stage.%", Long.MAX_VALUE)
         pruneSettings("${Repository.SKIPPED}%", Long.MAX_VALUE)
+        pruneSettings("${Repository.CHECKED}%", Long.MAX_VALUE)
         claimSenders()
         forgetSync()
     }
