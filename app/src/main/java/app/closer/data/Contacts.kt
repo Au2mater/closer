@@ -16,12 +16,16 @@ import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
 import android.util.Log
+import app.closer.domain.ANNIVERSARY
+import app.closer.domain.BIRTHDAY
 import app.closer.domain.Identity
 import app.closer.domain.IdentityKind
 import app.closer.domain.Origin
 import app.closer.domain.Person
+import app.closer.domain.SPECIAL_DAY
 import app.closer.domain.YearlyDate
 import app.closer.domain.identity
+import app.closer.domain.say
 import app.closer.domain.yearlyDay
 import java.time.MonthDay
 
@@ -35,7 +39,7 @@ class AddressBook(private val cr: ContentResolver) {
     // The full photo, since a face can be large. Without one, Android gives the thumbnail here.
     private val columns = arrayOf(Contacts._ID, Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME, Contacts.PHOTO_URI)
     private fun Cursor.head() =
-        ContactCard(getLong(0), getString(1).orEmpty(), getString(2) ?: "No name", getString(3), emptyList())
+        ContactCard(getLong(0), getString(1).orEmpty(), getString(2) ?: say("No name", "Uden navn"), getString(3), emptyList())
 
     fun read(picked: Uri): ContactCard? {
         val head = cr.query(picked, columns, null, null, null).map { head() }.firstOrNull() ?: return null
@@ -65,12 +69,12 @@ class AddressBook(private val cr: ContentResolver) {
         val dates = checkNotNull(cr.query(Data.CONTENT_URI, arrayOf(Event.START_DATE, Event.TYPE, Event.LABEL, Data.CONTACT_ID),
             "$ids AND ${Data.MIMETYPE} = ?", args + Event.CONTENT_ITEM_TYPE, null)).map {
             val label = when (getInt(1)) {
-                Event.TYPE_BIRTHDAY -> "Birthday"
-                Event.TYPE_ANNIVERSARY -> "Anniversary"
+                Event.TYPE_BIRTHDAY -> BIRTHDAY
+                Event.TYPE_ANNIVERSARY -> ANNIVERSARY
                 Event.TYPE_CUSTOM -> getString(2)?.trim()?.ifEmpty { null }
                 else -> null
             }
-            getLong(3) to getString(0)?.let(::yearlyDay)?.let { YearlyDate(label ?: "Special day", it, named = getInt(1) == Event.TYPE_CUSTOM && label != null) }
+            getLong(3) to getString(0)?.let(::yearlyDay)?.let { YearlyDate(label ?: SPECIAL_DAY, it, named = getInt(1) == Event.TYPE_CUSTOM && label != null) }
         }.groupBy({ it.first }, { it.second })
         return heads.map { head ->
             val id = head.contactId

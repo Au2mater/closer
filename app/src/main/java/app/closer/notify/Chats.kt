@@ -17,6 +17,7 @@ import app.closer.domain.Channel
 import app.closer.domain.Event
 import app.closer.domain.Kind
 import app.closer.domain.PersonState
+import app.closer.domain.say
 import kotlinx.coroutines.launch
 
 /**
@@ -68,7 +69,7 @@ private fun whatsAppLink(phone: String?): Intent? {
 /** The first of these that works, in a window of its own, so that coming back to Closer is coming back to Closer. */
 fun openFirst(c: Context, ways: List<Intent>): Boolean {
     for (i in ways) try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true } catch (e: ActivityNotFoundException) {} catch (e: SecurityException) {}
-    Toast.makeText(c, "No app on this phone can do that.", Toast.LENGTH_LONG).show()
+    Toast.makeText(c, say("No app on this phone can do that.", "Ingen app på telefonen kan gøre det."), Toast.LENGTH_LONG).show()
     return false
 }
 

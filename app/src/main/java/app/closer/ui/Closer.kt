@@ -37,6 +37,7 @@ import androidx.navigation3.ui.NavDisplay
 import app.closer.domain.Holiday
 import app.closer.domain.alongside
 import app.closer.domain.greetOn
+import app.closer.domain.say
 import app.closer.domain.usualHolidays
 import app.closer.domain.warmUp
 import app.closer.notify.callIntent
@@ -79,7 +80,7 @@ fun Closer(model: MainViewModel) {
     var describing by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(noted) {
         noted?.let {
-            if (snackbar.showSnackbar("Noted", "Add a few words", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) describing = it
+            if (snackbar.showSnackbar(say("Noted", "Noteret"), say("Add a few words", "Tilføj et par ord"), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) describing = it
             model.noted.value = null
         }
     }
@@ -118,7 +119,7 @@ fun Closer(model: MainViewModel) {
 
     /** What waits while Android asks whether Closer may save contacts. It does not ask again if reading them is allowed. */
     var toSave by rememberSaveable { mutableStateOf<ToSave?>(null) }
-    fun show(contact: android.net.Uri) { if (!openContact(context, contact)) model.message.value = "Could not open the contact." }
+    fun show(contact: android.net.Uri) { if (!openContact(context, contact)) model.message.value = say("Could not open the contact.", "Kunne ikke åbne kontakten.") }
     fun save(s: ToSave) = when {
         s.names != null -> model.addThrough(s.names, s.id, picked?.first?.let(android.net.Uri::parse)) { id -> back(); stack.add(PersonScreen(id)); stack.add(GoalScreen(id, true)) }
         s.day != null -> { model.setBirthday(s.id, MonthDay.parse(s.day)); Unit }
@@ -128,7 +129,7 @@ fun Closer(model: MainViewModel) {
     val askSave = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val s = toSave
         toSave = null
-        if (!maySave()) { model.message.value = "Closer needs your contacts for that."; stack.add(Setup) } else if (s != null) save(s)
+        if (!maySave()) { model.message.value = say("Closer needs your contacts for that.", "Det kræver adgang til dine kontakter."); stack.add(Setup) } else if (s != null) save(s)
     }
     fun saving(s: ToSave) { if (maySave()) save(s) else { toSave = s; askSave.launch(arrayOf(READ_CONTACTS, WRITE_CONTACTS)) } }
 
@@ -201,7 +202,7 @@ fun Closer(model: MainViewModel) {
             model.missing.collectAsStateWithLifecycle().value?.let { m -> NoContactDialog(m.name, onSave = { model.saveContact(m.id, null, ::show) }, onPick = { relinking = m.id; pickContact() }) { model.missing.value = null } }
             // Gone if the entry is.
             describing?.let { key -> people?.firstNotNullOfOrNull { p -> p.events.firstOrNull { it.sourceKey == key } } }?.let { e ->
-                NoteDialog("What did you do?", null, e.note, onSave = { describing = null; model.note(e.sourceKey, it) }, onDismiss = { describing = null })
+                NoteDialog(say("What did you do?", "Hvad gjorde du?"), null, e.note, onSave = { describing = null; model.note(e.sourceKey, it) }, onDismiss = { describing = null })
             }
             if (adding) AddDialog(onContact = { adding = false; pickContact() }, onThrough = { adding = false; picked = null; stack.add(ThroughScreen) }, onDismiss = { adding = false })
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding())

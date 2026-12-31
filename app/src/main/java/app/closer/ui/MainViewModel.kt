@@ -24,6 +24,8 @@ import app.closer.domain.Card
 import app.closer.domain.Stage
 import app.closer.domain.card
 import app.closer.domain.chooseStage
+import app.closer.domain.danish
+import app.closer.domain.say
 import app.closer.domain.states
 import app.closer.domain.withPlans
 import app.closer.domain.withOccasions
@@ -55,6 +57,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = app.repository
     private val dao = repository.dao
     private val today = MutableStateFlow(repository.today())
+    /** The names of groups are worked out with the people, so a change of language has to reach them. */
+    private val spoken = MutableStateFlow(danish)
 
     /** A person to show, asked for by a reminder, or 0 for the home screen. */
     val opened = MutableStateFlow<Long?>(null)
@@ -63,7 +67,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val noted = MutableStateFlow<String?>(null)
 
     /** Null while loading. */
-    val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), today,
+    val people = combine(dao.watchPeople(), dao.watchMemberships(), dao.watchEvents(), combine(today, spoken) { day, _ -> day },
         combine(repository.agenda, repository.dates, dao.watchSettings("${Repository.SKIPPED}%"), ::Triple)) { people, memberships, events, today, (agenda, dates, skipped) ->
         withOccasions(withPlans(states(people, memberships, events, today, app.clock.zone), agenda, app.clock.millis()), dates, today, repository.region(), repository.skipped(skipped)).sortedWith(byName)
     }.combine(dao.watchSettings("${Stage.ASIDE}%")) { states, rows ->
@@ -105,6 +109,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() {
+        spoken.value = danish
         newDay()
         val reading = run { sync() }
         run {
@@ -153,7 +158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     launch { awaitFrame(); awaitFrame() }
                     if (existing == null) work.join()
                 }
-                if (work.isActive) message.compareAndSet(null, "Still updating in the background.")
+                if (work.isActive) message.compareAndSet(null, say("Still updating in the background.", "Opdaterer stadig i baggrunden."))
             } finally {
                 updating.value = false
                 settled.value = true
@@ -163,7 +168,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun add(picked: Uri, then: (Long, Boolean) -> Unit) = run {
         val added = repository.add(picked)
-        if (added == null) message.value = "Could not read that contact."
+        if (added == null) message.value = say("Could not read that contact.", "Kunne ikke læse kontakten.")
         else {
             then(added.first, added.second)
             sync()
@@ -171,15 +176,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun nameOf(picked: Uri, then: (String) -> Unit) = run { if (!refused(picked)) repository.nameOf(picked)?.let(then) ?: unreadable() }
-    private suspend fun refused(picked: Uri, id: Long = 0) = repository.cannotBeBetween(picked, id)?.also { message.value = "$it is someone without a phone." } != null
-    private fun unreadable() { message.value = "Could not read that contact." }
+    private suspend fun refused(picked: Uri, id: Long = 0) = repository.cannotBeBetween(picked, id)?.also { message.value = say("$it is someone without a phone.", "$it har ikke selv en telefon.") } != null
+    private fun unreadable() { message.value = say("Could not read that contact.", "Kunne ikke læse kontakten.") }
     /** People without a phone, reached through [via], or through a contact who is not here yet. */
     fun addThrough(names: List<String>, via: Long, picked: Uri?, then: (Long) -> Unit) {
         // A second tap while the contact is being read would add them twice.
         if (adding?.isActive != true) adding = run {
             val between = if (picked == null) via else repository.addBetween(picked)
             if (between == null) unreadable()
-            else repository.addThrough(names, between)?.let(then) ?: run { message.value = NOT_SAVED }
+            else repository.addThrough(names, between)?.let(then) ?: run { message.value = notSaved }
             if (picked != null) run { sync() }
         }
     }
@@ -193,12 +198,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun contact(id: Long, then: (Uri) -> Unit) = run { repository.contactOf(id)?.let(then) ?: miss(id, null) }
     fun setBirthday(id: Long, day: MonthDay) = run { if (repository.contactOf(id) == null) miss(id, day) else saveBirthday(id, day) }
     private suspend fun miss(id: Long, birthday: MonthDay?) { missing.value = dao.person(id)?.let { Missing(id, it.name, birthday) } }
-    private suspend fun saveBirthday(id: Long, day: MonthDay) { if (repository.setBirthday(id, day)) clearAnswered() else message.value = NOT_SAVED }
+    private suspend fun saveBirthday(id: Long, day: MonthDay) { if (repository.setBirthday(id, day)) clearAnswered() else message.value = notSaved }
     /** Links them to [picked], or to a new contact, and goes on with what was asked for. */
     fun saveContact(id: Long, picked: Uri?, then: (Uri) -> Unit) = run {
         val birthday = missing.value?.takeIf { it.id == id }?.birthday
         missing.value = null
-        val wrong = if (picked != null) repository.relink(id, picked) else NOT_SAVED.takeIf { !repository.saveContact(id) }
+        val wrong = if (picked != null) repository.relink(id, picked) else notSaved.takeIf { !repository.saveContact(id) }
         if (wrong != null) message.value = wrong
         else if (birthday != null) saveBirthday(id, birthday)
         // The one just picked needs no second look.
@@ -214,7 +219,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun pause(id: Long, paused: Boolean) = run { dao.setPaused(id, paused); clearAnswered() }
     fun everyday(id: Long, on: Boolean) = run { repository.setEveryday(id, on); if (on) clearAnswered() else sync() }
     fun together(id: Long, days: Int) = run { repository.setTogether(id, days); clearAnswered() }
-    fun deleteHistory(id: Long) = run { repository.deleteHistory(id); message.value = "History deleted." }
+    fun deleteHistory(id: Long) = run { repository.deleteHistory(id); message.value = say("History deleted.", "Historikken er slettet.") }
     fun relax(id: Long) = run { repository.relax(id); Reminders(app).cancel(id) }
     fun remove(id: Long) = run { repository.remove(id); sync() }
     fun log(ids: List<Long>, kind: Kind, date: LocalDate) = run {
@@ -255,7 +260,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun join(id: Long, other: Long, then: (Long) -> Unit) = run { joinNow(id, other, then) }
     fun join(id: Long, picked: Uri, then: (Long) -> Unit) = run {
         val added = repository.add(picked)
-        if (added == null) message.value = "Could not read that contact." else { joinNow(id, added.first, then); sync() }
+        if (added == null) message.value = say("Could not read that contact.", "Kunne ikke læse kontakten.") else { joinNow(id, added.first, then); sync() }
     }
     private suspend fun joinNow(id: Long, other: Long, then: (Long) -> Unit) {
         if (dao.person(id)?.isGroup == true) repository.addMember(id, other) else repository.group(id, other)?.let(then)
@@ -269,13 +274,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun export(to: Uri) = run {
         val text = repository.export()
         withContext(Dispatchers.IO) { app.contentResolver.openOutputStream(to, "wt")!!.use { it.write(text.toByteArray()) } }
-        message.value = "Backup saved."
+        message.value = say("Backup saved.", "Sikkerhedskopien er gemt.")
     }
 
     fun import(from: Uri) = run {
         val text = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(from)!!.use { it.readBytes().decodeToString() } }
-        message.value = try { repository.import(text); Reminders(app).cancelAll(); "Backup restored." }
-            catch (e: IllegalArgumentException) { "That file is not a Closer backup." }
+        message.value = try { repository.import(text); Reminders(app).cancelAll(); say("Backup restored.", "Sikkerhedskopien er gendannet.") }
+            catch (e: IllegalArgumentException) { say("That file is not a Closer backup.", "Filen er ikke en sikkerhedskopi fra Closer.") }
         sync()
     }
 
@@ -285,9 +290,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun run(block: suspend () -> Unit) = viewModelScope.launch {
         try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) {
             Log.e("Closer", "Action failed", e)
-            message.value = "Something went wrong. Please try again."
+            message.value = say("Something went wrong. Please try again.", "Noget gik galt. Prøv igen.")
         }
     }
 }
 
-private const val NOT_SAVED = "Could not save to your contacts."
+private val notSaved get() = say("Could not save to your contacts.", "Kunne ikke gemme i dine kontakter.")

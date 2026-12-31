@@ -69,6 +69,8 @@ import app.closer.R
 import app.closer.domain.askedAbout
 import app.closer.domain.PersonState
 import app.closer.domain.Ring
+import app.closer.domain.onDay
+import app.closer.domain.one
 import app.closer.domain.ring
 import app.closer.domain.ringDescription
 import app.closer.domain.Channel
@@ -77,6 +79,7 @@ import app.closer.domain.Event
 import app.closer.domain.GoalMode
 import app.closer.domain.Kind
 import app.closer.domain.Person
+import app.closer.domain.say
 import app.closer.domain.shownOccasions
 import app.closer.domain.callLabel
 import app.closer.domain.chatLabel
@@ -91,12 +94,12 @@ import app.closer.domain.stretches
 import app.closer.domain.isHello
 import app.closer.domain.lastTime
 import app.closer.domain.explain
+import app.closer.domain.timeCount
 import app.closer.domain.withVia
 import app.closer.domain.step
 import app.closer.domain.title
 import app.closer.domain.whereYouAre
 import app.closer.domain.on
-import app.closer.domain.plural
 import app.closer.domain.relaxedDays
 import app.closer.domain.Entry
 import app.closer.domain.Plan
@@ -154,8 +157,8 @@ fun PersonContent(
     val step = remember(state) { state.step() }
 
     Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }, actions = {
-        if (!paused) IconButton(onClick = { onPause(true) }) { Glyph(R.drawable.ic_pause, "Pause") }
-        IconButton(onClick = onGoal) { Glyph(R.drawable.ic_edit, "Edit") }
+        if (!paused) IconButton(onClick = { onPause(true) }) { Glyph(R.drawable.ic_pause, say("Pause", "Sæt på pause")) }
+        IconButton(onClick = onGoal) { Glyph(R.drawable.ic_edit, say("Edit", "Rediger")) }
     }) }) { inner ->
         LazyColumn(Modifier.padding(inner).fillMaxWidth()) {
             item {
@@ -165,39 +168,39 @@ fun PersonContent(
                     Text(state.person.name, Modifier.semantics {
                         if (!everyday) state.ringDescription()?.let { stateDescription = it }
                     }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                    Text(if (paused) "Paused" else if (everyday) "See every day" else if (state.unknown) "Nothing noted yet" else s.daysSince?.let(state::lastTime)
-                        ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) "Not together in the past year" else if (state.events.isNotEmpty()) "Nothing that counts in the past year" else "More than a year ago"; Counts.CALLS -> "No call in the past year"; Counts.VISITS -> "Not met in the past year" },
+                    Text(if (paused) say("Paused", "På pause") else if (everyday) say("See every day", "Ses hver dag") else if (state.unknown) say("Nothing noted yet", "Intet noteret endnu") else s.daysSince?.let(state::lastTime)
+                        ?: when (state.person.counting) { Counts.ANY -> if (state.needed > 1) say("Not together in the past year", "Ikke sammen det seneste år") else if (state.events.isNotEmpty()) say("Nothing that counts in the past year", "Intet der tæller det seneste år") else say("More than a year ago", "For mere end et år siden"); Counts.CALLS -> say("No call in the past year", "Intet opkald det seneste år"); Counts.VISITS -> say("Not met in the past year", "Ikke set det seneste år") },
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                    if (paused) TextButton(onClick = { onPause(false) }) { Text("Resume") }
-                    else AssistChip(onGoal, { Text(state.goalText() + (if (state.person.apart && state.listed) " · from afar" else ""), textAlign = TextAlign.Center) }, Modifier.padding(top = 4.dp))
+                    if (paused) TextButton(onClick = { onPause(false) }) { Text(say("Resume", "Genoptag")) }
+                    else AssistChip(onGoal, { Text(state.goalText() + (if (state.person.apart && state.listed) " · " + say("from afar", "på afstand") else ""), textAlign = TextAlign.Center) }, Modifier.padding(top = 4.dp))
                     if (state.via != null || state.person.isGroup && (chat != null || phone != null)) {
-                        Text("Contact via ${recipient.person.name.substringBefore(' ')}", Modifier.padding(top = 4.dp),
+                        Text(say("Contact via", "Kontakt via") + " ${recipient.person.name.substringBefore(' ')}", Modifier.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                     Spacer(Modifier.height(16.dp))
                     ProfileActions(buildList {
-                        if (chat != null) add(ProfileAction(R.drawable.ic_chat, "Message", state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) })
-                        if (phone != null) add(ProfileAction(R.drawable.ic_call, "Call", state.callLabel(), invite && !write) { if (open(context, callIntent(phone))) onCalled() })
-                        if (!paused) add(ProfileAction(R.drawable.ic_calendar, "Plan", strong = visits && openRing, onClick = onPlan))
-                        add(ProfileAction(R.drawable.ic_check, "Note", "Note something") { logging = true })
+                        if (chat != null) add(ProfileAction(R.drawable.ic_chat, say("Message", "Skriv"), state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) })
+                        if (phone != null) add(ProfileAction(R.drawable.ic_call, say("Call", "Ring"), state.callLabel(), invite && !write) { if (open(context, callIntent(phone))) onCalled() })
+                        if (!paused) add(ProfileAction(R.drawable.ic_calendar, say("Plan", "Planlæg"), strong = visits && openRing, onClick = onPlan))
+                        add(ProfileAction(R.drawable.ic_check, say("Note", "Notér"), say("Note something", "Notér noget")) { logging = true })
                     })
-                    if (explainRing && s.due != null) Text("The ring closes after contact that counts toward your goal. It opens when it’s time again.", Modifier.padding(top = 24.dp),
+                    if (explainRing && s.due != null) Text(say("The ring closes after contact that counts toward your goal. It opens when it’s time again.", "Ringen lukker sig efter kontakt der tæller med i dit mål. Den åbner sig når det er tid igen."), Modifier.padding(top = 24.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     // One suggestion at most.
-                    if (state.toConfirm != null) Suggestion(state.person.askedAbout(day = shortDate(state.toConfirm.date, s.today).let { if (it == "Today" || it == "Yesterday") it.lowercase() else "on $it" })) {
-                        TextButton({ asking = true }) { Text("Answer") }
+                    if (state.toConfirm != null) Suggestion(state.person.askedAbout(day = onDay(state.toConfirm.date, s.today))) {
+                        TextButton({ asking = true }) { Text(say("Answer", "Svar")) }
                     }
                     else if (state.planned != null) Unit
-                    else if (warmUp != null) Suggestion("Hard to start?", "Saying hello to ${warmUp.name} first can make it easier.") { TextButton({ onOpen(warmUp.id) }) { Text("Go to ${warmUp.name}") } }
-                    else if (goalTooTight(state.person, s)) Suggestion("Is ${every(state.person.goalDays)} too often?") { TextButton(onRelax) { Text("Try ${every(relaxedDays(state.person.goalDays))}") } }
-                    else if (step != null && !answered) Suggestion(step.title(through), state.explain(step)) {
-                        if (step.kind == Kind.MEET) TextButton({ answered = true; onAfar() }) { Text("Not meeting up") }
-                        else TextButton(onStay) { Text("Fine as it is") }
+                    else if (warmUp != null) Suggestion(say("Hard to start?", "Svært at komme i gang?"), say("Saying hello to ${warmUp.name} first can make it easier.", "Det kan hjælpe at sige hej til ${warmUp.name} først.")) { TextButton({ onOpen(warmUp.id) }) { Text(say("Go to ${warmUp.name}", "Gå til ${warmUp.name}")) } }
+                    else if (goalTooTight(state.person, s)) Suggestion(every(state.person.goalDays).let { say("Is $it too often?", "Er $it for ofte?") }) { TextButton(onRelax) { Text(say("Try", "Prøv") + " ${every(relaxedDays(state.person.goalDays))}") } }
+                    else if (step != null && !answered) Suggestion(step.title(through, state.one), state.explain(step)) {
+                        if (step.kind == Kind.MEET) TextButton({ answered = true; onAfar() }) { Text(say("Not meeting up", "Vi ses ikke fysisk")) }
+                        else TextButton(onStay) { Text(say("Fine as it is", "Det er fint som det er")) }
                         when (step.kind) {
                             Kind.TEXT -> if (chat != null) TextButton({ onMessage(chat) }) { Text(state.chatLabel()) }
                             Kind.CALL -> if (phone != null) TextButton({ open(context, callIntent(phone)) }) { Text(state.callLabel()) }
-                            Kind.MEET -> TextButton(onPlan) { Text("Plan") }
-                            Kind.DO -> if (through) TextButton(onPlan) { Text("Plan") } else TextButton({ did = true }) { Text("I did") }
+                            Kind.MEET -> TextButton(onPlan) { Text(say("Plan", "Planlæg")) }
+                            Kind.DO -> if (through) TextButton(onPlan) { Text(say("Plan", "Planlæg")) } else TextButton({ did = true }) { Text(say("I did", "Det har jeg gjort")) }
                         }
                     }
                     Spacer(Modifier.height(28.dp))
@@ -205,33 +208,33 @@ fun PersonContent(
             }
             val upcoming = buildList {
                 for (n in state.plans.take(5)) add(Upcoming(n.date, n.entry.key) {
-                    Line(n.entry.title.ifBlank { "Planned" }, "Planned".takeIf { n.entry.title.isNotBlank() }, onClick = { checking = n.entry.key }) {
+                    Line(n.entry.title.ifBlank { say("Planned", "Planlagt") }, say("Planned", "Planlagt").takeIf { n.entry.title.isNotBlank() }, onClick = { checking = n.entry.key }) {
                         Text(shortDate(n.date, s.today), color = MaterialTheme.colorScheme.primary)
                     }
                 })
                 for (o in state.shownOccasions()) add(Upcoming(o.date, "o${o.person.id}${o.label}${o.date}") {
-                    Line(if (o.person.id != state.person.id) o.title() else o.label, onClick = if (o.holiday != null && o.person.id == state.person.id) ({ choosing = true }) else null) {
+                    Line(if (o.person.id != state.person.id) o.title() else o.shown, onClick = if (o.holiday != null && o.person.id == state.person.id) ({ choosing = true }) else null) {
                         Text(o.on(s.today), color = if (o.date == s.today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 })
             }
-            if (upcoming.isNotEmpty()) item { SectionTitle("Upcoming") }
+            if (upcoming.isNotEmpty()) item { SectionTitle(say("Upcoming", "Kommende")) }
             items(upcoming.sortedBy { it.date }, key = { it.key }) { it.content() }
-            if (state.members.isNotEmpty()) item { SectionTitle("People", separated = upcoming.isNotEmpty()) }
+            if (state.members.isNotEmpty()) item { SectionTitle(say("People", "Personer"), separated = upcoming.isNotEmpty()) }
             items(state.members, key = { "m${it.person.id}" }) { m ->
                 Line(m.person.name, onClick = { onOpen(m.person.id) }) { Text(m.since(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (state.members.isNotEmpty() && history.isNotEmpty()) item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) }
             // Someone new has no ladder yet, and someone seen every day needs none.
-            if (!paused && !everyday && history.isNotEmpty()) item(key = "ladder") { Line("How you keep in touch", state.whereYouAre().replaceFirstChar(Char::uppercase)) }
+            if (!paused && !everyday && history.isNotEmpty()) item(key = "ladder") { Line(say("How you keep in touch", "Sådan holder I kontakten"), state.whereYouAre().replaceFirstChar(Char::uppercase)) }
             for ((from, to, days) in history.stretches()) {
                 item(key = "$to") {
-                    Text(monthsName(from, to) + if (days.isNotEmpty() || everyday) "" else if (state.needed > 1) " · Nothing together" else " · Nothing noted", Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+                    Text(monthsName(from, to) + if (days.isNotEmpty() || everyday) "" else if (state.needed > 1) " · " + say("Nothing together", "Intet sammen") else " · " + say("Nothing noted", "Intet noteret"), Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(days, key = { "${it.date}" }) { d ->
                     val only = d.events.singleOrNull()
-                    Line(d.describe(through), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ if (only.kind == Kind.DO) describing = only.id else deleting = only }) else null,
+                    Line(d.describe(through, state.one), state.details(d.main), onClick = if (only == null) ({ opened = d.date.toEpochDay() }) else if (only.source == Event.MANUAL) ({ if (only.kind == Kind.DO) describing = only.id else deleting = only }) else null,
                         titleModifier = Modifier.dot(state.person.id * 1_000_003 + d.date.toEpochDay(), d.main.first().kind, d.date !in shown) { shown += d.date }) {
                         Text(shortDate(d.date, s.today), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -248,24 +251,24 @@ fun PersonContent(
             title = { Text(state.person.askedAbout()) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("${p.entry.title.ifBlank { "In your calendar" }}, ${shortDate(p.date, s.today)}")
+                    Text("${p.entry.title.ifBlank { say("In your calendar", "I din kalender") }}, ${shortDate(p.date, s.today)}")
                     if (p.with.size > 1) WhoWasThere(p.with, absent, Modifier.padding(top = 12.dp)) { absent = it }
                 }
             },
             confirmButton = {
-                if (state.person.apart) TextButton(onClick = { asking = false; onAnswer(p, present, Kind.CALL) }, enabled = present.isNotEmpty()) { Text("We talked") }
-                TextButton(onClick = { asking = false; onAnswer(p, present, Kind.MEET) }, enabled = present.isNotEmpty()) { Text("We met") }
+                if (state.person.apart) TextButton(onClick = { asking = false; onAnswer(p, present, Kind.CALL) }, enabled = present.isNotEmpty()) { Text(say("We talked", "Vi talte sammen")) }
+                TextButton(onClick = { asking = false; onAnswer(p, present, Kind.MEET) }, enabled = present.isNotEmpty()) { Text(say("We met", "Vi sås")) }
             },
-            dismissButton = { TextButton(onClick = { asking = false; onAnswer(p, null, Kind.MEET) }) { Text("No") } },
+            dismissButton = { TextButton(onClick = { asking = false; onAnswer(p, null, Kind.MEET) }) { Text(say("No", "Nej")) } },
         )
     }
     state.plans.firstOrNull { it.entry.key == checking }?.let { n ->
         AlertDialog(
             onDismissRequest = { checking = null },
-            title = { Text(n.entry.title.ifBlank { "Planned" }) },
-            text = { Text("${shortDate(n.date, s.today)}, from your calendar." + if (n.entry.key == state.planned?.entry?.key) " Closer won't remind you before then." else "") },
-            confirmButton = { TextButton(onClick = { checking = null }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { checking = null; onNotThem(n) }) { Text("Not with ${if (state.person.isGroup) "them" else state.person.name.substringBefore(' ')}") } },
+            title = { Text(n.entry.title.ifBlank { say("Planned", "Planlagt") }) },
+            text = { Text("${shortDate(n.date, s.today)}${say(", from your calendar.", ", fra din kalender.")}" + if (n.entry.key == state.planned?.entry?.key) say(" Closer won't remind you before then.", " Closer minder dig ikke om noget før da.") else "") },
+            confirmButton = { TextButton(onClick = { checking = null }) { Text(say("OK", "OK")) } },
+            dismissButton = { TextButton(onClick = { checking = null; onNotThem(n) }) { Text(say("Not with ${state.one ?: "them"}", "Ikke med ${state.one ?: "dem"}")) } },
         )
     }
     // Gone once its last entry is deleted, so it does not open by itself when there is a new one.
@@ -277,43 +280,43 @@ fun PersonContent(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     // What the user noted can be deleted one by one; the rest is only counted.
-                    val rows = d.events.groupBy { Triple(it.describe(through), state.details(listOf(it)), it.id.takeIf { _ -> it.source == Event.MANUAL }) }
+                    val rows = d.events.groupBy { Triple(it.describe(through, state.one), state.details(listOf(it)), it.id.takeIf { _ -> it.source == Event.MANUAL }) }
                     for ((row, same) in rows) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         val e = same.first()
-                        Column(Modifier.weight(1f).then(if (row.third != null && e.kind == Kind.DO) Modifier.clickable(onClickLabel = "Say what it was") { describing = e.id } else Modifier).heightIn(min = 48.dp), Arrangement.Center) {
+                        Column(Modifier.weight(1f).then(if (row.third != null && e.kind == Kind.DO) Modifier.clickable(onClickLabel = say("Say what it was", "Skriv hvad det var")) { describing = e.id } else Modifier).heightIn(min = 48.dp), Arrangement.Center) {
                             Text(row.first, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
                             row.second?.let { Text(it) }
                         }
-                        if (row.third != null) IconButton(onClick = { deleting = same.first() }) { Glyph(R.drawable.ic_close, "Delete ${row.first}") }
+                        if (row.third != null) IconButton(onClick = { deleting = same.first() }) { Glyph(R.drawable.ic_close, say("Delete", "Slet") + " ${row.first}") }
                         // Several messages say no more than one; several calls do.
-                        else if (same.size > 1 && same.first().kind == Kind.CALL) Text(plural(same.size, "time"))
+                        else if (same.size > 1 && same.first().kind == Kind.CALL) Text(timeCount(same.size))
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { opened = null }) { Text("OK") } },
+            confirmButton = { TextButton(onClick = { opened = null }) { Text(say("OK", "OK")) } },
         )
     }
     deleting?.let { e ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete this entry?") },
-            text = { Text("${e.describe(through)}, ${shortDate(e.date(state.zone), s.today)}") },
-            confirmButton = { TextButton(onClick = { deleting = null; onDeleteEvent(e) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            title = { Text(say("Delete this entry?", "Slet det her?")) },
+            text = { Text("${e.describe(through, state.one)}, ${shortDate(e.date(state.zone), s.today)}") },
+            confirmButton = { TextButton(onClick = { deleting = null; onDeleteEvent(e) }) { Text(say("Delete", "Slet")) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(say("Cancel", "Annuller")) } },
         )
     }
     state.events.firstOrNull { it.id == describing && it.kind == Kind.DO }?.let { e ->
-        NoteDialog(e.copy(note = null).describe(through), shortDate(e.date(state.zone), s.today), e.note, onSave = { describing = null; onNote(e, it) }, onDismiss = { describing = null },
+        NoteDialog(e.copy(note = null).describe(through, state.one), shortDate(e.date(state.zone), s.today), e.note, onSave = { describing = null; onNote(e, it) }, onDismiss = { describing = null },
             onDelete = { describing = null; deleting = e })
     }
     // All the same to Closer. Which one it was can be said afterwards.
-    val examples = if (through) null else if (state.person.apart) "A letter, a parcel, a gift" else "A meal, a helping hand, a gift"
-    if (did) LogDialog(s.today, listOf(Kind.DO to "I did something for them"), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }, examples = examples) { kind, date, who ->
+    val examples = if (through) null else if (state.person.apart) say("A letter, a parcel, a gift", "Et brev, en pakke, en gave") else say("A meal, a helping hand, a gift", "Et måltid, en hjælpende hånd, en gave")
+    if (did) LogDialog(s.today, listOf(Kind.DO to say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}")), state.members.map { it.person }, state.needed, null, null, onCalendar = null, onDismiss = { did = false }, examples = examples) { kind, date, who ->
         did = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
     if (logging) LogDialog(s.today,
-        if (everyday) listOf(Kind.MEET to "We made time", Kind.DO to if (through) "We did something, just us" else "I did something for them")
-        else if (through) listOf(Kind.DO to "We did something, just us", Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I sent something")
-        else listOf(Kind.DO to "I did something for them", Kind.MEET to "We met", Kind.CALL to "We talked", Kind.TEXT to "I wrote"),
+        if (everyday) listOf(Kind.MEET to say("We made time", "Vi havde tid sammen"), Kind.DO to if (through) say("We did something, just us", "Vi lavede noget sammen, bare os") else say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}"))
+        else if (through) listOf(Kind.DO to say("We did something, just us", "Vi lavede noget sammen, bare os"), Kind.MEET to say("We met", "Vi sås"), Kind.CALL to say("We talked", "Vi talte sammen"), Kind.TEXT to say("I sent something", "Jeg sendte noget"))
+        else listOf(Kind.DO to say("I did something for them", "Jeg gjorde noget for ${state.one ?: "dem"}"), Kind.MEET to say("We met", "Vi sås"), Kind.CALL to say("We talked", "Vi talte sammen"), Kind.TEXT to say("I wrote", "Jeg skrev")),
         state.members.map { it.person }, state.needed, state.person.everydaySince?.let(LocalDate::ofEpochDay), null, onCalendar = { logging = false; onFromCalendar() }, onDismiss = { logging = false }, self = state.person.id, alongside = alongside, examples = examples) { kind, date, who -> logging = false; onLog(kind, date, who.ifEmpty { listOf(state.person.id) }) }
 }
 
@@ -373,9 +376,9 @@ private fun ProfileActions(actions: List<ProfileAction>) {
 @Composable
 fun HelloDialog(name: String, onAnswer: (Boolean) -> Unit) = AlertDialog(
     onDismissRequest = { onAnswer(false) },
-    title = { Text("Did you say hello to $name?") },
-    confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text("Yes") } },
-    dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text("Not yet") } },
+    title = { Text(say("Did you say hello to $name?", "Fik du sagt hej til $name?")) },
+    confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(say("Yes", "Ja")) } },
+    dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(say("Not yet", "Ikke endnu")) } },
 )
 
 private const val NOTE_LENGTH = 80
@@ -394,21 +397,21 @@ fun NoteDialog(title: String, day: String?, words: String?, onSave: (String) -> 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (day != null) Text(day)
                 OutlinedTextField(text, { text = it.take(NOTE_LENGTH) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-                    label = { Text("A few words, if you like") }, placeholder = { Text("Helped with the move") },
+                    label = { Text(say("A few words, if you like", "Et par ord, hvis du vil")) }, placeholder = { Text(say("Helped with the move", "Hjalp med at flytte")) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { onSave(text) })
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(text) }) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(say("Save", "Gem")) } },
         dismissButton = {
-            if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete") }
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            if (onDelete != null) TextButton(onClick = onDelete) { Text(say("Delete", "Slet")) }
+            TextButton(onClick = onDismiss) { Text(say("Cancel", "Annuller")) }
         },
     )
 }
 
 /** Whether there was an app for it. */
 fun open(context: Context, intent: Intent): Boolean = try { context.startActivity(intent); true }
-    catch (e: ActivityNotFoundException) { Toast.makeText(context, "No app on this phone can do that.", Toast.LENGTH_LONG).show(); false }
+    catch (e: ActivityNotFoundException) { Toast.makeText(context, say("No app on this phone can do that.", "Ingen app på telefonen kan gøre det."), Toast.LENGTH_LONG).show(); false }
 
 @Composable
 private fun WhoWasThere(people: List<Person>, absent: List<Long>, modifier: Modifier = Modifier, onChange: (List<Long>) -> Unit) = FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -431,13 +434,13 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
     val date = LocalDate.ofEpochDay(day)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { if (entry != null) Text(entry.title.ifBlank { "Who was there?" }) else TextButton(onClick = { picking = true }) { Text(shortDate(date, today) + " ▾", style = MaterialTheme.typography.headlineSmall) } },
+        title = { if (entry != null) Text(entry.title.ifBlank { say("Who was there?", "Hvem var med?") }) else TextButton(onClick = { picking = true }) { Text(shortDate(date, today) + " ▾", style = MaterialTheme.typography.headlineSmall) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (members.isNotEmpty()) WhoWasThere(members, absent) { absent = it }
                 if (alongside.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (o in alongside) (o.person.id in too).let { on ->
-                        FilterChip(on, { too = if (on) too - o.person.id else too + o.person.id }, { Text("${if (o.person.isGroup) o.person.name else o.person.name.substringBefore(' ')} too") },
+                        FilterChip(on, { too = if (on) too - o.person.id else too + o.person.id }, { (o.one ?: o.person.name).let { Text(say("$it too", "Også $it")) } },
                             leadingIcon = if (on) ({ Glyph(R.drawable.ic_check, null, Modifier.size(18.dp)) }) else null)
                     }
                 }
@@ -451,7 +454,7 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
                     }
             }
         },
-        confirmButton = { if (onCalendar != null) TextButton(onClick = onCalendar) { Text("From calendar") } },
+        confirmButton = { if (onCalendar != null) TextButton(onClick = onCalendar) { Text(say("From calendar", "Fra kalenderen")) } },
     )
     if (picking) {
         // The date picker speaks UTC midnights.
@@ -466,7 +469,7 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
         val picker = rememberDatePickerState(initialSelectedDateMillis = day * DAY, yearRange = first.year..today.year, selectableDates = past)
         DatePickerDialog(
             onDismissRequest = { picking = false },
-            confirmButton = { TextButton(onClick = { picker.selectedDateMillis?.let { day = it / DAY }; picking = false }) { Text("OK") } },
+            confirmButton = { TextButton(onClick = { picker.selectedDateMillis?.let { day = it / DAY }; picking = false }) { Text(say("OK", "OK")) } },
         ) { DatePicker(picker) }
     }
 }

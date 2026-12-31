@@ -10,12 +10,16 @@ import java.time.temporal.TemporalAdjusters.lastInMonth
  * A day on which the user wants to greet some people. Worked out on the phone, since the app has no internet.
  * Stored by name, so a name never changes.
  */
-enum class Holiday(val label: String, /** About one person rather than everyone who comes together. */ val personal: Boolean = false,
+enum class Holiday(private val en: String, private val da: String, /** About one person rather than everyone who comes together. */ val personal: Boolean = false,
     /** Follows the moon as it is seen locally, so it can be a day off. */ val approximate: Boolean = false) {
-    CHRISTMAS("Christmas"), NEW_YEAR("New Year"), VALENTINES_DAY("Valentine's Day", personal = true), EASTER("Easter"),
-    MOTHERS_DAY("Mother's Day", personal = true), FATHERS_DAY("Father's Day", personal = true),
-    EID_AL_FITR("Eid al-Fitr", approximate = true), EID_AL_ADHA("Eid al-Adha", approximate = true),
-    HANUKKAH("Hanukkah");
+    CHRISTMAS("Christmas", "Jul"), NEW_YEAR("New Year", "Nytår"), VALENTINES_DAY("Valentine's Day", "Valentinsdag", personal = true), EASTER("Easter", "Påske"),
+    MOTHERS_DAY("Mother's Day", "Mors dag", personal = true), FATHERS_DAY("Father's Day", "Fars dag", personal = true),
+    EID_AL_FITR("Eid al-Fitr", "Eid al-fitr", approximate = true), EID_AL_ADHA("Eid al-Adha", "Eid al-adha", approximate = true),
+    HANUKKAH("Hanukkah", "Hanukka");
+
+    val label get() = say(en, da)
+    /** Within a sentence, where Danish has a small letter. */
+    val inside get() = say(en, da.replaceFirstChar(Char::lowercase))
 
     /** The next time it comes around, today included. [region] is a country code; an unknown one gets the most common day. */
     fun next(today: LocalDate, region: String): LocalDate =
@@ -90,7 +94,7 @@ internal fun hanukkah(year: Int): LocalDate {
 private const val HEBREW_EPOCH = 1373427L + 719163
 
 /** When it is next, as far as that can be known. */
-fun Holiday.nextText(today: LocalDate, region: String) = next(today, region).let { (if (approximate && it != today) "About " else "") + shortDate(it, today) }
+fun Holiday.nextText(today: LocalDate, region: String) = next(today, region).let { (if (approximate && it != today) say("About ", "Omkring ") else "") + shortDate(it, today) }
 
 /** The anonymous Gregorian algorithm. */
 internal fun easter(year: Int): LocalDate {

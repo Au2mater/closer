@@ -25,6 +25,7 @@ import app.closer.domain.Kind
 import app.closer.domain.Occasion
 import app.closer.domain.greetedUnseen
 import app.closer.domain.near
+import app.closer.domain.say
 import app.closer.domain.toCongratulate
 import app.closer.domain.Membership
 import app.closer.domain.Person
@@ -333,7 +334,7 @@ class Repository(
         val p = dao.person(id)
         // Two people with one contact would become one.
         val other = dao.people().map { it.person }.firstOrNull { it.id != id && c != null && c.lookupKey.isNotEmpty() && it.lookupKey == c.lookupKey }
-        if (c == null || p == null) "Could not read that contact." else if (other != null) "${other.name} is in Closer already." else { linkTo(p, c); null }
+        if (c == null || p == null) say("Could not read that contact.", "Kunne ikke læse kontakten.") else if (other != null) say("${other.name} is in Closer already.", "${other.name} er allerede i Closer.") else { linkTo(p, c); null }
     } }
     /** Whoever is without a phone cannot be the way to reach others, nor to reach themselves. Their name if so. */
     suspend fun cannotBeBetween(picked: Uri, id: Long = 0): String? = withContext(io) {

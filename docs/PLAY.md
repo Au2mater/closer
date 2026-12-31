@@ -5,7 +5,7 @@ A try with every feature kept. The likely obstacle is reading texts and the call
 ## Order
 
 1. Open a Play Console account. A new personal account has to run a closed test before production (reported as at least 12 testers for 14 days); internal testing takes up to 100 people.
-2. The privacy policy is [PRIVACY.md](../PRIVACY.md), at `https://github.com/Au2mater/closer/blob/main/PRIVACY.md`. Change it together with `app/src/main/assets/privacy.txt`, which the app shows.
+2. The privacy policy is [PRIVACY.md](../PRIVACY.md), at `https://github.com/Au2mater/closer/blob/main/PRIVACY.md`. Change it together with `app/src/main/assets/privacy.txt` and its Danish version `privacy-da.txt`, which the app shows.
 3. The bundle is the artifact `play-bundle` of the latest run under *Actions > Release*, kept for 14 days. Later, *Run workflow* makes it again.
 4. Create the app. **Before the first release**, under app signing, choose to use your own key and upload the one in `closer.jks`, following Play Console's instructions. With a key made by Google, the Play version cannot update the app people already have: they would have to back up, uninstall and restore, and lose what a backup leaves out.
 5. Upload the bundle to **internal testing** first, and fill in the declarations below. Play may ask for approval even there.

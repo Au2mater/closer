@@ -3,20 +3,23 @@ package app.closer.domain
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.MonthDay
-import java.time.format.DateTimeFormatter
 
 /** A birthday or another date on the contact card. Kept there and nowhere else. */
-data class YearlyDate(val label: String, val day: MonthDay, /** The user's own words for it. */ val named: Boolean = false) {
+data class YearlyDate(/** One of ours stays in English here, since it also marks what was shown already. See [Occasion.shown]. */ val label: String, val day: MonthDay, /** The user's own words for it. */ val named: Boolean = false) {
     fun next(today: LocalDate): LocalDate = day.atYear(today.year).let { if (it < today) day.atYear(today.year + 1) else it }
 }
 
 /** The next time a date on someone's contact card comes around, or a holiday on which to greet them. */
 data class Occasion(val person: Person, val label: String, val named: Boolean, val date: LocalDate, /** Whether to say so in the list and on the day. */ val remind: Boolean,
     val holiday: Holiday? = null, /** As it is on the contact card: [date] can be the 28th of February for the 29th. */ val day: MonthDay? = null) {
+    /** As the user reads it. */
+    val shown get() = holiday?.label ?: if (named) label else when (label) { BIRTHDAY -> say(label, "Fødselsdag"); ANNIVERSARY -> say(label, "Årsdag"); SPECIAL_DAY -> say(label, "Mærkedag"); else -> label }
     // The user's own words can be about something sad, so they are repeated and nothing is made of them.
-    fun title(name: String = person.name) = if (named || holiday != null) "$name: $label" else "$name's ${label.lowercase()}"
+    fun title(name: String = person.name) = if (named || holiday != null) "$name: $shown" else say("$name's ", if (name.lastOrNull()?.lowercaseChar() in setOf('s', 'x', 'z')) "$name’ " else "${name}s ") + shown.lowercase()
     /** What to say on the day. */
-    fun headline() = if (holiday != null) "It's $label. Say hello to ${person.name}" else if (named) title() else "It's ${title()}"
+    fun headline() = if (holiday != null) say("It's ${holiday.inside}. Say hello to ${person.name}", "Det er ${holiday.inside}. Sig hej til ${person.name}") else if (named) title() else say("It's", "Det er") + " ${title()}"
+    /** On a holiday the home screen asks. */
+    fun invitation() = if (holiday == null) headline() else say("${headline()}?", "Det er ${holiday.inside}. Vil du sige hej til ${person.name}?")
     /** Tells it apart from others about the same person. */
     val key get() = holiday?.key ?: label
 }
@@ -33,6 +36,8 @@ fun yearlyDay(text: String): MonthDay? = written.matchEntire(text.trim())?.destr
 }
 
 const val BIRTHDAY = "Birthday"
+const val ANNIVERSARY = "Anniversary"
+const val SPECIAL_DAY = "Special day"
 
 /** [skipped] are those for whom a holiday today is done, greeted or not. */
 fun withOccasions(states: List<PersonState>, dates: Map<Long, List<YearlyDate>>, today: LocalDate, region: String = "", skipped: Set<Long> = emptySet()): List<PersonState> {
@@ -84,4 +89,4 @@ fun PersonState.shownOccasions() = if (person.isGroup) occasions.take(1) else (o
 fun toGreet(states: List<PersonState>): Map<Holiday, List<PersonState>> = states.filter { it.toCongratulate && it.near?.person?.id == it.person.id && it.near?.holiday != null }
     .sortedWith(byName).groupBy { it.near!!.holiday!! }
 
-fun Occasion.on(today: LocalDate): String = if (date <= today.plusDays(1)) shortDate(date, today) else date.format(DateTimeFormatter.ofPattern("d MMM"))
+fun Occasion.on(today: LocalDate): String = if (date <= today.plusDays(1)) shortDate(date, today) else dayAndMonth(date)

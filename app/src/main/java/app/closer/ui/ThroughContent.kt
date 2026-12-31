@@ -32,43 +32,44 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.closer.domain.PersonState
+import app.closer.domain.say
 
 /** Behind the plus button. */
 @Composable
 fun AddDialog(onContact: () -> Unit, onThrough: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Who do you want to stay close to?") },
+    title = { Text(say("Who do you want to stay close to?", "Hvem vil du gerne holde kontakten med?")) },
     text = {
         Column {
-            FilledTonalButton(onContact, Modifier.fillMaxWidth()) { Text("Someone in my contacts") }
+            FilledTonalButton(onContact, Modifier.fillMaxWidth()) { Text(say("Someone in my contacts", "En fra mine kontakter")) }
             FilledTonalButton(onThrough, Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Someone without a phone")
-                    Text("A child, for example", style = MaterialTheme.typography.bodySmall)
+                    Text(say("Someone without a phone", "En uden telefon"))
+                    Text(say("A child, for example", "For eksempel et barn"), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     },
-    confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
+    confirmButton = { TextButton(onDismiss) { Text(say("Cancel", "Annuller")) } },
 )
 
 /** Their contact was deleted, or is another one on a new phone. */
 @Composable
 fun NoContactDialog(name: String, onSave: () -> Unit, onPick: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Closer can't find $name in your contacts") },
+    title = { Text(say("Closer can't find $name in your contacts", "Closer kan ikke finde $name i dine kontakter")) },
     text = {
         Column {
-            Text("Their birthday and number are kept there.", Modifier.padding(bottom = 16.dp))
-            FilledTonalButton(onSave, Modifier.fillMaxWidth()) { Text("Save a new contact") }
-            FilledTonalButton(onPick, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Choose from contacts") }
+            Text(say("Their birthday and number are kept there.", "Det er der fødselsdag og nummer gemmes."), Modifier.padding(bottom = 16.dp))
+            FilledTonalButton(onSave, Modifier.fillMaxWidth()) { Text(say("Save a new contact", "Gem en ny kontakt")) }
+            FilledTonalButton(onPick, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(say("Choose from contacts", "Vælg fra kontakter")) }
         }
     },
-    confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
+    confirmButton = { TextButton(onDismiss) { Text(say("Cancel", "Annuller")) } },
 )
 
 /** Instead of someone through whom to reach others. */
-internal const val NOBODY = "Nobody in particular"
+internal val nobody get() = say("Nobody in particular", "Ingen bestemt")
 
 /** People to add to the phone's contacts: what they are called, and who to ask about seeing them. Not their age, nor how they are related. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,32 +82,32 @@ fun ThroughContent(
     var via by rememberSaveable { mutableStateOf(0L) }
     val scroll = rememberScrollState()
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Someone without a phone") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = { TopAppBar(title = { Text(say("Someone without a phone", "En uden telefon")) }, navigationIcon = { BackButton(onBack) }) },
         // Always in sight, also with many people to choose from, and above the keyboard.
         bottomBar = {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (scroll.canScrollForward) HorizontalDivider()
                 Button({ onDone(names.map { it.trim() }.filter { it.isNotEmpty() }, if (picked == null) via else 0) }, Modifier.padding(vertical = 12.dp),
-                    enabled = names.any { it.isNotBlank() }) { Text("Next") }
+                    enabled = names.any { it.isNotBlank() }) { Text(say("Next", "Næste")) }
             }
         },
     ) { inner ->
         Column(Modifier.padding(inner).consumeWindowInsets(inner).verticalScroll(scroll)) {
             names.forEachIndexed { i, name ->
                 OutlinedTextField(name, { names = names.toMutableList().apply { set(i, it) } }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), singleLine = true,
-                    label = { Text("Name") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+                    label = { Text(say("Name", "Navn")) }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
             }
             // Brothers and sisters, usually. They share a row.
-            TextButton({ names = names + "" }, Modifier.padding(horizontal = 12.dp), enabled = names.none { it.isBlank() }) { Text("Add another name") }
-            Text("Saved to your contacts. A birthday can be added next.", Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            Text("Who do you reach them through?", Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            TextButton({ names = names + "" }, Modifier.padding(horizontal = 12.dp), enabled = names.none { it.isBlank() }) { Text(say("Add another name", "Tilføj et navn mere")) }
+            Text(say("Saved to your contacts. A birthday can be added next.", "Gemmes i dine kontakter. Du kan tilføje en fødselsdag bagefter."), Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Text(say("Who do you reach them through?", "Hvem går kontakten gennem?"), Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Column(Modifier.padding(horizontal = 24.dp)) {
                 // Chosen from the start: it is only for the buttons, and there may be two parents, or a grandmother where you all meet.
-                Choice(NOBODY, picked == null && via == 0L) { onUnpick(); via = 0 }
+                Choice(nobody, picked == null && via == 0L) { onUnpick(); via = 0 }
                 if (picked != null) Choice(picked, true) {}
                 for (p in people) Choice(p.person.name, picked == null && p.person.id == via) { onUnpick(); via = p.person.id }
             }
-            TextButton(onPick, Modifier.padding(horizontal = 12.dp)) { Text("Someone else") }
+            TextButton(onPick, Modifier.padding(horizontal = 12.dp)) { Text(say("Someone else", "En anden")) }
         }
     }
 }

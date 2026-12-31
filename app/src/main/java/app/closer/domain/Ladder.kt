@@ -15,9 +15,11 @@ infix fun Kind.covers(other: Kind) = ladder.indexOf(this) >= ladder.indexOf(othe
 fun Iterable<Event>.highest() = maxByOrNull { ladder.indexOf(it.kind) }?.kind
 
 /** How often, from never to nearly daily. */
-enum class Often(val label: String) {
-    NEVER(""), ONCE("once or twice a year"), YEARLY("a few times a year"), MONTH("about once a month"),
-    MONTHLY("a few times a month"), WEEK("about once a week"), WEEKLY("a few times a week"), DAILY("most days")
+enum class Often(private val en: String, private val da: String) {
+    NEVER("", ""), ONCE("once or twice a year", "en eller to gange om året"), YEARLY("a few times a year", "nogle gange om året"), MONTH("about once a month", "cirka en gang om måneden"),
+    MONTHLY("a few times a month", "nogle gange om måneden"), WEEK("about once a week", "cirka en gang om ugen"), WEEKLY("a few times a week", "nogle gange om ugen"), DAILY("most days", "de fleste dage");
+
+    val label get() = say(en, da)
 }
 
 private const val RECENT_DAYS = 90
@@ -117,31 +119,35 @@ private fun PersonState.outing(): Step? = days().let { days ->
 }
 
 /** On the person's page. */
-fun Step.title(through: Boolean = false) = if (through) "Maybe something, just you and them?" else when (kind) {
-    Kind.TEXT -> "Maybe a hello in between?"
-    Kind.CALL -> "Maybe a call?"
-    Kind.MEET -> "Maybe meet up?"
-    Kind.DO -> "Maybe do something for them?"
+fun Step.title(through: Boolean = false, one: String? = null) = if (through) say("Maybe something, just you and them?", "Hvad med noget sammen, bare jer?") else when (kind) {
+    Kind.TEXT -> say("Maybe a hello in between?", "Hvad med en hilsen ind imellem?")
+    Kind.CALL -> say("Maybe a call?", "Hvad med at ringe?")
+    Kind.MEET -> say("Maybe meet up?", "Hvad med at ses?")
+    Kind.DO -> say("Maybe do something for them?", "Hvad med at gøre noget for ${one ?: "dem"}?")
 }
 
 /** Under an invitation that is there anyway. */
-fun Step.aside() = when (kind) { Kind.CALL -> "Maybe a call this time"; Kind.MEET -> "Maybe meet up this time"; else -> null }
+fun Step.aside() = when (kind) { Kind.CALL -> say("Maybe a call this time", "Hvad med at ringe denne gang?"); Kind.MEET -> say("Maybe meet up this time", "Hvad med at ses denne gang?"); else -> null }
 
 fun Step.explain(afar: Boolean = false) = when (kind) {
-    Kind.TEXT -> "A small hello, for no reason at all, could be the next step."
-    Kind.CALL -> if (again) "Another call could be nice." else "You could call now and then instead of writing, and keep writing in between."
-    Kind.MEET -> if (again) "Another coffee could be nice." else "You could meet up once in a while, and stay in touch in between as you do now. Once is a fine start."
-    Kind.DO -> if (afar) "It could be a letter, a parcel, or something small you thought of." else "It could be a meal, a helping hand, or something small you thought of."
+    Kind.TEXT -> say("A small hello, for no reason at all, could be the next step.", "En lille hilsen, helt uden grund, kunne være næste skridt.")
+    Kind.CALL -> if (again) say("Another call could be nice.", "Det kunne være hyggeligt at ringe igen.") else say("You could call now and then instead of writing, and keep writing in between.", "Du kunne ringe en gang imellem i stedet for at skrive, og stadig skrive ind imellem.")
+    Kind.MEET -> if (again) say("Another coffee could be nice.", "Det kunne være hyggeligt med en kop kaffe igen.") else say("You could meet up once in a while, and stay in touch in between as you do now. Once is a fine start.", "I kunne ses en gang imellem og ellers holde kontakten som nu. Én gang er en fin start.")
+    Kind.DO -> if (afar) say("It could be a letter, a parcel, or something small you thought of.", "Det kunne være et brev, en pakke eller en lille ting du kom i tanke om.") else say("It could be a meal, a helping hand, or something small you thought of.", "Det kunne være et måltid, en hjælpende hånd eller en lille ting du kom i tanke om.")
 }
 
 /** The parents know best whether it suits, so they are part of the suggestion. */
 fun PersonState.explain(step: Step) = if (!person.through) step.explain(person.apart)
-    else listOfNotNull(via?.let { "You could ask ${it.person.name.substringBefore(' ')}." }, "An hour or two is a fine start.").joinToString(" ")
+    else listOfNotNull(via?.let { it.person.name.substringBefore(' ').let { name -> say("You could ask $name.", "Du kunne spørge $name.") } }, say("An hour or two is a fine start.", "En time eller to er en fin start.")).joinToString(" ")
 
-private fun rungName(kind: Kind, through: Boolean) = if (through) when (kind) { Kind.TEXT -> "sending something"; Kind.CALL -> "talking"; Kind.MEET -> "meeting up"; Kind.DO -> "doing something, just you and them" }
-    else when (kind) { Kind.TEXT -> "writing"; Kind.CALL -> "talking"; Kind.MEET -> "meeting up"; Kind.DO -> "doing something for them" }
+private fun rungName(kind: Kind, through: Boolean, one: String?) = when (kind) {
+    Kind.TEXT -> if (through) say("sending something", "sender noget") else say("writing", "skriver")
+    Kind.CALL -> say("talking", "taler sammen")
+    Kind.MEET -> say("meeting up", "ses")
+    Kind.DO -> if (through) say("doing something, just you and them", "laver noget sammen, bare jer") else say("doing something for them", "gør noget for ${one ?: "dem"}")
+}
 
 /** In words, highest rung first. What did not happen is not mentioned: it is no gap to fill. */
 fun PersonState.whereYouAre() = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }
-    .groupBy({ it.second }, { rungName(it.first, person.through) }).entries.joinToString(", ") { (often, names) ->
-        listOf(names.dropLast(1).joinToString(", "), names.last()).filter { it.isNotEmpty() }.joinToString(" and ") + " ${often.label}" }
+    .groupBy({ it.second }, { rungName(it.first, person.through, one) }).entries.joinToString(", ") { (often, names) ->
+        listOf(names.dropLast(1).joinToString(", "), names.last()).filter { it.isNotEmpty() }.joinToString(say(" and ", " og ")) + " ${often.label}" }
