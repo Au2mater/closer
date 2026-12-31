@@ -33,19 +33,6 @@ fun PersonState.history(): List<Pair<YearMonth, List<Day>>> {
         .filter { (_, days) -> !person.everyday || days.isNotEmpty() }.toList()
 }
 
-/**
- * For each day, how many rungs it was below the highest reached with them until then. Never compared with anyone else, and what comes
- * later never makes an earlier day smaller. Meeting and doing something for them are both the top: one favour should not dim every visit after it.
- */
-fun List<Pair<YearMonth, List<Day>>>.belowHighest(): Map<LocalDate, Int> {
-    var highest = 0
-    return flatMap { it.second }.sortedBy { it.date }.associate { day ->
-        val rung = ladder.indexOf(day.main.first().kind).coerceAtMost(ladder.indexOf(Kind.MEET))
-        highest = maxOf(highest, rung)
-        day.date to highest - rung
-    }
-}
-
 /** One month with something in it, or several in a row without. Newest first, like the history itself. */
 data class Stretch(val from: YearMonth, val to: YearMonth, val days: List<Day>)
 

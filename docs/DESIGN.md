@@ -10,7 +10,7 @@ Acknowledge care generously. Invite action gently. Allow rest completely.
 - **Let the ring rest.** Keep it closed until a hello is timely. Use one fixed opening regardless of delay. A pause, deferral or plan can quiet a prompt without implying contact. Use the same meaning on home, profile and TalkBack.
 - **Show warmth through form.** Use curves and overlaps to group content or show a change of state. Keep plum, amber and warm neutrals restrained. Keep the person central. Avoid decorative badges and assumptions about romance, gender or family roles.
 - **Keep actions aligned.** Give controls equal space. Let names wrap separately and reflow actions in pairs when text needs room.
-- **Acknowledge what happened.** Each day in the history has a small honey dot in one of three sizes. Size it within that one relationship, never between people, and as much for what they did as for what the user did. Nothing added later makes an earlier one smaller. Do not fade it with age, mark empty months, count the dots or explain them on screen.
+- **Acknowledge what happened.** Each day in the history has a small honey dot in one of four sizes, one for each step of the ladder and the same for everyone. It says what happened, not what it was worth, so even the smallest is a proper dot, and what they did counts as much as what the user did. Do not fade it with age, mark empty months, count the dots or explain them on screen.
 - **Move once, then settle.** Acknowledge a confirmed action briefly. Never animate time slipping away or replay rewards on launch. Respect reduced motion.
 
 Check a recent hello, a long silence and a declined invitation, with one person, three and twenty. Can the user tell what they can do and feel comfortable doing nothing?
