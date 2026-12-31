@@ -654,6 +654,7 @@ class ScreensTest {
     }
 
     @Test fun setup() = show("setup") { SetupContent(SetupState(true, false, false, beeper = false), emptySet(), false, { _, _, _ -> }, {}, {}, {}) }
+    @Test fun setupAllAllowed() = show("setup-all") { SetupContent(SetupState(true, true, true, calendar = true, beeper = null), emptySet(), false, { _, _, _ -> }, {}, {}, {}) }
     @Test fun setupTurnsThingsOffAndOn() {
         val used = mutableListOf<Triple<Access, Boolean, Boolean>>()
         var off by mutableStateOf(emptySet<Access>())
