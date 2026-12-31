@@ -69,20 +69,23 @@ private class Star(val at: Offset, val from: Float, val shape: Path)
 /**
  * The night sky behind the invitation. The same stars in the same places every day, and more of them the fuller it is. Some are always there.
  */
-class NightSky(density: Density, width: Float, height: Float) {
+class NightSky(density: Density) {
     private val dp = density.density
+    // Made once and kept, since the field changes height while it is on screen.
+    private val stars = HashMap<Pair<Int, Int>, Star>()
     // One in each square of a grid, somewhere: scattered, but never in a heap.
-    private val stars = (0..(height / (SQUARE * dp)).toInt()).flatMap { row -> (0..(width / (SQUARE * dp)).toInt()).map { column ->
+    private fun star(row: Int, column: Int) = stars.getOrPut(row to column) {
         val random = Random(row * 1009L + column)
         val at = Offset((column + random.nextFloat()) * SQUARE * dp, (row + random.nextFloat()) * SQUARE * dp)
         val from = random.nextFloat()
         Star(at, from, dot(random, at, (if (random.nextFloat() < 0.2f) 1.9f else 0.8f + random.nextFloat() * 0.5f) * dp))
-    } }
+    }
 
     /** [full] from 0 to 1. Stars keep clear of [corner] and of [around], a face or words, and end where it does if there is more to read [below] it. */
     fun DrawScope.draw(color: Color, full: Float, around: Rect, corner: Rect, below: Boolean) {
         val clear = around.inflate(10 * dp)
-        for (s in stars) {
+        for (row in 0..(size.height / (SQUARE * dp)).toInt()) for (column in 0..(size.width / (SQUARE * dp)).toInt()) {
+            val s = star(row, column)
             if (clear.contains(s.at) || corner.contains(s.at) || below && s.at.y > around.bottom) continue
             val there = ((0.15f + 0.85f * full - s.from) / 0.1f).coerceIn(0f, 1f)
             if (there > 0f) scale(there, s.at) { drawPath(s.shape, color) }

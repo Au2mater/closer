@@ -21,7 +21,7 @@ private fun PersonState.share(): Float? {
     return (if (inTouch || planned != null) 0.5f else 0f) + 0.5f * since.count { it } / since.size
 }
 
-/** Each day of the last three rounds, at least a month and fewer with a long goal, or since they were added, and whether they were in touch. */
+/** Each day of the last three rounds, at least a month and fewer with a long goal, and whether they were in touch. Only since they were added, or no longer seen every day. */
 private fun PersonState.lately(): List<Boolean> {
     val today = status.today
     // Contact from before the first of these days may still last, and nothing older than a year is known.
@@ -29,5 +29,7 @@ private fun PersonState.lately(): List<Boolean> {
     val days = BooleanArray(DAYS.between(from, today).toInt() + 1)
     for ((start, end) in inTouchDays(person, events, zone))
         for (i in DAYS.between(from, start).toInt().coerceAtLeast(0) until minOf(DAYS.between(from, end).toInt(), days.size)) days[i] = true
-    return days.drop(DAYS.between(from, LocalDate.ofEpochDay(person.created)).toInt().coerceIn(0, days.size - 1))
+    // Nothing was stored while they were seen every day, which is not the same as silence.
+    val known = LocalDate.ofEpochDay(maxOf(person.created, person.seenUntil ?: person.created))
+    return days.drop(DAYS.between(from, known).toInt().coerceIn(0, days.size - 1))
 }

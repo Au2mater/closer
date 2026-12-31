@@ -717,6 +717,9 @@ class DomainTest {
         assertEquals(1f, sky(listOf(kept, ladderOf(event(200)) { copy(paused = true) }, ladderOf(event(200)) { copy(goalMode = GoalMode.NONE) },
             ladderOf(event(200)) { copy(created = today.toEpochDay() - 3) }, ladderOf { copy(created = today.toEpochDay()) }))!!, 0f)
         assertNull(sky(listOf(ladderOf { copy(created = today.toEpochDay()) })))
+        // Nothing was stored while they were seen every day. That was no silence, neither right after nor later.
+        assertEquals(1f, sky(listOf(ladderOf { copy(seenUntil = today.toEpochDay()) }))!!, 0f)
+        assertEquals(1f, sky(listOf(ladderOf(event(5)) { copy(seenUntil = today.toEpochDay() - 20) }))!!, 0f)
     }
 
     /** Someone in the app for long, with these moments of contact. */

@@ -62,7 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -235,6 +235,8 @@ private fun Field(card: Card, full: Float, today: LocalDate, top: Dp, sides: Pai
     // More stars come in slowly, after a hello. Fewer are simply that, the next time.
     val stars = remember { Animatable(full) }
     LaunchedEffect(full) { if (full > stars.value) stars.animateTo(full, tween(1500)) else stars.snapTo(full) }
+    val density = LocalDensity.current
+    val sky = remember(density) { NightSky(density) }
     val honey by animateColorAsState(if (busy) colors.ring else MaterialTheme.colorScheme.tertiary, tween(500), label = "stars")
     var field by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var middle by remember { mutableStateOf(Rect.Zero) }
@@ -246,7 +248,7 @@ private fun Field(card: Card, full: Float, today: LocalDate, top: Dp, sides: Pai
             val (start, end) = sides.first.roundToPx() to sides.second.roundToPx()
             val p = it.measure(c.copy(minWidth = c.maxWidth + start + end, maxWidth = c.maxWidth + start + end))
             layout(c.maxWidth, p.height) { p.placeRelative(-start, 0) }
-        }.fillMaxWidth().onPlaced { field = it }.drawWithCache { val sky = NightSky(this, size.width, size.height); onDrawBehind {
+        }.fillMaxWidth().onPlaced { field = it }.drawBehind {
             // Let the edge follow the pull within the gap, keeping every tap target still.
             val side = size.height - FIELD_GAP.toPx() - depth.toPx()
             val dip = depth.toPx() + 10.dp.toPx() * pull().coerceIn(0f, 1f)
@@ -258,7 +260,7 @@ private fun Field(card: Card, full: Float, today: LocalDate, top: Dp, sides: Pai
             edge.close()
             drawPath(edge, ground)
             if (middle != Rect.Zero) clipPath(edge) { with(sky) { draw(honey, stars.value, middle, corner, below = busy) } }
-        } }.padding(sides.first, top, sides.second, FIELD_GAP)) {
+        }.padding(sides.first, top, sides.second, FIELD_GAP)) {
             Column(Modifier.fillMaxWidth().animateContentSize().heightIn(min = (height - top - FIELD_GAP).coerceAtLeast(0.dp)).padding(horizontal = 24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 when (card) {
                     is Card.Closing -> {
