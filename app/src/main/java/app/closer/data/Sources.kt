@@ -15,6 +15,9 @@ import app.closer.domain.Watched
 import app.closer.domain.phoneDigits
 import app.closer.domain.samePhone
 
+/** A call counts once it lasted longer than this: a conversation, not an attempt. */
+internal const val ATTEMPT_SECONDS = 20
+
 /** A message to a group counts for each of them, up to ten people including the user. */
 internal const val MAX_OTHERS = 9
 
@@ -51,8 +54,8 @@ class CallLogSource(private val cr: ContentResolver) : ContactSource {
                 Calls.INCOMING_TYPE, Calls.ANSWERED_EXTERNALLY_TYPE -> Direction.IN
                 else -> null
             }
-            // Missed, rejected and unanswered calls are attempts, not contact.
-            if (direction == null || getLong(2) <= 0) emptyList()
+            // Missed, rejected, unanswered and very short calls are attempts, not contact.
+            if (direction == null || getLong(2) <= ATTEMPT_SECONDS) emptyList()
             else index.find(getString(0)).map { person ->
                 Event(personId = person, kind = Kind.CALL, channel = Channel.PHONE, direction = direction,
                     time = getLong(1), source = id, sourceKey = "${getLong(1)}")
