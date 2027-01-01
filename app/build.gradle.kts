@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.au2mater.closer"
         minSdk = 31
         targetSdk = 36
-        versionCode = 53
-        versionName = "0.53"
+        versionCode = 54
+        versionName = "0.54"
         manifestPlaceholders["appLabel"] = "Closer"
     }
     signingConfigs {

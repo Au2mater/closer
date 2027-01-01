@@ -154,8 +154,13 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
                 SwitchLine(say("Also on their own", "Også alene"), say("A separate goal for ${p.name}", "Sæt et selvstændigt mål for ${p.name}"), p.solo) { act.edit { copy(solo = it) } }
             }
             if (!p.everyday && state.listed) SwitchLine(say("Stay close from afar", "Hold kontakten over afstand"), say("Closer won't suggest meeting up", "Closer foreslår ikke at I mødes"), p.afar) { act.edit { copy(afar = it) } }
-            if (!p.isGroup && (!p.through || state.occasions.any { it.holiday == null })) SwitchLine(say("Birthday reminder", "Mind mig om fødselsdagen"), state.occasions.filter { it.holiday == null }.joinToString { "${it.shown} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }
-                .ifEmpty { say("Add the date to ${p.name} in Contacts", "Tilføj datoen under ${p.name} i Kontakter") }, p.remindDates) { act.edit { copy(remindDates = it) } }
+            if (!p.isGroup && !p.through) state.birthday(p.id).let { born ->
+                Line(if (born == null) addBirthday else say("Birthday", "Fødselsdag"), if (born == null) say("Saved on their contact", "Gemmes på kontakten") else dayAndMonth(born), onClick = { about = p.id; dating = true })
+            }
+            // Nothing to remind of without a date. Besides the birthday, which has its own line, it is for the others on the card.
+            if (!p.isGroup) state.occasions.filter { it.holiday == null }.takeIf { it.isNotEmpty() }?.let { dates ->
+                SwitchLine(say("Birthday reminder", "Mind mig om fødselsdagen"), dates.filter { it.label != BIRTHDAY }.joinToString { "${it.shown} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }.ifEmpty { null }, p.remindDates) { act.edit { copy(remindDates = it) } }
+            }
             if (isNew && usual.isNotEmpty()) Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text(say("Holidays", "Højtider"), style = MaterialTheme.typography.bodyLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,7 +263,8 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
 
 /** Of a group, its own state knows the dates of everyone in it. */
 private fun PersonState.birthday(of: Long) = occasions.firstOrNull { it.label == BIRTHDAY && it.person.id == of }?.day
-private fun PersonState.birthdayText(of: Long) = birthday(of)?.let { say("Birthday", "Fødselsdag") + " ${dayAndMonth(it)}" } ?: say("Add a birthday", "Tilføj en fødselsdag")
+private fun PersonState.birthdayText(of: Long) = birthday(of)?.let { say("Birthday", "Fødselsdag") + " ${dayAndMonth(it)}" } ?: addBirthday
+private val addBirthday get() = say("Add a birthday", "Tilføj en fødselsdag")
 
 @Composable
 internal fun Choice(name: String, on: Boolean, onPick: () -> Unit) = Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onPick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {

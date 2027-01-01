@@ -239,6 +239,17 @@ class ThroughRepositoryTest {
         assertEquals(MonthDay.of(2, 29), state(emil).occasions.single().day)
     }
 
+    @Test fun aBirthdayIsSavedOnAnyonesContact() = runBlocking {
+        val sara = repo.add(uri(1))!!.first
+        assertTrue(repo.setBirthday(sara, MonthDay.of(1, 12)))
+        assertEquals("--01-12", contacts.first { it.name == "Sara Holm" }.dates.single().first)
+        assertEquals(MonthDay.of(1, 12), state(sara).occasions.single().day)
+        // Taken, but not kept, as with a contact on a SIM card.
+        fakeContacts({}) { contacts }
+        assertFalse(repo.setBirthday(sara, MonthDay.of(3, 4)))
+        assertEquals(MonthDay.of(1, 12), state(sara).occasions.single().day)
+    }
+
     @Test fun someoneWhoseContactIsGoneGetsANewOne() = runBlocking {
         val emil = repo.addThrough(listOf("Emil"), 0)!!
         repo.log(emil, Kind.MEET, repo.today())

@@ -1,12 +1,12 @@
 # Closer: privacy policy
 
-*For the Android app Closer (`io.github.au2mater.closer`). Last changed 30 December 2026. The same text is in the app, under Settings > Privacy policy.*
+*For the Android app Closer (`io.github.au2mater.closer`). Last changed 1 January 2027. The same text is in the app, under Settings > Privacy policy.*
 
 Closer helps you stay in touch with people you choose. Everything it reads stays on your phone. The app has no internet permission, so it cannot send anything to its developer or to anyone else. There are no accounts, no ads and no tracking.
 
 ## What Closer reads, only if you allow it
 
-**Contacts:** names, phone numbers, email addresses, photos, linked chat accounts, and birthdays and other dates, for the people you add. If you add someone without a phone by typing a name, or ask for a new contact because theirs is gone, Closer saves one, which may sync with the account your phone keeps contacts in. A birthday you choose for them is saved on that contact. Closer changes nothing else in your contacts, and deletes nothing.
+**Contacts:** names, phone numbers, email addresses, photos, linked chat accounts, and birthdays and other dates, for the people you add. If you add someone without a phone by typing a name, or ask for a new contact because theirs is gone, Closer saves one, which may sync with the account your phone keeps contacts in. A birthday you choose for someone is saved on their contact. Closer changes nothing else in your contacts, and deletes nothing.
 
 **Call log:** the number, time, length and direction of calls, to note when you talked with someone you added.
 

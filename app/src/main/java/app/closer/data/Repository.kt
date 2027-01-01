@@ -10,6 +10,7 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import app.closer.domain.Access
 import app.closer.domain.Agenda
+import app.closer.domain.BIRTHDAY
 import app.closer.domain.CalendarChoice
 import app.closer.domain.Channel
 import app.closer.domain.Counts
@@ -310,13 +311,16 @@ class Repository(
     }
     /** Whether this person is still in the phone's contacts, as which contact. */
     suspend fun contactOf(id: Long): Uri? = withContext(io) { dao.person(id)?.let(addressBook::find)?.let { Contacts.getLookupUri(it.contactId, it.lookupKey) } }
-    /** Saves a birthday on the contact, where anyone else's is. False if that failed. */
+    /** Saves a birthday on the contact, the one place for it. False if it is not there afterwards: some, such as those on a SIM card, cannot hold one. */
     suspend fun setBirthday(id: Long, day: MonthDay): Boolean = withContext(io) {
         // Not while the contacts are being read, which would bring back the old one.
         changing.withLock {
             val p = dao.person(id) ?: return@withLock false
             val card = addressBook.find(p) ?: return@withLock false
-            addressBook.setBirthday(card.contactId, day).also { addressBook.find(p)?.let { c -> dates.update { it + (id to c.dates) } } }
+            val saved = addressBook.setBirthday(card.contactId, day)
+            val now = addressBook.find(p)?.dates ?: return@withLock false
+            dates.update { it + (id to now) }
+            saved && now.any { it.label == BIRTHDAY && it.day == day }
         }
     }
     /** A new contact for someone whose contact is gone. What Closer knows about them stays. */
