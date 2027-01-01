@@ -6,7 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
@@ -17,6 +21,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -430,6 +435,37 @@ class ScreensTest {
         assertEquals(Kind.MEET, deleted?.kind)
     }
 
+    /** The name in the bar, which takes you back up. */
+    private fun inBar(name: String) = rule.onNode(hasText(name) and hasClickAction())
+    private fun scroll(dp: Int) { rule.onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, dp * 2f) }; rule.waitForIdle() }
+
+    @Test fun nameStaysInTheBarOnceScrolledPast() {
+        show("person-top") { page(state(1, "Emil Holm", (2L..350 step 16).toList())) }
+        inBar("Emil Holm").assertDoesNotExist()
+        // The name is still on the page, and is not said twice.
+        scroll(100)
+        inBar("Emil Holm").assertDoesNotExist()
+        rule.onNodeWithText("Emil Holm").assertIsDisplayed()
+        scroll(200)
+        inBar("Emil Holm").assertIsDisplayed()
+        scroll(600)
+        shot("person-scrolled")
+        inBar("Emil Holm").performClick()
+        rule.waitForIdle()
+        inBar("Emil Holm").assertDoesNotExist()
+        rule.onNodeWithText("Emil Holm").assertIsDisplayed()
+    }
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f)
+    @Test fun longNameLeavesRoomInTheBar() {
+        val name = "Christoffer Mikkelsen-Andersen & Anne Marie"
+        show("person-top-large") { page(state(1, name, (2L..350 step 16).toList())) }
+        scroll(1500)
+        shot("person-scrolled-large")
+        inBar(name).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Edit").assertIsDisplayed()
+    }
+
     /** Someone you do everything with, and someone you only write with. */
     private fun dots(name: String, dark: Boolean, vararg every: Pair<Kind, Int>) {
         val s = steady(1, "Mum", 5, 14, *every)
@@ -723,16 +759,14 @@ class ScreensTest {
         var stayed = false
         show("person-step") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 12), onStay = { stayed = true }) }
         rule.onNodeWithText("Maybe a call?").assertExists()
-        rule.onNodeWithText("Writing a few times a month").assertExists()
         rule.onNodeWithText("Call").assertExists()
         rule.onNodeWithText("Fine as it is").performClick()
         assertEquals(true, stayed)
     }
-    /** Closer has no opinion on how much is much, and does not list what did not happen. */
-    @Test fun personWithALotIsOnlyShown() {
+    /** Closer has no opinion on how much is much. */
+    @Test fun personWithALotGetsNoSuggestion() {
         show("person-often") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 2, Kind.MEET to 5)) }
         rule.onNodeWithText("Maybe", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Meeting up and writing a few times a week").assertExists()
     }
     @Test fun homeStep() {
         show("home-step", content = home(listOf(steady(1, "Mum", 15, 14, Kind.TEXT to 20, Kind.CALL to 30), state(3, "Sofie", listOf(2)))))

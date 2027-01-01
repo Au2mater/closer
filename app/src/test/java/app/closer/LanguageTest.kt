@@ -83,10 +83,6 @@ class LanguageTest {
     }
     @Test fun danishRhythmsAndLadder() {
         assertEquals(listOf("hver uge", "hver anden dag", "hver 10. dag", "to gange om året"), listOf(7, 2, 10, 180).map(::every))
-        assertEquals("I ses og skriver en eller to gange om året", state("Emil", event(1, Kind.TEXT), event(9, Kind.MEET)).whereYouAre())
-        assertEquals("I ses en eller to gange om året. Du gør noget for Emil en eller to gange om året", state("Emil", event(1, Kind.DO), event(9, Kind.MEET)).whereYouAre())
-        assertEquals("Du gør noget for Emil en eller to gange om året", state("Emil", event(1, Kind.DO)).whereYouAre())
-        assertEquals("I ses en eller to gange om året. Du sender noget en eller to gange om året", state("Emil", event(1, Kind.TEXT), event(9, Kind.MEET)) { copy(via = 0) }.whereYouAre())
         assertEquals("I lavede noget, bare jer to", event(1, Kind.DO).describe(true, "Emil"))
         assertEquals("I var sidst i kontakt i november", state("Emil", event(40, Kind.CALL)).lastTime(40))
         assertEquals("Omkring i morgen", Holiday.EID_AL_FITR.nextText(Holiday.EID_AL_FITR.next(today, "DK").minusDays(1), "DK"))

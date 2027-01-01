@@ -54,7 +54,7 @@ class DanishScreensTest {
     }
     @Test fun person() {
         show("person") { PersonContent(emil, {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}) }
-        sees("For 16 dage siden", "Hver anden uge", "Emil ringede", "Sådan holder I kontakten")
+        sees("For 16 dage siden", "Hver anden uge", "Emil ringede")
         rule.onNode(hasContentDescription("Notér noget")).performClick()
         shot("person-note")
         sees("Jeg gjorde noget for Emil", "Vi sås", "Vi talte sammen", "Jeg skrev", "Fra kalenderen")

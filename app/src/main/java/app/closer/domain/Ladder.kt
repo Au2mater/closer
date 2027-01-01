@@ -15,12 +15,7 @@ infix fun Kind.covers(other: Kind) = ladder.indexOf(this) >= ladder.indexOf(othe
 fun Iterable<Event>.highest() = maxByOrNull { ladder.indexOf(it.kind) }?.kind
 
 /** How often, from never to nearly daily. */
-enum class Often(private val en: String, private val da: String) {
-    NEVER("", ""), ONCE("once or twice a year", "en eller to gange om året"), YEARLY("a few times a year", "nogle gange om året"), MONTH("about once a month", "cirka en gang om måneden"),
-    MONTHLY("a few times a month", "nogle gange om måneden"), WEEK("about once a week", "cirka en gang om ugen"), WEEKLY("a few times a week", "nogle gange om ugen"), DAILY("most days", "de fleste dage");
-
-    val label get() = say(en, da)
-}
+enum class Often { NEVER, ONCE, YEARLY, MONTH, MONTHLY, WEEK, WEEKLY, DAILY }
 
 private const val RECENT_DAYS = 90
 /** A new step needs time to settle, and the other person time to answer it. */
@@ -139,25 +134,3 @@ fun Step.explain(afar: Boolean = false) = when (kind) {
 /** The parents know best whether it suits, so they are part of the suggestion. */
 fun PersonState.explain(step: Step) = if (!person.through) step.explain(person.apart)
     else listOfNotNull(via?.let { it.person.name.substringBefore(' ').let { name -> say("You could ask $name.", "Du kunne spørge $name.") } }, say("An hour or two is a fine start.", "En time eller to er rigeligt til at starte med.")).joinToString(" ")
-
-private fun rungName(kind: Kind, through: Boolean, one: String?) = when (kind) {
-    Kind.TEXT -> if (through) say("sending something", "sender noget") else say("writing", "skriver")
-    Kind.CALL -> say("talking", "taler sammen")
-    Kind.MEET -> say("meeting up", "ses")
-    Kind.DO -> if (through) say("doing something, just you and them", "laver noget, bare jer${one.two}") else say("doing something for them", "gør noget for ${one ?: "dem"}")
-}
-
-/** In words, highest rung first. What did not happen is not mentioned: it is no gap to fill. */
-fun PersonState.whereYouAre() = if (danish) whereYouAreInDanish() else ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }
-    .groupBy({ it.second }, { rungName(it.first, person.through, one) }).entries.joinToString(", ") { (often, names) ->
-        listOf(names.dropLast(1).joinToString(", "), names.last()).filter { it.isNotEmpty() }.joinToString(" and ") + " ${often.label}" }
-
-/** Danish needs to say who does it: "I ses cirka en gang om måneden. Du gør noget for Emil ...". */
-private fun PersonState.whereYouAreInDanish(): String {
-    val used = ladder.reversed().map { it to often(it) }.filter { it.second != Often.NEVER }
-    val alone = if (person.through) Kind.TEXT else Kind.DO
-    fun sentence(who: String, rungs: List<Pair<Kind, Often>>) = rungs.groupBy({ it.second }, { rungName(it.first, person.through, one) })
-        .map { (often, names) -> "${names.listed()} ${often.label}" }.takeIf { it.isNotEmpty() }?.let { "$who ${it.listed()}" }
-    return used.partition { it.first != alone }.let { (both, mine) -> listOfNotNull(sentence("I", both), sentence("Du", mine)) }.joinToString(". ")
-}
-private fun List<String>.listed() = if (size < 2) joinToString() else dropLast(1).joinToString(", ") + " og " + last()
