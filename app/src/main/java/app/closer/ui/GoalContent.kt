@@ -157,9 +157,9 @@ fun GoalContent(state: PersonState, senders: List<Sender>, others: List<PersonSt
             if (!p.isGroup && !p.through) state.birthday(p.id).let { born ->
                 Line(if (born == null) addBirthday else say("Birthday", "Fødselsdag"), if (born == null) say("Saved on their contact", "Gemmes på kontakten") else dayAndMonth(born), onClick = { about = p.id; dating = true })
             }
-            // Nothing to remind of without a date. Besides the birthday, which has its own line, it is for the others on the card.
+            // Nothing to remind of without a date. Besides the birthday, which has its own line, it is for the others on the card, also a second birthday if linked contacts disagree.
             if (!p.isGroup) state.occasions.filter { it.holiday == null }.takeIf { it.isNotEmpty() }?.let { dates ->
-                SwitchLine(say("Birthday reminder", "Mind mig om fødselsdagen"), dates.filter { it.label != BIRTHDAY }.joinToString { "${it.shown} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }.ifEmpty { null }, p.remindDates) { act.edit { copy(remindDates = it) } }
+                SwitchLine(say("Birthday reminder", "Mind mig om fødselsdagen"), dates.filter { it.label != BIRTHDAY || it.day != state.birthday(p.id) }.joinToString { "${it.shown} ${it.on(state.status.today).replaceFirstChar(Char::lowercase)}" }.ifEmpty { null }, p.remindDates) { act.edit { copy(remindDates = it) } }
             }
             if (isNew && usual.isNotEmpty()) Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text(say("Holidays", "Højtider"), style = MaterialTheme.typography.bodyLarge)

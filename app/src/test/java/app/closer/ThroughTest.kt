@@ -244,6 +244,17 @@ class ThroughRepositoryTest {
         assertTrue(repo.setBirthday(sara, MonthDay.of(1, 12)))
         assertEquals("--01-12", contacts.first { it.name == "Sara Holm" }.dates.single().first)
         assertEquals(MonthDay.of(1, 12), state(sara).occasions.single().day)
+        // Written in a way we do not read, its year still stays. So it does under a label of its own.
+        change("Sara Holm") { copy(dates = listOf(Triple("14.03.1980", 3, null))) }
+        assertTrue(repo.setBirthday(sara, MonthDay.of(3, 14)))
+        assertEquals("1980-03-14", contacts.first { it.name == "Sara Holm" }.dates.single().first)
+        change("Sara Holm") { copy(dates = listOf(Triple("1980-03-14", 0, "birthday"))) }
+        assertEquals("Birthday", state(sara).occasions.single().label)
+        assertTrue(repo.setBirthday(sara, MonthDay.of(1, 12)))
+        assertEquals("1980-01-12", contacts.first { it.name == "Sara Holm" }.dates.single().first)
+        change("Sara Holm") { copy(dates = listOf(Triple("1980-03-14", 0, "Fødselsdag"))) }
+        assertTrue(repo.setBirthday(sara, MonthDay.of(1, 12)))
+        assertEquals(listOf("1980-01-12"), contacts.first { it.name == "Sara Holm" }.dates.map { it.first })
         // Taken, but not kept, as with a contact on a SIM card.
         fakeContacts({}) { contacts }
         assertFalse(repo.setBirthday(sara, MonthDay.of(3, 4)))
