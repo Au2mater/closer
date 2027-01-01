@@ -4,7 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,15 +50,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -64,6 +74,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.closer.R
 import app.closer.domain.askedAbout
@@ -109,6 +120,7 @@ import app.closer.notify.callIntent
 import app.closer.notify.ChatWith
 import app.closer.notify.chat
 import app.closer.notify.possible
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -156,16 +168,28 @@ fun PersonContent(
     val write = chat != null && state.writeFirst
     val step = remember(state) { state.step() }
 
-    Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }, actions = {
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    /** Where the name ends on the page. From there on the bar tells whose history it is. */
+    var nameEnd by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val pastName by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset >= nameEnd } }
+
+    Scaffold(topBar = { TopAppBar(title = {
+        AnimatedVisibility(pastName, enter = fadeIn(), exit = fadeOut()) {
+            Box(Modifier.heightIn(min = 48.dp).clickable(onClickLabel = say("Go to the top", "Gå til toppen")) { scope.launch { list.animateScrollToItem(0) } }, Alignment.CenterStart) {
+                Text(state.person.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }, navigationIcon = { BackButton(onBack) }, actions = {
         if (!paused) IconButton(onClick = { onPause(true) }) { Glyph(R.drawable.ic_pause, say("Pause", "Sæt på pause")) }
         IconButton(onClick = onGoal) { Glyph(R.drawable.ic_edit, say("Edit", "Rediger")) }
     }) }) { inner ->
-        LazyColumn(Modifier.padding(inner).fillMaxWidth()) {
+        LazyColumn(Modifier.padding(inner).fillMaxWidth(), list) {
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     RingAvatar(state, 144.dp)
                     Spacer(Modifier.height(20.dp))
-                    Text(state.person.name, Modifier.semantics {
+                    Text(state.person.name, Modifier.onPlaced { nameEnd = it.boundsInParent().bottom.toInt() }.semantics {
                         if (!everyday) state.ringDescription()?.let { stateDescription = it }
                     }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     Text(if (paused) say("Paused", "På pause") else if (everyday) say("See every day", "Ses hver dag") else if (state.unknown) say("Nothing noted yet", "Der er ikke noteret noget endnu") else s.daysSince?.let(state::lastTime)
