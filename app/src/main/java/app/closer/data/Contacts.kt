@@ -68,13 +68,13 @@ class AddressBook(private val cr: ContentResolver) {
         fun rows(kind: IdentityKind, values: List<String?>) = values.filterNot { it.isNullOrBlank() }.map { identity(0, kind, it!!, Origin.CONTACTS) }
         val dates = checkNotNull(cr.query(Data.CONTENT_URI, arrayOf(Event.START_DATE, Event.TYPE, Event.LABEL, Data.CONTACT_ID),
             "$ids AND ${Data.MIMETYPE} = ?", args + Event.CONTENT_ITEM_TYPE, null)).map {
-            val label = when (getInt(1)) {
-                Event.TYPE_BIRTHDAY -> BIRTHDAY
+            val birthday = isBirthday(getInt(1), getString(2))
+            val label = if (birthday) BIRTHDAY else when (getInt(1)) {
                 Event.TYPE_ANNIVERSARY -> ANNIVERSARY
                 Event.TYPE_CUSTOM -> getString(2)?.trim()?.ifEmpty { null }
                 else -> null
             }
-            getLong(3) to getString(0)?.let(::yearlyDay)?.let { YearlyDate(label ?: SPECIAL_DAY, it, named = getInt(1) == Event.TYPE_CUSTOM && label != null) }
+            getLong(3) to getString(0)?.let(::yearlyDay)?.let { YearlyDate(label ?: SPECIAL_DAY, it, named = !birthday && getInt(1) == Event.TYPE_CUSTOM && label != null) }
         }.groupBy({ it.first }, { it.second })
         return heads.map { head ->
             val id = head.contactId
@@ -123,15 +123,21 @@ class AddressBook(private val cr: ContentResolver) {
         }))
     }
 
+    /** Also one typed as a label of its own, or there would be two. */
+    private fun isBirthday(type: Int, label: String?) = type == Event.TYPE_BIRTHDAY || type == Event.TYPE_CUSTOM && label?.trim()?.lowercase() in setOf("birthday", "fødselsdag")
+
+    /** The year of a birthday as written on a card. One we cannot read the day of, such as 14.03.1980, can still have one. */
+    private fun yearOf(written: String) = (if (yearlyDay(written) != null) Regex("^\\d{4}(?=-?\\d\\d)") else Regex("(?<!\\d)\\d{4}(?!\\d)")).find(written.trim())?.value?.toInt()
+
     /** Puts a birthday, a day and a month, on this contact. A year that is there already stays. Returns whether it worked. */
     fun setBirthday(contact: Long, day: MonthDay): Boolean = attempt {
-        val there = cr.query(Data.CONTENT_URI, arrayOf(Data._ID, Event.START_DATE, Event.TYPE), "${Data.CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf("$contact", Event.CONTENT_ITEM_TYPE), null)
-            .map { Triple(getLong(0), getString(1).orEmpty(), getInt(2)) }.filter { it.third == Event.TYPE_BIRTHDAY }
+        val there = cr.query(Data.CONTENT_URI, arrayOf(Data._ID, Event.START_DATE, Event.TYPE, Event.LABEL), "${Data.CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf("$contact", Event.CONTENT_ITEM_TYPE), null)
+            .map { Triple(getLong(0), getString(1).orEmpty(), isBirthday(getInt(2), getString(3))) }.filter { it.third }
         if (there.isEmpty()) cr.insert(Data.CONTENT_URI, ContentValues().apply {
             put(Data.RAW_CONTACT_ID, rawsOf(contact).first()); put(Data.MIMETYPE, Event.CONTENT_ITEM_TYPE); put(Event.TYPE, Event.TYPE_BIRTHDAY); put(Event.START_DATE, "$day")
         }) != null
         else there.map { (id, old, _) ->
-            val year = Regex("^\\d{4}(?=-?\\d\\d)").find(old)?.value?.toInt()?.takeIf(day::isValidYear)
+            val year = yearOf(old)?.takeIf(day::isValidYear)
             cr.update(ContentUris.withAppendedId(Data.CONTENT_URI, id), ContentValues().apply { put(Event.START_DATE, year?.let { "${day.atYear(it)}" } ?: "$day") }, null, null) > 0
         }.any { it }
     } ?: false

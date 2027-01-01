@@ -322,6 +322,25 @@ class ScreensTest {
         assertEquals(false, saved().remindDates)
         shot("goal-birthday-off")
     }
+    @Test fun aSecondBirthdayIsNotHidden() {
+        val days = listOf(4L, 30L).map { java.time.MonthDay.from(today.plusDays(it)) }
+        goalScreen("goal-two-birthdays", withOccasions(listOf(people.first { it.person.id == 5L }), mapOf(5L to days.map { YearlyDate(BIRTHDAY, it) }), today).single(), true)
+        rule.onNodeWithText(app.closer.domain.dayAndMonth(days[0])).assertExists()
+        rule.onNodeWithText("Birthday ${app.closer.domain.dayAndMonth(days[1])}").assertExists()
+    }
+    @Test fun aBirthdayIsAddedForAnyone() {
+        var now by mutableStateOf(people.first { it.person.id == 5L })
+        show("goal-no-birthday") { GoalContent(now, senders, people.drop(1), true, GoalActions(birthday = { p, d -> now = withOccasions(listOf(now), mapOf(p.id to listOf(YearlyDate(BIRTHDAY, d))), today).single() })) }
+        // Nothing to remind of yet.
+        rule.onNodeWithText("Birthday reminder").assertDoesNotExist()
+        rule.onNodeWithText("Add a birthday").performScrollTo().performClick()
+        shot("goal-birthday-wheels")
+        rule.onNodeWithText("Save").performClick()
+        rule.onNodeWithText("Add a birthday").assertDoesNotExist()
+        rule.onNodeWithText("Birthday").assertExists()
+        rule.onNodeWithText("Birthday reminder").performScrollTo().assertIsDisplayed()
+        shot("goal-birthday-added")
+    }
     @Test fun homeHoliday() {
         var skipped: Long? = null
         val christmas = LocalDate.of(2026, 12, 25)

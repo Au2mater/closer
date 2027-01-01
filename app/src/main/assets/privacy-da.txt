@@ -2,7 +2,7 @@ Closer hjælper dig med at holde kontakten med dem du vælger. Alt hvad appen l�
 
 Hvad Closer læser, hvis du giver lov
 
-Kontakter: navne, telefonnumre, e-mailadresser, billeder, tilknyttede chatkonti samt fødselsdage og andre datoer for dem du tilføjer. Hvis du tilføjer en person uden telefon, eller beder om en ny kontakt fordi den gamle er væk, gemmer Closer en kontakt på telefonen. Den kan blive synkroniseret med den konto telefonen gemmer kontakter i. Vælger du en fødselsdag, gemmes den også på kontakten. Closer ændrer ikke andet i dine kontakter og sletter intet.
+Kontakter: navne, telefonnumre, e-mailadresser, billeder, tilknyttede chatkonti samt fødselsdage og andre datoer for dem du tilføjer. Hvis du tilføjer en person uden telefon, eller beder om en ny kontakt fordi den gamle er væk, gemmer Closer en kontakt på telefonen. Den kan blive synkroniseret med den konto telefonen gemmer kontakter i. Vælger du en fødselsdag, gemmes den på kontakten. Closer ændrer ikke andet i dine kontakter og sletter intet.
 
 Opkaldsliste: nummer, tidspunkt, varighed og retning for opkald, for at notere hvornår du talte med en du har tilføjet.
 

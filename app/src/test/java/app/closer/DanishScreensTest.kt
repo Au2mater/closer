@@ -64,6 +64,7 @@ class DanishScreensTest {
         rule.onNodeWithText("Flere indstillinger").performScrollTo().performClick()
         rule.onNodeWithText("Fjern Emil Holm").performScrollTo()
         shot("goal-more")
+        sees("Tilføj en fødselsdag", "Gemmes på kontakten")
         sees("Hvad tæller med", "Alt", "Opkald", "At ses")
     }
     @Test fun settings() {

@@ -120,6 +120,13 @@ fun Closer(model: MainViewModel) {
     /** What waits while Android asks whether Closer may save contacts. It does not ask again if reading them is allowed. */
     var toSave by rememberSaveable { mutableStateOf<ToSave?>(null) }
     fun show(contact: android.net.Uri) { if (!openContact(context, contact)) model.message.value = say("Could not open the contact.", "Kunne ikke åbne kontakten.") }
+    val unsaved by model.unsaved.collectAsStateWithLifecycle()
+    LaunchedEffect(unsaved) {
+        unsaved?.let {
+            if (snackbar.showSnackbar(notSaved, say("Open contact", "Åbn kontakt"), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) model.contact(it, ::show)
+            model.unsaved.value = null
+        }
+    }
     fun save(s: ToSave) = when {
         s.names != null -> model.addThrough(s.names, s.id, picked?.first?.let(android.net.Uri::parse)) { id -> back(); stack.add(PersonScreen(id)); stack.add(GoalScreen(id, true)) }
         s.day != null -> { model.setBirthday(s.id, MonthDay.parse(s.day)); Unit }

@@ -63,6 +63,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** A person to show, asked for by a reminder, or 0 for the home screen. */
     val opened = MutableStateFlow<Long?>(null)
     val message = MutableStateFlow<String?>(null)
+    /** Someone whose birthday could not be saved on their contact, which can be opened instead. */
+    val unsaved = MutableStateFlow<Long?>(null)
     /** Something the user just noted they did for someone, to add a few words to if they like. */
     val noted = MutableStateFlow<String?>(null)
 
@@ -198,7 +200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun contact(id: Long, then: (Uri) -> Unit) = run { repository.contactOf(id)?.let(then) ?: miss(id, null) }
     fun setBirthday(id: Long, day: MonthDay) = run { if (repository.contactOf(id) == null) miss(id, day) else saveBirthday(id, day) }
     private suspend fun miss(id: Long, birthday: MonthDay?) { missing.value = dao.person(id)?.let { Missing(id, it.name, birthday) } }
-    private suspend fun saveBirthday(id: Long, day: MonthDay) { if (repository.setBirthday(id, day)) clearAnswered() else message.value = notSaved }
+    private suspend fun saveBirthday(id: Long, day: MonthDay) { if (repository.setBirthday(id, day)) clearAnswered() else unsaved.value = id }
     /** Links them to [picked], or to a new contact, and goes on with what was asked for. */
     fun saveContact(id: Long, picked: Uri?, then: (Uri) -> Unit) = run {
         val birthday = missing.value?.takeIf { it.id == id }?.birthday
@@ -295,4 +297,4 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 }
 
-private val notSaved get() = say("Could not save to your contacts.", "Det kunne ikke gemmes i dine kontakter.")
+internal val notSaved get() = say("Could not save to your contacts.", "Det kunne ikke gemmes i dine kontakter.")
