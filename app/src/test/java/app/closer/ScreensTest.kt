@@ -723,16 +723,14 @@ class ScreensTest {
         var stayed = false
         show("person-step") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 12), onStay = { stayed = true }) }
         rule.onNodeWithText("Maybe a call?").assertExists()
-        rule.onNodeWithText("Writing a few times a month").assertExists()
         rule.onNodeWithText("Call").assertExists()
         rule.onNodeWithText("Fine as it is").performClick()
         assertEquals(true, stayed)
     }
-    /** Closer has no opinion on how much is much, and does not list what did not happen. */
-    @Test fun personWithALotIsOnlyShown() {
+    /** Closer has no opinion on how much is much. */
+    @Test fun personWithALotGetsNoSuggestion() {
         show("person-often") { page(steady(1, "Mum", 3, 14, Kind.TEXT to 2, Kind.MEET to 5)) }
         rule.onNodeWithText("Maybe", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Meeting up and writing a few times a week").assertExists()
     }
     @Test fun homeStep() {
         show("home-step", content = home(listOf(steady(1, "Mum", 15, 14, Kind.TEXT to 20, Kind.CALL to 30), state(3, "Sofie", listOf(2)))))

@@ -99,7 +99,6 @@ import app.closer.domain.two
 import app.closer.domain.withVia
 import app.closer.domain.step
 import app.closer.domain.title
-import app.closer.domain.whereYouAre
 import app.closer.domain.on
 import app.closer.domain.relaxedDays
 import app.closer.domain.Entry
@@ -226,8 +225,6 @@ fun PersonContent(
                 Line(m.person.name, onClick = { onOpen(m.person.id) }) { Text(m.since(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (state.members.isNotEmpty() && history.isNotEmpty()) item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) }
-            // Someone new has no ladder yet, and someone seen every day needs none.
-            if (!paused && !everyday && history.isNotEmpty()) item(key = "ladder") { Line(say("How you keep in touch", "Sådan holder I kontakten"), state.whereYouAre().replaceFirstChar(Char::uppercase)) }
             for ((from, to, days) in history.stretches()) {
                 item(key = "$to") {
                     Text(monthsName(from, to) + if (days.isNotEmpty() || everyday) "" else if (state.needed > 1) " · " + say("Nothing together", "Ikke sammen") else " · " + say("Nothing noted", "Ikke noget noteret"), Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },

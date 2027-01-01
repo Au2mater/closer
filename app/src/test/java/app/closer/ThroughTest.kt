@@ -105,7 +105,6 @@ class ThroughDomainTest {
     @Test fun theSameThingsInOtherWords() {
         assertEquals("You sent something", event(2, 1, Kind.TEXT, direction = Direction.OUT).describe(true))
         assertEquals("Did something, just you and them", event(2, 1, Kind.DO).describe(true))
-        assertEquals("meeting up and sending something once or twice a year", family(event(2, 9, Kind.MEET), event(2, 50, Kind.TEXT)).of(9).whereYouAre())
         val all = family(event(1, 5, Kind.MEET, "x"), event(2, 5, Kind.MEET, "x"), event(2, 9, Kind.MEET, "y"))
         assertEquals("With Sara", all.of(9).withVia(all.of(9).events.filter { it.sourceKey == "x" }))
         assertNull(all.of(9).withVia(all.of(9).events.filter { it.sourceKey == "y" }))

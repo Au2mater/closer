@@ -917,17 +917,11 @@ class DomainTest {
         val wrote = event(2, Kind.TEXT, Direction.IN).let { it.copy(time = it.time + 1000) }
         assertTrue(check(person(), wrote, event(3, Kind.MEET)).theyWroteLast)
         assertFalse(check(person(), wrote, event(2, Kind.MEET)).theyWroteLast)
-        // Meeting every week is being in touch, without a word written.
-        ladderOf(*every(7, Kind.MEET)).let { s ->
-            // And what it stands in for is not shown as missing.
-            assertEquals("meeting up about once a week", s.whereYouAre())
+        // A message on the day you met does not count beside it.
+        ladderOf(*every(30, Kind.MEET), *every(30, Kind.TEXT)).let { s ->
+            assertEquals(Often.MONTH, s.often(Kind.MEET))
+            assertEquals(Often.NEVER, s.often(Kind.TEXT))
         }
-        // A message on the day you met is not worth a mention.
-        assertEquals("meeting up about once a month", ladderOf(*every(30, Kind.MEET), *every(30, Kind.TEXT)).whereYouAre())
-        assertEquals("meeting up about once a month, writing about once a week",
-            ladderOf(*every(30, Kind.MEET), *every(7, Kind.TEXT)).let { s -> s.whereYouAre() })
-        // What is as frequent is said once.
-        assertEquals("meeting up, talking and writing once or twice a year", ladderOf(event(100, Kind.MEET), event(50), event(20, Kind.TEXT)).whereYouAre())
         // Calls and meetings together are not too much of either.
         assertEquals(Step(Kind.DO, false), ladderOf(*every(9, Kind.CALL), *every(14, Kind.MEET)).step())
         assertEquals("You did something for them", Day(today, listOf(event(0, Kind.MEET), event(0, Kind.DO))).describe())
