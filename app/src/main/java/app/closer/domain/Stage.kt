@@ -59,12 +59,12 @@ private fun PersonState.silence() = status.daysSince ?: DAYS.between(LocalDate.o
 /** Shorter while there are reminders left. After those they come back now and then, on the home screen only. */
 fun PersonState.stepBack() = if (ranOut(person, status)) restDays(person) else STEP_BACK_DAYS
 
-private fun PersonState.greeted() = events.any { it.isHello && it.date(zone) == status.today }
+private fun PersonState.saidHello() = events.any { it.isHello && it.date(zone) == status.today }
 
 /** It was time, and the user said hello today. */
-private fun PersonState.reached() = listed && !status.isDue && greeted() && status(person, events.filter { it.date(zone) < status.today }, status.today, zone).isDue
+private fun PersonState.reached() = listed && !status.isDue && saidHello() && status(person, events.filter { it.date(zone) < status.today }, status.today, zone).isDue
 
-private fun PersonState.inviting() = listed && status.isDue && planned == null && toConfirm == null && !resting(person, status)
+private fun PersonState.inviting() = listed && status.isDue && !awaits && toConfirm == null && !resting(person, status)
 
 /** The invitation as it should be now. Asked again with its own answer it stays the same, so it can be worked out anywhere. */
 fun chooseStage(was: Stage, states: List<PersonState>): Stage {
@@ -94,10 +94,10 @@ fun chooseStage(was: Stage, states: List<PersonState>): Stage {
         if (stands) return before
     }
     // Heard from them today, or written to them where a call was wanted.
-    else if (last != null && (last.greeted() || !last.status.isDue && since.any { it.date(last.zone).toEpochDay() == today })) return before.copy(day = today, quiet = true)
+    else if (last != null && (last.saidHello() || !last.status.isDue && since.any { it.date(last.zone).toEpochDay() == today })) return before.copy(day = today, quiet = true)
     val passed = before.day != today && stands && !hello && before.seen >= STAY_DAYS
     val aside = if (passed) before.aside + (last!!.person.id to today + last.stepBack()) else before.aside
-    val able = states.filter { it.inviting() && !it.greeted() }
+    val able = states.filter { it.inviting() && !it.saidHello() }
     val pool = able.filter { it.person.id !in aside }
     // "In 3 days" is a date, whatever was said before it.
     val asked = able.firstOrNull { it.asked(today) && (it in pool || it.person.snoozeUntil == today) }
@@ -127,6 +127,8 @@ sealed interface Card {
     /** You said hello, and see the ring close. */
     data class Closing(override val state: PersonState) : Card
     data class Congratulate(override val state: PersonState, val occasion: Occasion) : Card
+    /** The user chose today to say hello. */
+    data class Chosen(override val state: PersonState) : Card
     data class Confirm(override val state: PersonState, val plan: Plan) : Card
     data class Invite(override val state: PersonState) : Card
     data object Quiet : Card
@@ -135,20 +137,25 @@ sealed interface Card {
 fun card(stage: Stage, states: List<PersonState>): Card {
     states.firstOrNull { it.person.id == stage.closing && it.listed && !it.status.isDue }?.let { return Card.Closing(it) }
     states.filter { it.listed && it.toCongratulate }.minByOrNull { it.near!!.holiday != null }?.let { return Card.Congratulate(it, it.near!!) }
+    // Also someone without a row of their own: the day was chosen on their page.
+    toGreetToday(states).firstOrNull()?.let { return Card.Chosen(it) }
     val met = states.filter { it.listed && it.toConfirm != null }.maxByOrNull { it.toConfirm!!.date }?.let { Card.Confirm(it, it.toConfirm!!) }
     // Left unanswered, it does not stand in the way of a hello for long.
     if (met != null && met.plan.date >= met.state.status.today.minusDays(1)) return met
-    // A birthday or holiday hello is a hello: enough for today. So is "Not today" to one, or a hello out of sight.
-    val greeted = states.any { s -> s.near?.date == s.status.today && s.greeted() || s.greetingDone }
+    // A birthday or holiday hello is a hello, and so is one on a chosen day: enough for today. So is "Not today" to one, or a hello out of sight.
+    val greeted = states.any { s -> (s.near?.date == s.status.today && s.saidHello()) || s.greetingDone || s.person.helloOn == s.status.today.toEpochDay() && s.greeted }
     return states.firstOrNull { it.person.id == stage.id }?.takeIf { !stage.quiet && !greeted && it.inviting() }?.let(Card::Invite) ?: met.takeIf { !stage.quiet && !greeted } ?: Card.Quiet
 }
+
+/** Whom the user chose today to say hello to, and has not yet. */
+fun toGreetToday(states: List<PersonState>) = states.filter { it.helloDay == it.status.today }.sortedWith(byName)
 
 /** A short line under a face, only when there is something to know. No days: the ring says enough. */
 fun PersonState.note(): String? = near.let { near ->
     if (person.paused) say("Paused", "På pause")
     else if (toConfirm != null && near?.date != status.today) person.askedAbout()
     else if (near != null) "${if (person.isGroup && near.person.id != person.id) near.title(near.person.name.substringBefore(' ')) else near.shown}${if (near.date == status.today) "" else " · ${near.on(status.today)}"}"
-    else if (planned != null && status.isDue) say("Planned", "Planlagt") + ": ${shortDate(planned!!.date, status.today)}"
+    else if (hasPlan && status.isDue) say("Planned", "Planlagt") + ": ${shortDate(listOfNotNull(planned?.date, helloDay).min(), status.today)}"
     else if (waiting) wroteLast() else null
 }
 
@@ -178,7 +185,7 @@ fun PersonState.ringDescription(): String? = when (ring()) {
         person.paused -> null
         status.due == null -> say("No regular reminders", "Ingen faste påmindelser")
         !status.isDue -> say("No reminder due", "Ingen påmindelse lige nu")
-        planned != null || toConfirm != null -> null
+        hasPlan || toConfirm != null -> null
         !listed -> null
         else -> say("Reminder set aside", "Påmindelsen er udskudt")
     }

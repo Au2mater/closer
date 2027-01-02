@@ -136,7 +136,7 @@ fun PersonContent(
     region: String = "", onEdit: (Person.() -> Person) -> Unit = {},
     onStay: () -> Unit = {}, onAfar: () -> Unit = {}, explainRing: Boolean = false,
     /** Who may have been there as well. */ alongside: List<PersonState> = emptyList(), /** Went off to call. */ onCalled: () -> Unit = {},
-    onNote: (Event, String) -> Unit = { _, _ -> },
+    onNote: (Event, String) -> Unit = { _, _ -> }, /** No longer on that day. */ onNoHello: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val s = state.status
@@ -156,12 +156,15 @@ fun PersonContent(
     // Wanting to is strongest on the day someone is added.
     val new = !everyday && !paused && state.person.goalMode != GoalMode.NONE && !state.person.isGroup && state.person.created == s.today.toEpochDay() && state.events.none { it.isHello && it.date(state.zone) == s.today }
     val openRing = state.ring() == Ring.OPEN
-    val invite = !visits && (openRing || new && !s.isDue && state.planned == null && state.toConfirm == null)
+    /** Today was chosen for it, whatever the goal asks for. */
+    val greet = state.helloDay == s.today
+    val invite = greet || !visits && (openRing || new && !s.isDue && !state.hasPlan && state.toConfirm == null)
     val history = remember(state) { state.history() }
     // Only what is added while the page is open grows into place, once.
     val shown = remember(state.person.id) { history.flatMap { it.second }.mapTo(mutableSetOf()) { it.date } }
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    var greeting by rememberSaveable { mutableStateOf(false) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var checking by rememberSaveable { mutableStateOf<String?>(null) }
     val chat = state.chat.takeIf { it.possible(context) }
@@ -205,7 +208,7 @@ fun PersonContent(
                     ProfileActions(buildList {
                         if (chat != null) add(ProfileAction(R.drawable.ic_chat, say("Message", "Skriv"), state.chatLabel(), invite && (write || phone == null)) { onMessage(chat) })
                         if (phone != null) add(ProfileAction(R.drawable.ic_call, say("Call", "Ring"), state.callLabel(), invite && !write) { if (open(context, callIntent(phone))) onCalled() })
-                        if (!paused) add(ProfileAction(R.drawable.ic_calendar, say("Plan", "Planlæg"), strong = visits && openRing, onClick = onPlan))
+                        if (!paused) add(ProfileAction(R.drawable.ic_calendar, say("Plan", "Planlæg"), strong = visits && openRing && !greet, onClick = onPlan))
                         add(ProfileAction(R.drawable.ic_check, say("Note", "Notér"), say("Note something", "Notér noget")) { logging = true })
                     })
                     if (explainRing && s.due != null) Text(say("The ring closes after contact that counts toward your goal. It opens when it’s time again.", "Ringen lukker sig når I har haft kontakt der tæller med i dit mål. Den åbner sig igen når det er tid."), Modifier.padding(top = 24.dp),
@@ -214,7 +217,7 @@ fun PersonContent(
                     if (state.toConfirm != null) Suggestion(state.person.askedAbout(day = onDay(state.toConfirm.date, s.today))) {
                         TextButton({ asking = true }) { Text(say("Answer", "Svar")) }
                     }
-                    else if (state.planned != null) Unit
+                    else if (state.hasPlan) Unit
                     else if (warmUp != null) Suggestion(say("Hard to start?", "Svært at komme i gang?"), say("Saying hello to ${warmUp.name} first can make it easier.", "Det kan være lettere hvis du siger hej til ${warmUp.name} først.")) { TextButton({ onOpen(warmUp.id) }) { Text(say("Go to ${warmUp.name}", "Gå til ${warmUp.name}")) } }
                     else if (goalTooTight(state.person, s)) Suggestion(every(state.person.goalDays).let { say("Is $it too often?", "Er $it lidt for tit?") }) { TextButton(onRelax) { Text(say("Try", "Prøv") + " ${every(relaxedDays(state.person.goalDays))}") } }
                     else if (step != null && !answered) Suggestion(step.title(through, state.one), state.explain(step)) {
@@ -231,6 +234,9 @@ fun PersonContent(
                 }
             }
             val upcoming = buildList {
+                state.helloDay?.let { day -> add(Upcoming(day, "hello") {
+                    Line(say("Say hello", "Sig hej"), say("Planned", "Planlagt"), onClick = { greeting = true }) { Text(shortDate(day, s.today), color = MaterialTheme.colorScheme.primary) }
+                }) }
                 for (n in state.plans.take(5)) add(Upcoming(n.date, n.entry.key) {
                     Line(n.entry.title.ifBlank { say("Planned", "Planlagt") }, say("Planned", "Planlagt").takeIf { n.entry.title.isNotBlank() }, onClick = { checking = n.entry.key }) {
                         Text(shortDate(n.date, s.today), color = MaterialTheme.colorScheme.primary)
@@ -278,10 +284,19 @@ fun PersonContent(
                 }
             },
             confirmButton = {
-                if (state.person.apart) TextButton(onClick = { asking = false; onAnswer(p, present, Kind.CALL) }, enabled = present.isNotEmpty()) { Text(say("We talked", "Vi talte sammen")) }
+                if (!everyday) TextButton(onClick = { asking = false; onAnswer(p, present, Kind.CALL) }, enabled = present.isNotEmpty()) { Text(say("We talked", "Vi talte sammen")) }
                 TextButton(onClick = { asking = false; onAnswer(p, present, Kind.MEET) }, enabled = present.isNotEmpty()) { Text(say("We met", "Vi sås")) }
             },
             dismissButton = { TextButton(onClick = { asking = false; onAnswer(p, null, Kind.MEET) }) { Text(say("No", "Nej")) } },
+        )
+    }
+    if (greeting) state.helloDay?.let { day ->
+        AlertDialog(
+            onDismissRequest = { greeting = false },
+            title = { Text(say("Say hello", "Sig hej")) },
+            text = { Text(shortDate(day, s.today) + "." + if (day > s.today && day <= s.today.plusDays(state.person.goalDays.toLong())) say(" Closer won't remind you before then.", " Closer minder dig ikke om noget inden da.") else "") },
+            confirmButton = { TextButton(onClick = { greeting = false }) { Text(say("OK", "OK")) } },
+            dismissButton = { TextButton(onClick = { greeting = false; onNoHello() }) { Text(say("Remove", "Fjern")) } },
         )
     }
     state.plans.firstOrNull { it.entry.key == checking }?.let { n ->
@@ -479,19 +494,25 @@ fun LogDialog(today: LocalDate, choices: List<Pair<Kind, String>>, members: List
         confirmButton = { if (onCalendar != null) TextButton(onClick = onCalendar) { Text(say("From calendar", "Fra kalenderen")) } },
     )
     if (picking) {
-        // The date picker speaks UTC midnights.
-        val first = maxOf(historyStart(today), earliest ?: LocalDate.MIN)
-        val past = remember(today, first) {
-            object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) =
-                    Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().let { it in first..today }
-                override fun isSelectableYear(year: Int) = year in first.year..today.year
-            }
-        }
-        val picker = rememberDatePickerState(initialSelectedDateMillis = day * DAY, yearRange = first.year..today.year, selectableDates = past)
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = { TextButton(onClick = { picker.selectedDateMillis?.let { day = it / DAY }; picking = false }) { Text(say("OK", "OK")) } },
-        ) { DatePicker(picker) }
+        DateDialog(date, maxOf(historyStart(today), earliest ?: LocalDate.MIN), today, onDismiss = { picking = false }) { day = it.toEpochDay(); picking = false }
     }
+}
+
+/** One day from [first] to [last]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateDialog(start: LocalDate, first: LocalDate, last: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    // The date picker speaks UTC midnights.
+    val within = remember(first, last) {
+        object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) =
+                Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().let { it in first..last }
+            override fun isSelectableYear(year: Int) = year in first.year..last.year
+        }
+    }
+    val picker = rememberDatePickerState(initialSelectedDateMillis = start.toEpochDay() * DAY, yearRange = first.year..last.year, selectableDates = within)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = { picker.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / DAY)) } ?: onDismiss() }) { Text(say("OK", "OK")) } },
+    ) { DatePicker(picker) }
 }

@@ -86,7 +86,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             emit(card(if (chooseStage(was, people) == was) was else repository.stage(people), people))
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null as Card?)
-    fun notToday(id: Long) = run { repository.notToday(id); Reminders(app).cancel(id) }
+    fun notToday(id: Long) = run { repository.notToday(id); Reminders(app).cancel(id); clearAnswered() }
+    fun helloOn(id: Long, day: LocalDate?) = run { repository.helloOn(id, day); clearAnswered() }
     fun skipHoliday(o: Occasion, id: Long) = run { repository.skipHoliday(o, id); Reminders(app).cancel(id); clearAnswered() }
     fun greeting(id: Long) = run { repository.greeting(id); clearAnswered() }
     val day get() = repository.today()

@@ -56,15 +56,19 @@ fun Person.nudge() = when (counting) {
     Counts.VISITS -> if (through) say("Plan something", "Planlæg noget") else say("Plan to meet", "Aftal noget")
 }
 
+fun Person.helloTitle() = say("Say hello to $name", "Sig hej til $name")
 fun Person.reminderTitle() = if (everyday) say("Make time for $name?", "Vil du sætte tid af til $name?") else when (counting) {
-    Counts.ANY -> say("Say hello to $name", "Sig hej til $name")
+    Counts.ANY -> helloTitle()
     Counts.CALLS -> say("Call $name to catch up", "Ring til $name og få en snak")
     Counts.VISITS -> if (through) say("Plan something with $name", "Planlæg noget med $name") else say("Plan to meet $name", "Aftal noget med $name")
 }
 
+/** On a day the user chose themselves, whatever the goal asks for. */
+fun Person.helloInvitation() = say("Say hello to $name?", "Vil du sige hej til $name?")
+
 /** The same as a question, on the home screen. Danish cannot simply add a question mark. */
 fun Person.invitation() = say("${reminderTitle()}?", when (counting) {
-    Counts.ANY -> "Vil du sige hej til $name?"
+    Counts.ANY -> helloInvitation()
     Counts.CALLS -> "Vil du ringe til $name og få en snak?"
     Counts.VISITS -> if (through) "Vil du planlægge noget med $name?" else "Vil du aftale noget med $name?"
 })

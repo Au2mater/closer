@@ -926,4 +926,26 @@ class DomainTest {
         assertEquals(Step(Kind.DO, false), ladderOf(*every(9, Kind.CALL), *every(14, Kind.MEET)).step())
         assertEquals("You did something for them", Day(today, listOf(event(0, Kind.MEET), event(0, Kind.DO))).describe())
     }
+
+    @Test fun aDayToSayHelloWaitsAndThenInvites() {
+        val day = today.toEpochDay()
+        fun anna(on: Long, vararg e: Event, change: Person.() -> Person = { this }) = due(1, "Anna", *e) { copy(helloOn = day + on).change() }
+        val mum = due(2, "Mum", hello(20))
+        fun shown(vararg s: PersonState) = card(choose(Stage(), *s), s.toList())
+        // Ahead it rests what would have come, unless it is further off than the goal. A hello before then does not cancel it.
+        assertEquals(Ring.NEUTRAL, anna(3, hello(20)).ring())
+        assertEquals(Ring.OPEN, anna(200, hello(20)).ring())
+        assertEquals("Mum", shown(anna(3, hello(15)), mum).state?.person?.name)
+        assertEquals(today.plusDays(3), anna(3, hello(0)).helloDay)
+        // On the day it comes first, also if it is not time, or without a goal.
+        assertEquals("Anna", (shown(anna(0, hello(2)), mum) as Card.Chosen).state.person.name)
+        assertEquals("Anna", (shown(anna(0) { copy(goalMode = GoalMode.NONE) }, mum) as Card.Chosen).state.person.name)
+        assertEquals(Ring.OPEN, anna(0, hello(20)).ring())
+        // Said hello, and nobody else comes up. Later it is as if nothing was planned.
+        assertEquals(Card.Quiet, shown(anna(0, hello(0)), mum))
+        assertEquals("Mum", shown(anna(-1, hello(2)), mum).state?.person?.name)
+        // At rest, or seen every day, there is nothing to choose.
+        assertNull(anna(0) { copy(paused = true) }.helloDay)
+        assertNull(anna(0) { copy(everydaySince = day - 9) }.helloDay)
+    }
 }

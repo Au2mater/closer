@@ -37,7 +37,9 @@ import app.closer.domain.near
 import app.closer.domain.callLabel
 import app.closer.domain.chatLabel
 import app.closer.domain.keepReminder
+import app.closer.domain.helloTitle
 import app.closer.domain.nextReminder
+import app.closer.domain.toGreetToday
 import app.closer.domain.reminderTitle
 import app.closer.domain.shouldNotify
 import app.closer.domain.shortDate
@@ -55,6 +57,8 @@ private const val TALKED = "app.closer.TALKED"
 private const val SHOWN = "occasion."
 /** Marks who was reminded of today. */
 private const val REMINDED = "reminded."
+/** Marks a reminder of a day the user chose to say hello. */
+private const val CHOSEN = "chosen"
 /** Stands for no one person: a reminder about several. */
 private const val EVERYONE = 0
 private const val EXTRA_KEY = "key"
@@ -112,6 +116,12 @@ class Reminders(private val context: Context) {
         val reminded = repository.dao.settings("$REMINDED%").map { it.key }
         val states = repository.states()
         val invited = (card(repository.stage(states).copy(closing = null), states) as? Card.Invite)?.state
+        // The user's own plan for today, so nobody else comes up.
+        val chosen = toGreetToday(states)
+        if (chosen.isNotEmpty()) {
+            remindChosen(repository, states, chosen.filter { "$REMINDED${it.person.id}" !in reminded }, today, zone)
+            return
+        }
         // Someone else's turn: one invitation at a time here too.
         if (invited != null) for (s in states) if (s.person.id != invited.person.id && s.toConfirm == null && !s.person.everyday) cancel(s.person.id)
         for (state in states.filter { it.toConfirm != null }.sortedBy { it.toConfirm!!.date } + listOfNotNull(invited) + states.filter { it.person.everyday && it.toConfirm == null }) {
@@ -134,7 +144,34 @@ class Reminders(private val context: Context) {
         }
     }
 
-    private fun keep(state: PersonState, zone: ZoneId) = state.listed && (state.planned == null || state.toConfirm != null) && keepReminder(state.person, state.status, zone)
+    /** One for all of them. Whoever had their birthday or holiday reminder this morning needs no second. */
+    private suspend fun remindChosen(repository: Repository, states: List<PersonState>, chosen: List<PersonState>, today: Long, zone: ZoneId) {
+        val people = chosen.filterNot { it.remindedThisMorning() }.ifEmpty { return }
+        if (!showChosen(people, zone)) return
+        for (s in people) {
+            // Not one of the reminders that run out, but reason enough to leave them alone for the next days.
+            // Not where there is a plan to ask about, which would then seem to have been asked about already.
+            if (s.toConfirm == null && s.plans.none { it.date.toEpochDay() <= today }) repository.dao.setNotified(s.person.id, today, nextReminder(s.person, s.status) - 1)
+            repository.dao.put(Setting("$REMINDED${s.person.id}", today))
+        }
+        // Instead of any still showing from before.
+        for (s in states) if (s.toConfirm == null && !s.person.everyday) cancel(s.person.id)
+    }
+
+    private fun PersonState.remindedThisMorning() = near?.date == status.today || greetingDone
+
+    /** [again] is for one that only changes, which is no news. */
+    private fun showChosen(people: List<PersonState>, zone: ZoneId, again: Boolean = false): Boolean {
+        if (!ready()) return false
+        val s = people.singleOrNull()
+        val id = s?.person?.id ?: EVERYONE.toLong()
+        val b = builder(if (s != null) s.person.helloTitle() else names(people), id).setContentText(say("As you planned", "Som du har planlagt")).setOnlyAlertOnce(true).setSilent(again).untilMidnight(people.first().status.today, zone)
+        s?.chat?.takeIf { it.possible(context) }?.let { b.addAction(0, s.chatLabel(), PendingIntent.getActivity(context, id.toInt(), MessageActivity.intent(context, id, it), IMMUTABLE)) }
+        s?.reach?.phone?.let { b.addAction(0, s.callLabel(), PendingIntent.getActivity(context, id.toInt(), if (s.person.through || s.lead.person.everyday) MessageActivity.call(context, id, it) else callIntent(it), IMMUTABLE)) }
+        return post(CHOSEN, id, b)
+    }
+
+    private fun keep(state: PersonState, zone: ZoneId) = state.listed && (!state.awaits || state.toConfirm != null) && keepReminder(state.person, state.status, zone)
 
     fun cancel(personId: Long) = manager.cancel(personId.toInt())
     /** Also the one for a holiday. */
@@ -154,6 +191,14 @@ class Reminders(private val context: Context) {
                     // Without those who were greeted meanwhile.
                     if (n.notification.extras.getString(Notification.EXTRA_TEXT) != names(left)) show(holiday, left, zone)
                 } else if (left.none { it.person.id.toInt() == n.id }) manager.cancel(n.tag, n.id)
+                continue
+            }
+            if (n.tag == CHOSEN) {
+                val left = toGreetToday(states.values.toList()).filterNot { it.remindedThisMorning() }
+                if (n.id != EVERYONE) { if (left.none { it.person.id.toInt() == n.id }) manager.cancel(n.tag, n.id) }
+                else if (left.isEmpty()) manager.cancel(n.tag, n.id)
+                // Without those who were greeted meanwhile.
+                else if (n.notification.extras.getString(Notification.EXTRA_TITLE) != names(left)) { if (left.size == 1) manager.cancel(n.tag, n.id); showChosen(left, zone, again = true) }
                 continue
             }
             val state = states[n.id.toLong()]
@@ -226,8 +271,9 @@ class Reminders(private val context: Context) {
         if (asked != null) {
             // If others seem to have been there too, the page shows who before anything is noted.
             if (asked.with.map { it.id }.toSet() == state.own) {
-                if (p.apart) b.addAction(0, say("We talked", "Vi talte sammen"), action(TALKED))
-                b.addAction(0, say("We met", "Vi sås"), action(MET))
+                val ways = listOfNotNull(say("We met", "Vi sås") to MET, (say("We talked", "Vi talte sammen") to TALKED).takeIf { !p.everyday })
+                // From afar it was probably a call.
+                for ((label, way) in if (p.apart) ways.reversed() else ways) b.addAction(0, label, action(way))
             }
         // There is room for three, and opening the reminder offers the rest.
         } else if (!last || chat == null || phone == null) b.addAction(0, if (p.everyday) say("We did", "Det har jeg gjort") else if (p.counting == Counts.VISITS) say("We met", "Vi sås") else say("Been in touch", "Vi har været i kontakt"), action(DONE))

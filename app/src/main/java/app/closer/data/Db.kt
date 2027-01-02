@@ -38,11 +38,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [Person::class, Identity::class, Event::class, Sender::class, Sighting::class, Setting::class, Membership::class],
-    version = 12,
+    version = 13,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = CirclesCountMoreThanVisits::class), AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7, spec = NoAverageGoals::class), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
-        AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
+        AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): CloserDao
@@ -80,6 +80,8 @@ abstract class CloserDao {
     abstract suspend fun setPaused(id: Long, paused: Boolean)
     @Query("UPDATE person SET snoozeUntil = :day WHERE id = :id")
     abstract suspend fun setSnooze(id: Long, day: Long?)
+    @Query("UPDATE person SET helloOn = :day WHERE id = :id")
+    abstract suspend fun setHelloOn(id: Long, day: Long?)
     /** Whoever was reached through this person is from now on reached through another, or through nobody. */
     @Query("UPDATE person SET via = :to WHERE via = :from")
     abstract suspend fun setVia(from: Long, to: Long)
@@ -435,7 +437,9 @@ abstract class CloserDao {
                 moveEvents(extra.id, order.first().id)
                 moveNames(extra.id, order.first().id)
                 if (listed) edit(order.first().id) { copy(solo = true) }
-                edit(order.first().id) { copy(climb = climb && extra.climb, afar = afar || extra.afar,
+                edit(order.first().id) { copy(climb = climb && extra.climb, afar = afar || extra.afar, 
+                    // Not one that is over instead of one to come.
+                    helloOn = listOfNotNull(helloOn, extra.helloOn).maxOrNull(),
                     // With a phone on either card they can be reached there.
                     via = if (extra.through) via else null).greetAlso(extra.holidays) }
                 for (s in settings("calendar.%")) if (s.key.endsWith(".${extra.id}")) put(s.copy(key = s.key.removeSuffix("${extra.id}") + order.first().id))

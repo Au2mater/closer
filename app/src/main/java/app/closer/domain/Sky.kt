@@ -18,7 +18,7 @@ private fun PersonState.share(): Float? {
     if (!inTouch && status.today < LocalDate.ofEpochDay(person.created).plusDays(person.goalDays.toLong())) return null
     val since = lately()
     // A plan is as good as a hello.
-    return (if (inTouch || planned != null) 0.5f else 0f) + 0.5f * since.count { it } / since.size
+    return (if (inTouch || hasPlan) 0.5f else 0f) + 0.5f * since.count { it } / since.size
 }
 
 /** Each day of the last three rounds, at least a month and fewer with a long goal, and whether they were in touch. Only since they were added, or no longer seen every day. */

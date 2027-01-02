@@ -881,4 +881,44 @@ class ScreensTest {
         show("person-first") { PersonContent(state(6, "Freja", emptyList()), {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, explainRing = true) }
         rule.onNodeWithText("The ring closes", substring = true).assertExists()
     }
+
+    @Test fun planADayToSayHello() {
+        var day: LocalDate? = null
+        show("plan-say-hello") { CalendarContent(mum, emptyList(), false, 0, false, {}, { _, _, _ -> }, {}, {}, {}, {}, onHello = { day = it }) }
+        rule.onNodeWithText("Say hello").performClick()
+        shot("plan-say-hello-day")
+        // Tomorrow unless another day is chosen.
+        rule.onNodeWithText("OK").performClick()
+        assertEquals(today.plusDays(1), day)
+    }
+    @Test fun noDayForWhoeverCannotBeGreeted() {
+        rule.setContent { CloserTheme { CalendarContent(mum.with { copy(everydaySince = 1) }, emptyList(), false, 0, true, {}, { _, _, _ -> }, {}, {}, {}, {}) } }
+        rule.onNodeWithText("New event").assertExists()
+        rule.onNodeWithText("Say hello").assertDoesNotExist()
+    }
+    @Test fun homeOnAChosenDay() {
+        // Not due, and the goal asks for visits: the day was chosen all the same.
+        show("home-chosen", content = home(listOf(mum, state(2, "Jonas Berg", listOf(3), 30, Counts.VISITS).with { copy(helloOn = today.toEpochDay()) }, people[2])))
+        rule.onNodeWithText("Say hello to Jonas Berg?").assertExists()
+        rule.onNodeWithText("As you planned").assertExists()
+        rule.onNodeWithText("Call").assertExists()
+        rule.onNodeWithText("Plan").assertDoesNotExist()
+        rule.onNodeWithText("Not today").assertExists()
+    }
+    @Test fun personWithAChosenDay() {
+        var removed = false
+        show("person-chosen") { PersonContent(mum.with { copy(helloOn = today.plusDays(4).toEpochDay()) }, {}, null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, onNoHello = { removed = true }) }
+        rule.onNodeWithText("Say hello").performClick()
+        rule.onNodeWithText("Closer won't remind you before then.", substring = true).assertExists()
+        rule.onNodeWithText("Remove").performClick()
+        assertEquals(true, removed)
+    }
+    @Test fun aPlanCanHaveBeenACall() {
+        var said: Kind? = null
+        val asked = listOf(people[2].copy(toConfirm = plan("Call Sofie", -1, 3)))
+        rule.setContent { CloserTheme { HomeContent(asked, card(Stage(), asked), true, true, {}, {}, {}, {}, false, {}, HomeActions(answer = { _, _, _, kind -> said = kind })) } }
+        shot("home-did-you-meet")
+        rule.onNodeWithText("We talked").performClick()
+        assertEquals(Kind.CALL, said)
+    }
 }
