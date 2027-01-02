@@ -783,8 +783,11 @@ class RepositoryTest {
         val g = repo.group(bo, mum)!!; repo.setEveryday(mum, true)
         dao.edit(g) { greetOn(Holiday.CHRISTMAS, true) }
         val then = onChristmas()
+        // Also where the same day was chosen to say hello.
+        then.helloOn(g, then.today())
         then.greeting(g)
         assertEquals(emptyMap<Holiday, Any>(), toGreet(then.states()))
+        assertEquals(Card.Quiet, card(then.stage(then.states()), then.states()))
     }
 
     @Test fun callingFromAHolidayReminderIsItsOwnButton() = runBlocking {
@@ -1554,5 +1557,129 @@ class RepositoryTest {
     private suspend fun eventually(test: suspend () -> Boolean) {
         repeat(100) { if (test()) return; kotlinx.coroutines.delay(20) }
         fail("Did not happen within two seconds")
+    }
+
+    private fun title(n: Notification) = n.extras.getString(Notification.EXTRA_TITLE)
+
+    @Test fun aDayToSayHelloRemindsOnceAndIsOver() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val today = repo.today()
+        // Reminders for Bo had run out, which this has nothing to do with.
+        calls = listOf(call("12345678", ago(1), 60, 2), call("87654321", ago(40), 60, 2))
+        dao.edit(bo) { copy(reminders = 1, lastNotified = today.toEpochDay() - 9) }
+        repo.helloOn(mum, today.plusDays(1))
+        repo.helloOn(bo, today.plusDays(1))
+        dailyCheck()
+        assertEquals(0, shown.size)
+
+        // Both today: one reminder, and the other alone once one is greeted.
+        repo.helloOn(mum, today); repo.helloOn(bo, today)
+        dailyCheck()
+        assertEquals("Say hello to Bo & Mum", title(shown.single()))
+        assertEquals(1, dao.person(bo)!!.reminders)
+        repo.log(mum, Kind.TEXT, today, Direction.OUT)
+        Reminders(app).clearAnswered(repo, app.clock.zone)
+        assertEquals("Say hello to Bo", title(shown.single()))
+        assertEquals(listOf("Message", "Call"), shown.single().actions.map { it.title })
+
+        // An answer too, and nobody takes the place.
+        repo.notToday(bo)
+        Reminders(app).clearAnswered(repo, app.clock.zone)
+        assertEquals(0, shown.size)
+        assertNull(dao.person(bo)!!.helloOn)
+        assertEquals(Card.Quiet, card(repo.stage(repo.states()).copy(closing = null), repo.states()))
+        dailyCheck()
+        assertEquals(0, shown.size)
+    }
+
+    @Test fun notTodayToAChosenDayQuietsSomeoneElsesTurn() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        calls = listOf(call("12345678", ago(1), 60, 2), call("87654321", ago(40), 60, 2))
+        repo.sync()
+        assertEquals(bo, repo.stage(repo.states()).id)
+        repo.helloOn(mum, repo.today())
+        assertEquals(mum, (card(repo.stage(repo.states()), repo.states()) as Card.Chosen).state.person.id)
+        repo.notToday(mum)
+        assertEquals(Card.Quiet, card(repo.stage(repo.states()), repo.states()))
+    }
+
+    @Test fun aChosenDayMovedOnceSaidHelloSuggestsNobodyElse() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        calls = listOf(call("12345678", ago(1), 60, 2), call("87654321", ago(40), 60, 2))
+        repo.sync()
+        assertEquals(bo, repo.stage(repo.states()).id)
+        repo.helloOn(mum, repo.today())
+        repo.log(mum, Kind.TEXT, repo.today(), Direction.OUT)
+        repo.helloOn(mum, repo.today().plusDays(5))
+        assertEquals(Card.Quiet, card(repo.stage(repo.states()).copy(closing = null), repo.states()))
+    }
+
+    @Test fun aChosenDayReminderLeavesOutWhoeverIsGreetedForTheDay() = runBlocking {
+        contacts = contacts + FakeContact(3, "Sofie", listOf("11112222"))
+        val mum = add(1); val bo = add(2); val sofie = add(3)
+        val today = repo.today()
+        for (id in listOf(mum, bo, sofie)) repo.helloOn(id, today)
+        // Greeted for a holiday where Closer does not look.
+        dao.put(Setting("${Repository.SKIPPED}$sofie", today.toEpochDay()))
+        Reminders(app).update(repo, app.clock.zone)
+        val first = title(shown.single())
+        Reminders(app).clearAnswered(repo, app.clock.zone)
+        assertEquals(first, title(shown.single()))
+        // One less is no reason to make a sound again.
+        repo.log(mum, Kind.TEXT, today, Direction.OUT)
+        Reminders(app).clearAnswered(repo, app.clock.zone)
+        assertEquals("Say hello to ${dao.person(bo)!!.name}", title(shown.single()))
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, shown.single().groupAlertBehavior)
+    }
+
+    @Test fun aChosenDayReminderStillLetsAPlanBeAskedAbout() = runBlocking {
+        calls = listOf(call("12345678", ago(40), 60, 2))
+        val mum = add(1)
+        instances = listOf(instance(1, "Dinner with Mum", -2))
+        calendar()
+        repo.sync()
+        assertNotNull(state(mum).toConfirm)
+        repo.helloOn(mum, repo.today())
+        Reminders(app).update(repo, app.clock.zone)
+        assertEquals("Say hello to Mum", title(shown.single()))
+        assertNull(dao.person(mum)!!.lastNotified)
+    }
+
+    @Test fun writingToAGroupThroughSomeoneSeenEveryDaySettlesAChosenDay() = runBlocking {
+        contacts = listOf(FakeContact(1, "Mum", listOf("12345678")), FakeContact(2, "Bo", emptyList()))
+        val mum = add(1); val bo = add(2)
+        val g = repo.group(bo, mum)!!; repo.setEveryday(mum, true)
+        repo.helloOn(g, repo.today())
+        repo.askedVia(g)
+        assertNull(dao.person(g)!!.helloOn)
+        assertEquals(Card.Quiet, card(repo.stage(repo.states()), repo.states()))
+    }
+
+    @Test fun aPlannedCallIsAnAnswerForAnyone() = runBlocking {
+        calls = listOf(call("12345678", ago(20), 60, 2))
+        val mum = add(1)
+        instances = listOf(instance(1, "Call Mum", -2))
+        calendar(); dailyCheck()
+        assertEquals(listOf("We met", "We talked"), shown.single().actions.map { it.title }.take(2))
+        ReminderActions().onReceive(app, Intent(shadowOf(shown.single().actions.first { it.title == "We talked" }.actionIntent).savedIntent))
+        eventually { shown.isEmpty() && state(mum).toConfirm == null }
+        assertEquals(Kind.CALL, events(mum).first().kind)
+    }
+
+    @Test fun linkedIntoOneContactTheDayAheadStays() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        val ahead = repo.today().plusDays(5)
+        repo.helloOn(mum, repo.today().minusDays(30)); repo.helloOn(bo, ahead)
+        dao.edit(bo) { copy(lookupKey = "k1", contactId = 1) }; repo.sync()
+        assertEquals(ahead, repo.states().single().helloDay)
+    }
+
+    @Test fun aChosenDayNeedsAWayToReachThem() = runBlocking {
+        val mum = add(1); val bo = add(2)
+        dao.edit(bo) { copy(via = mum) }
+        repo.helloOn(bo, repo.today())
+        assertEquals(repo.today(), state(bo).helloDay)
+        repo.remove(mum)
+        assertNull(state(bo).helloDay)
     }
 }

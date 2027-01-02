@@ -97,6 +97,8 @@ data class Person(
      * Null for everyone reached directly. Of a group it is only worked out, from the people in it.
      */
     val via: Long? = null,
+    /** The day the user chose to say hello, whether or not it is time by then. Nothing once that day is over. */
+    val helloOn: Long? = null,
 ) {
     /** Reached through someone else, so the rungs of the ladder go by other words. */
     val through get() = via != null

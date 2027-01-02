@@ -39,6 +39,16 @@ data class PersonState(
     val waiting get() = status.theyWroteLast && status.last?.source == Event.SMS && !person.paused && !person.everyday
     /** Seeing each other within one round of the goal, so there is no need to ask for more. */
     val planned get() = plans.firstOrNull()?.takeIf { it.date <= status.today.plusDays((if (person.everyday) person.togetherDays else person.goalDays).toLong()) }
+    /** The day chosen to say hello, until it is done or over. A hello before that day does not replace it: it may be about something on the day itself. */
+    val helloDay get() = person.helloOn?.let(LocalDate::ofEpochDay)?.takeIf { !person.paused && canGreet && it >= status.today && !(it == status.today && greeted) }
+    /** Said hello today, to any of them: on a chosen day one is enough, also in a circle. */
+    val greeted get() = (members + this).any { s -> s.events.any { it.isHello && it.date(zone) == status.today } }
+    /** A plan, or a day to say hello, soon enough to leave it at that. */
+    val hasPlan get() = planned != null || helloDay?.let { it <= status.today.plusDays(person.goalDays.toLong()) } == true
+    /** Something to wait for. On the chosen day itself there is no more waiting. */
+    val awaits get() = planned != null || hasPlan && helloDay != status.today
+    /** Whether there is a way to say hello: someone without a phone may have nobody in between. */
+    val canGreet get() = !person.everyday && (!person.through || via != null)
     /** The people behind it: one, or everyone in the group. */
     val own get() = members.map { it.person.id }.ifEmpty { listOf(person.id) }.toSet()
     /** How many of a group have to take part before it counts. */

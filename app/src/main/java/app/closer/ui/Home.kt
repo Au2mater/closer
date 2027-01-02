@@ -110,6 +110,7 @@ import app.closer.domain.near
 import app.closer.domain.note
 import app.closer.domain.onDay
 import app.closer.domain.quietLine
+import app.closer.domain.helloInvitation
 import app.closer.domain.invitation
 import app.closer.domain.wroteLast
 import app.closer.domain.say
@@ -305,11 +306,18 @@ private fun Field(card: Card, line: String?, full: Float, today: LocalDate, top:
                             if (card.plan.with.map { it.id }.toSet() == s.own) {
                                 val met = { act.answer(card.plan, s.person.id, s.own.toList(), Kind.MEET) }
                                 if (s.person.apart) { Strong(say("We talked", "Vi talte sammen")) { act.answer(card.plan, s.person.id, s.own.toList(), Kind.CALL) }; Soft(say("We met", "Vi sås"), met) }
-                                else Strong(say("We met", "Vi sås"), met)
+                                else {
+                                    Strong(say("We met", "Vi sås"), met)
+                                    if (!s.person.everyday) Soft(say("We talked", "Vi talte sammen")) { act.answer(card.plan, s.person.id, s.own.toList(), Kind.CALL) }
+                                }
                             }
                             else Strong(say("Who was there?", "Hvem var med?")) { onOpen(s.person.id) }
                             Soft(say("No", "Nej")) { act.answer(card.plan, s.person.id, null, Kind.MEET) }
                         }
+                    }
+                    is Card.Chosen -> {
+                        Someone(centre, card.state, card.state.person.helloInvitation(), if (card.state.waiting) card.state.wroteLast() else say("As you planned", "Som du har planlagt"), onOpen) { Hello(card.state, act, onOpen, chosen = true) }
+                        NotToday(ink) { declined = true; act.notToday(card.state.person.id) }
                     }
                     is Card.Invite -> {
                         // A goal of calls or visits already says what to do, and so does a message that waits for a reply.
@@ -361,13 +369,13 @@ private fun Someone(centre: Modifier, state: PersonState, title: String, sub: St
     FlowRow(Modifier.padding(top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), content = buttons)
 }
 
-/** Writing first and calling next to it, unless the goal asks for a call or a visit. A holiday greeting asks for neither; [greeting] is whom it is for. */
+/** Writing first and calling next to it, unless the goal asks for a call or a visit. A holiday greeting asks for neither; [greeting] is whom it is for. Nor does a day [chosen] to say hello ask for a visit. */
 @Composable
-private fun Hello(state: PersonState, act: HomeActions, onOpen: (Long) -> Unit, greeting: Long? = null, plan: Boolean = false) {
-    // Asking the parent is an answer: the rest is up to them.
-    val opened = { if (greeting != null) act.greeting(greeting) else if (state.person.through) act.notToday(state.person.id) }
-    val visit = state.person.counting == Counts.VISITS && greeting == null
-    val writeFirst = state.writeFirst || greeting != null
+private fun Hello(state: PersonState, act: HomeActions, onOpen: (Long) -> Unit, greeting: Long? = null, plan: Boolean = false, chosen: Boolean = false) {
+    // Asking the parent is an answer: the rest is up to them. Nor is anything stored about someone seen every day.
+    val opened = { if (greeting != null) act.greeting(greeting) else if (state.person.through || chosen && state.lead.person.everyday) act.notToday(state.person.id) }
+    val visit = state.person.counting == Counts.VISITS && greeting == null && !chosen
+    val writeFirst = state.writeFirst || greeting != null || chosen && state.person.counting != Counts.CALLS
     val chat = state.chat.takeIf { it.possible(LocalContext.current) }
     val phone = state.reach.phone
     val ask = visit && state.person.through && chat != null
@@ -378,7 +386,7 @@ private fun Hello(state: PersonState, act: HomeActions, onOpen: (Long) -> Unit, 
         phone?.let { state.callLabel() to { act.call(it, opened) } }.takeIf { !ask && (!plan || chat == null) },
         chat?.let { state.chatLabel() to { act.message(it, opened) } }.takeIf { !writeFirst && (!visit || ask) },
         (say("Plan", "Planlæg") to { act.plan(state.person.id) }).takeIf { plan && !visit },
-    ).ifEmpty { listOf(if (state.person.apart || greeting != null) say("Been in touch", "Vi har været i kontakt") to { onOpen(state.person.id) } else say("Plan", "Planlæg") to { act.plan(state.person.id) }) }
+    ).ifEmpty { listOf(if (state.person.apart || greeting != null || chosen) say("Been in touch", "Vi har været i kontakt") to { onOpen(state.person.id) } else say("Plan", "Planlæg") to { act.plan(state.person.id) }) }
     ways.forEachIndexed { i, (label, go) -> if (i == 0) Strong(label, go) else Soft(label, go) }
 }
 

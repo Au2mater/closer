@@ -82,7 +82,7 @@ private fun Map<Int, Kind>.above(steady: Kind, rungs: List<Kind>): Step? {
  */
 fun PersonState.step(): Step? {
     if (!person.climb || !listed || person.paused || person.everyday || person.goalMode == GoalMode.NONE || needed > 1) return null
-    if (planned != null || toConfirm != null || ranOut(person, status) || plenty()) return null
+    if (hasPlan || toConfirm != null || ranOut(person, status) || plenty()) return null
     if ((status.daysSince ?: return null) > maxOf(person.goalDays * 2, 30)) return null
     val since = historyStart(status.today)
     // Seen every day until lately, of which nothing was stored: what is known does not tell what is new to them.

@@ -165,13 +165,13 @@ fun Closer(model: MainViewModel) {
                 }
                 entry<PersonScreen> { key ->
                     people?.firstOrNull { it.person.id == key.id }?.let { p ->
-                        PersonContent(p, onMessage = { model.messaging(it, { if (p.person.through) model.askedVia(key.id) }) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && p.members.none { member -> member.person.id == it.person.id } }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
+                        PersonContent(p, onMessage = { model.messaging(it, { if (p.person.through || p.lead.person.everyday) model.askedVia(key.id) }) { ways -> openFirst(context, ways) } }, warmUp = warmUp(p.person, people.orEmpty().filter { it.listed && p.members.none { member -> member.person.id == it.person.id } }.map { it.person to it.status }), onOpen = { stack.add(PersonScreen(it)) },
                             onPause = { model.pause(key.id, it) }, onRelax = { model.relax(key.id) },
-                            onAnswer = { plan, who, kind -> model.answer(plan, key.id, who, kind) }, onNotThem = { model.setAbout(it.entry, key.id, false) },
+                            onAnswer = { plan, who, kind -> model.answer(plan, key.id, who, kind) }, onNotThem = { model.setAbout(it.entry, key.id, false) }, onNoHello = { model.helloOn(key.id, null) },
                             onPlan = { stack.add(CalendarScreen(key.id, false)) }, onFromCalendar = { stack.add(CalendarScreen(key.id, true)) }, onLog = { kind, date, who -> model.log(who, kind, date) }, onDeleteEvent = { model.deleteEvent(it, p.own) }, onNote = { e, words -> model.note(e.sourceKey, words) },
                             onGoal = { stack.add(GoalScreen(key.id, false)) }, onBack = ::back, region = model.region, onEdit = { model.edit(key.id, it) },
                             onStay = { model.edit(key.id) { copy(climb = false) } }, onAfar = { model.edit(key.id) { copy(afar = true) } },
-                            alongside = p.alongside(people.orEmpty()), onCalled = { if (p.person.through) model.askedVia(key.id) },
+                            alongside = p.alongside(people.orEmpty()), onCalled = { if (p.person.through || p.lead.person.everyday) model.askedVia(key.id) },
                             // Once, with the first person of all.
                             explainRing = people?.size == 1 && !p.person.everyday && !p.person.paused && p.person.created == p.status.today.toEpochDay())
                     } ?: Gone(::back)
@@ -182,7 +182,7 @@ fun Closer(model: MainViewModel) {
                         CalendarContent(p, agenda.entries.takeIf { agenda.loaded }, key.past, model.now, rememberSetup().calendar && Access.CALENDAR !in off,
                             onNew = { back(); model.creatingFor(key.id) { open(context, planIntent(p.person.name)) } },
                             onPick = { e, who, kind -> back(); if (key.past) model.met(e, who, kind) else model.setAbout(e, key.id, true) }, onUnpick = { model.setAbout(it, key.id, false) },
-                            onAllow = { stack.add(Setup) }, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back)
+                            onAllow = { stack.add(Setup) }, onCalendars = { stack.add(CalendarsScreen) }, onBack = ::back, onHello = { back(); model.helloOn(key.id, it) })
                     } ?: Gone(::back)
                 }
                 entry<CalendarsScreen> {

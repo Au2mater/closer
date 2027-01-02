@@ -25,6 +25,7 @@ import app.closer.R
 import app.closer.domain.CalendarChoice
 import app.closer.domain.Entry
 import app.closer.domain.Kind
+import app.closer.domain.MAX_GOAL_DAYS
 import app.closer.domain.PersonState
 import app.closer.domain.say
 import app.closer.domain.shortDate
@@ -35,10 +36,11 @@ import java.time.LocalDate
 @Composable
 fun CalendarContent(
     state: PersonState, entries: List<Entry>?, past: Boolean, now: Long, allowed: Boolean,
-    onNew: () -> Unit, onPick: (Entry, List<Long>, Kind) -> Unit, onUnpick: (Entry) -> Unit, onAllow: () -> Unit, onCalendars: () -> Unit, onBack: () -> Unit,
+    onNew: () -> Unit, onPick: (Entry, List<Long>, Kind) -> Unit, onUnpick: (Entry) -> Unit, onAllow: () -> Unit, onCalendars: () -> Unit, onBack: () -> Unit, onHello: (LocalDate) -> Unit = {},
 ) {
     val today = state.status.today
     var search by rememberSaveable { mutableStateOf("") }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Entry?>(null) }
     val since = state.person.everydaySince?.let(LocalDate::ofEpochDay)
     val all = remember(entries, past) {
@@ -50,6 +52,11 @@ fun CalendarContent(
     Scaffold(topBar = { TopAppBar(title = { Text(if (past) (if (state.person.apart) say("When were you in touch?", "Hvornår var I i kontakt?") else say("When did you meet?", "Hvornår så I hinanden?")) else say("Plan", "Planlæg")) }, navigationIcon = { BackButton(onBack) },
         actions = { if (allowed) TextButton(onClick = onCalendars) { Text(say("Calendars", "Kalendere")) } }) }) { inner ->
         LazyColumn(Modifier.padding(inner).consumeWindowInsets(inner).imePadding()) {
+            if (!past && state.canGreet) item {
+                Line(say("Say hello", "Sig hej"), say("Choose a day, and Closer reminds you", "Vælg en dag, så minder Closer dig om det"), onClick = { choosing = true }) {
+                    state.helloDay?.let { Text(shortDate(it, today), color = MaterialTheme.colorScheme.primary) }
+                }
+            }
             if (!past) item { Line(say("New event", "Ny aftale"), say("Opens your calendar", "Åbner din kalender"), onClick = onNew) { Glyph(R.drawable.ic_add, null) } }
             if (!allowed) item { Line(say("Allow access to your calendar", "Giv adgang til din kalender"), say("To choose an event, and to remember whom a new one is with", "Så kan du vælge en aftale, og Closer husker hvem den er med"), onClick = onAllow) }
             else if (entries == null) Unit
@@ -64,6 +71,10 @@ fun CalendarContent(
                 })) { if (on) Glyph(R.drawable.ic_check, say("Chosen", "Valgt")) }
             }
         }
+    }
+    // Today needs no plan.
+    if (choosing) today.plusDays(1).let { first ->
+        DateDialog(state.helloDay?.takeIf { it >= first } ?: first, first, today.plusDays(MAX_GOAL_DAYS.toLong()), onDismiss = { choosing = false }) { choosing = false; onHello(it) }
     }
     picked?.let { e ->
         LogDialog(today, listOfNotNull((Kind.CALL to say("We talked", "Vi talte sammen")).takeIf { state.person.apart }, Kind.MEET to say("We met", "Vi sås")), state.members.map { it.person }, state.needed, null, e, null, onDismiss = { picked = null }) { kind, _, who -> picked = null; onPick(e, who.ifEmpty { listOf(state.person.id) }, kind) }

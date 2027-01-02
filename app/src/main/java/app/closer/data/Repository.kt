@@ -347,14 +347,16 @@ class Repository(
     }
     /**
      * Asking the parent is an answer to an invitation: what comes next is up to them, so it is not asked again tomorrow, also if it is
-     * someone else's turn today. On someone's day it is the greeting too. Returns the rows it was about: a child's own page can be part of a shared one.
+     * someone else's turn today. On someone's day it is the greeting too. So is writing to someone seen every day, of whom nothing is stored,
+     * on a day chosen to say hello to their group. Returns the rows it was about: a child's own page can be part of a shared one.
      */
     suspend fun askedVia(id: Long): List<Long> {
         val all = states()
-        val s = all.firstOrNull { it.person.id == id }?.takeIf { it.person.through } ?: return emptyList()
+        val s = all.firstOrNull { it.person.id == id } ?: return emptyList()
+        if (!s.person.through) { if (s.lead.person.everyday) settleHello(s); return emptyList() }
         s.near?.takeIf { s.toCongratulate }?.let { greeting(it.person.id) }
         val rows = if (s.listed) listOf(s) else all.filter { row -> row.person.through && s.groups.any { it.id == row.person.id } }
-        for (row in rows) changeStage { if (it.id == row.person.id) it.notToday(row) else if (row.status.isDue) it.letRest(row) else it }
+        for (row in (rows + s).distinctBy { it.person.id }) if (!settleHello(row)) changeStage { if (it.id == row.person.id) it.notToday(row) else if (row.status.isDue) it.letRest(row) else it }
         return rows.map { it.person.id }
     }
 
@@ -398,8 +400,13 @@ class Repository(
     }
     /** The user went off to write to or call [id], for their own holiday and nobody else's in the group. Kept is only that this greeting is done, and only for today. */
     suspend fun greeting(id: Long) {
-        val s = states().firstOrNull { it.person.id == id } ?: return
-        s.near?.takeIf { it.person.id == id && s.toCongratulate && s.greetedUnseen(it) }?.let { finishHoliday(it) }
+        val all = states()
+        val s = all.firstOrNull { it.person.id == id } ?: return
+        s.near?.takeIf { it.person.id == id && s.toCongratulate && s.greetedUnseen(it) }?.let { o ->
+            finishHoliday(o)
+            // If today was chosen to say hello as well, that was it.
+            for (row in all) if (row.helloDay == row.status.today && (row.person.id == id || id in row.own)) helloOn(row.person.id, null)
+        }
     }
     /** "Not today" to a holiday, on the row of [id]. Others the user chose for it still come, but nobody else is suggested instead. */
     suspend fun skipHoliday(o: Occasion, id: Long) {
@@ -414,7 +421,20 @@ class Repository(
         // Not from what was on screen yesterday.
         if (states.firstOrNull()?.status?.today != today()) was else chooseStage(was, states).also { if (it != was) dao.setStage(it) }
     }
-    suspend fun notToday(id: Long) = states().firstOrNull { it.person.id == id }?.let { s -> changeStage { if (it.id == id) it.notToday(s) else it } }
+    suspend fun notToday(id: Long) = states().firstOrNull { it.person.id == id }?.let { s -> if (!settleHello(s)) changeStage { if (it.id == id) it.notToday(s) else it } }
+    /** The day to say hello, or null for none. Where that was today, it is answered or put off now, and nobody else is suggested instead. */
+    suspend fun helloOn(id: Long, day: LocalDate?) {
+        val today = today().toEpochDay()
+        if (dao.person(id)?.helloOn == today) changeStage { it.copy(day = today, quiet = true) }
+        dao.setHelloOn(id, day?.toEpochDay())
+    }
+    /** Today was chosen for them, and that is answered now. */
+    private suspend fun settleHello(s: PersonState): Boolean {
+        if (s.helloDay != s.status.today) return false
+        changeStage { it.notToday(s) }
+        helloOn(s.person.id, null)
+        return true
+    }
     /** The invitation was on screen. */
     suspend fun shown(id: Long) = changeStage { if (it.id == id) it.shown(today().toEpochDay()) else it }
     /** The ring was seen to close. */
